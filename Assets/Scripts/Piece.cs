@@ -24,6 +24,7 @@ namespace AlliantTower
         public float Health => IsBroken ? 0 : maxHealth - damage;
         public bool IsBroken { get; private set; }
         public bool IsFragment { get; set; }
+        public bool Rammed { get; set; }                                          // knocked loose by the car: its landings raise no dust, which would blind the driver
         public Rigidbody Body { get; private set; }
         public BoxCollider Box { get; private set; }
         public BreakableWall Wall { get; set; }                                   // set on walls that chip, and on their fragments
@@ -106,7 +107,7 @@ namespace AlliantTower
             float speed = hit.relativeVelocity.magnitude;
             if (speed < HardImpact) return;
             Vector3 at = hit.GetContact(0).point;
-            if (DustEmitter.Instance) DustEmitter.Instance.Impact(at, speed);
+            if (DustEmitter.Instance && !Rammed) DustEmitter.Instance.Impact(at, speed);
             if (CameraShake.Instance) CameraShake.Instance.Shake(speed * (IsFragment ? .0005f : .004f), at);
             if (GameAudio.Instance) GameAudio.Instance.Rubble(at, speed * Body.mass);
             if (hit.collider.TryGetComponent(out Piece other)) Crush(other, at, speed);

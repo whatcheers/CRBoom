@@ -48,6 +48,7 @@ namespace CedarRally
         void Start()
         {
             rb = GetComponent<Rigidbody>();
+            if (!GetComponent<CarRam>()) gameObject.AddComponent<CarRam>();
             rb.mass = physics?.body?.massKg ?? 1400f;
             currentGear = 1;
             rb.sleepThreshold = 0f;   // a sleeping body ignores WheelCollider motor torque

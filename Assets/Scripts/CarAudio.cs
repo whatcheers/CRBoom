@@ -10,7 +10,7 @@ namespace CedarRally
     {
         // Engine loops, and the engine speed each was recorded at
         static readonly (string name, float rpm)[] LoopFiles = { ("engine-idle", 720), ("engine-mid", 3000), ("engine-high", 4000) };
-        const float EngineVolume = .95f, SquealVolume = .8f;
+        const float EngineVolume = .55f, SquealVolume = .55f;
         const float SoftestBump = 1.5f, HardestBump = 15f;                        // m/s into the surface
 
         struct Loop { public AudioSource source; public float rpm; }
@@ -93,13 +93,17 @@ namespace CedarRally
 
         void OnCollisionEnter(Collision hit)
         {
-            if (bumps.Length == 0 || hit.contactCount == 0 || Time.time < nextBump || !GameAudio.Instance) return;
+            if (hit.contactCount == 0) return;
             var contact = hit.GetContact(0);
-            float speed = Mathf.Abs(Vector3.Dot(hit.relativeVelocity, contact.normal));
-            if (speed < SoftestBump) return;
+            Bump(contact.point, Mathf.Abs(Vector3.Dot(hit.relativeVelocity, contact.normal)));
+        }
+
+        public void Bump(Vector3 at, float speed)
+        {
+            if (bumps.Length == 0 || speed < SoftestBump || Time.time < nextBump || !GameAudio.Instance) return;
             nextBump = Time.time + .12f;
             float hard = Mathf.InverseLerp(SoftestBump, HardestBump, speed);
-            GameAudio.Instance.Play(bumps[Random.Range(0, bumps.Length)], contact.point, Mathf.Lerp(.2f, 1f, hard), Mathf.Lerp(1.15f, .85f, hard) * Random.Range(.95f, 1.05f), 10);
+            GameAudio.Instance.Play(bumps[Random.Range(0, bumps.Length)], at, Mathf.Lerp(.2f, 1f, hard), Mathf.Lerp(1.15f, .85f, hard) * Random.Range(.95f, 1.05f), 10);
         }
     }
 }

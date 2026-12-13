@@ -20,6 +20,8 @@ namespace AlliantTower
         public Material[] Materials { get; set; }                                 // same order as the mesh's submeshes
         public bool Shattered => chunks != null;
         public StructureGraph Graph => piece.Graph;
+        /// <summary>Fragments still in place. A wall that was never hit counts as it will once it is.</summary>
+        public int Holding => chunks != null ? chunks.Count(c => !c.loose) : Cut != null ? Cut.shattered.parts.Count : 20;
 
         Piece piece;
         List<Chunk> chunks;

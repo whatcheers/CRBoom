@@ -118,7 +118,7 @@ namespace AlliantTower
         public void Explosion(Vector3 at)
         {
             MakeRoom(Kind.Explosion, MaxExplosions);
-            Play(Kind.Explosion, explosion, at, Random.Range(.85f, 1f), Random.Range(.9f, 1.08f), 60);
+            Play(Kind.Explosion, explosion, at, Random.Range(.85f, 1f), Random.Range(.9f, 1.08f), 90);
         }
 
         /// <summary>Part of a building lost its support. One sound at a time for each building, unless something much bigger follows.</summary>

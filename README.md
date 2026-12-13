@@ -2,7 +2,7 @@
 
 Downtown Cedar Rapids in Unity, with buildings you can blow up. It started as a demo of one breakable building, the Alliant Tower.
 
-**Version: Alpha .01.** You can drive a rally car through downtown and blow up the buildings. Explosions, collapses, rubble and the car have sound, but the download below was built before that. The car cannot break walls yet.
+**Version: Alpha .01.** You can drive a rally car through downtown and blow up the buildings. Explosions, collapses, rubble and the car have sound, and the car can smash through walls, but the download below was built before both.
 
 ## Play without Unity
 Download [`Release/CRBoom-Alpha-.01.zip`](Release/CRBoom-Alpha-.01.zip) (103 MB, Windows), unzip all of it, and run `CRBoom.exe`. Windows may warn that the app is from an unknown publisher.
@@ -14,7 +14,7 @@ To build it yourself: in Unity, **Alliant Tower > Build Windows Game** writes `B
 | Tab | Switch between driving and flying |
 | Left click, then F | Stick charges on buildings, then set them off |
 | Esc | Menu: resume, restart, quit, volume |
-| Driving: WASD, Space, Shift, R | Drive, brake, handbrake, flip the car upright |
+| Driving: WASD, Space, Shift, R | Drive, brake, handbrake, flip the car upright. Hit a wall at about 25 km/h or more to go through it |
 | Flying: hold right mouse, WASD, Q/E, Shift, R | Look, move, down/up, faster, restart the city |
 
 ## Not in this repository
@@ -51,6 +51,9 @@ One charge between columns only makes a hole. Two on the river face, about 14 m 
 
 ## Sound
 `GameAudio` starts itself and plays clips from `Assets/Resources/Sounds`; a missing clip is silent. Farther sounds are quieter, duller and later. `CarAudio` handles the car. All recordings are CC0: see [the credits](Assets/Resources/Sounds/CREDITS.md).
+
+## Smashing through walls
+`CarRam` (added by `RallyCar`) splits a building as the car heads for it, then breaks what is in the way just before contact. Walls give way from 22 km/h straight on and cost some speed; a column takes about 52 km/h, or several hits. Raised floors stop the car.
 
 ## Things to tune
 | Where | Field | Effect |
