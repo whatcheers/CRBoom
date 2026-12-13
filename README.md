@@ -5,7 +5,9 @@ Downtown Cedar Rapids in Unity, with buildings you can blow up. It started as a 
 **Version: Alpha .01.** You can drive a rally car through downtown and blow up the buildings. No sound yet, and the car cannot break walls yet.
 
 ## Play without Unity
-In Unity, **Alliant Tower > Build Windows Game** writes `Build/CRBoom/`. Run `CRBoom.exe` in there. To give it to someone, zip the whole folder: the `.exe` needs the files next to it.
+Download [`Release/CRBoom-Alpha-.01.zip`](Release/CRBoom-Alpha-.01.zip) (103 MB, Windows), unzip all of it, and run `CRBoom.exe`. Windows may warn that the app is from an unknown publisher.
+
+To build it yourself: in Unity, **Alliant Tower > Build Windows Game** writes `Build/CRBoom/`. Run `CRBoom.exe` in there. To give it to someone, zip the whole folder: the `.exe` needs the files next to it.
 
 | Input | Does |
 |---|---|
@@ -18,9 +20,8 @@ In Unity, **Alliant Tower > Build Windows Game** writes `Build/CRBoom/`. Run `CR
 ## Not in this repository
 - `Assets/CarPhysics`: the car's handling data, from a third-party mod. Without it the car will not move.
 - `Assets/Impreza555`: the rally car model, which carries real sponsor logos. Without it the car in the scene is invisible.
-- `Build/`: the finished game, because it contains both of the above.
 
-The city and the destruction work without them.
+The city and the destruction work without them. The finished game in `Release/` has both built in.
 
 Large files use Git LFS: install it before cloning.
 
