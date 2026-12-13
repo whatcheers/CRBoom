@@ -1,0 +1,956 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+
+namespace AlliantTower
+{
+    public struct CutVertex
+    {
+        public Vector3 p;
+        public Vector2 a, b;                                                      // UV0 and UV1
+        public Vector3 n;                                                         // own normal on rounded surfaces, or zero
+        public static CutVertex Lerp(CutVertex x, CutVertex y, float t) =>
+            new CutVertex { p = Vector3.LerpUnclamped(x.p, y.p, t), a = Vector2.LerpUnclamped(x.a, y.a, t), b = Vector2.LerpUnclamped(x.b, y.b, t), n = Vector3.LerpUnclamped(x.n, y.n, t) };
+    }
+
+    /// <summary>A flat convex patch of the building's original surface, with the material it had.</summary>
+    public class CutPolygon
+    {
+        public List<CutVertex> v = new List<CutVertex>();
+        public Vector3 normal;
+        public int material;
+
+        public float Area()
+        {
+            Vector3 s = Vector3.zero;
+            for (int i = 2; i < v.Count; i++) s += Vector3.Cross(v[i - 1].p - v[0].p, v[i].p - v[0].p);
+            return s.magnitude / 2;
+        }
+
+        /// <summary>The part where dot(p, axis) is below (or above) limit, or null.</summary>
+        public CutPolygon Clip(Vector3 axis, float limit, bool below)
+        {
+            float sign = below ? 1 : -1;
+            var r = new CutPolygon { normal = normal, material = material };
+            for (int i = 0; i < v.Count; i++)
+            {
+                CutVertex p = v[i], q = v[(i + 1) % v.Count];
+                float dp = (Vector3.Dot(p.p, axis) - limit) * sign, dq = (Vector3.Dot(q.p, axis) - limit) * sign;
+                if (dp <= 0) r.v.Add(p);
+                if (dp < 0 && dq > 0 || dp > 0 && dq < 0) r.v.Add(CutVertex.Lerp(p, q, dp / (dp - dq)));
+            }
+            return r.v.Count >= 3 && r.Area() > 1e-4f ? r : null;
+        }
+    }
+
+    /// <summary>Plain mesh arrays, so they can be filled on a background thread.</summary>
+    public class CutMesh
+    {
+        public const int Inner = -1;                                              // material number of broken faces
+        public readonly List<Vector3> verts = new List<Vector3>(), normals = new List<Vector3>();
+        public readonly List<Vector2> uv0 = new List<Vector2>(), uv1 = new List<Vector2>();
+        public bool coloured;                                                     // the two UV sets hold a vertex colour instead
+        public readonly SortedDictionary<int, List<int>> tris = new SortedDictionary<int, List<int>>();
+
+        public void Face(IReadOnlyList<CutVertex> poly, Vector3 normal, int material)
+        {
+            if (!tris.TryGetValue(material, out var t)) tris[material] = t = new List<int>();
+            int first = verts.Count;
+            Vector3 turn = Vector3.zero;
+            for (int i = 2; i < poly.Count; i++) turn += Vector3.Cross(poly[i - 1].p - poly[0].p, poly[i].p - poly[0].p);
+            bool flip = Vector3.Dot(turn, normal) < 0;
+            foreach (var c in poly) { verts.Add(c.p); normals.Add(c.n == Vector3.zero ? normal : c.n.normalized); uv0.Add(c.a); uv1.Add(c.b); }
+            for (int i = 2; i < poly.Count; i++)
+            {
+                t.Add(first); t.Add(first + (flip ? i : i - 1)); t.Add(first + (flip ? i - 1 : i));
+            }
+        }
+
+        /// <summary>
+        /// Gives a surface patch thickness. The back is a hair smaller than the front, so the sides lean inward
+        /// and never lie in the same plane as a neighbouring wall or roof.
+        /// </summary>
+        public void Prism(CutPolygon front, Vector3 depth, int backMaterial = Inner)
+        {
+            Face(front.v, front.normal, front.material);
+            Vector3 mid = Vector3.zero;
+            foreach (var c in front.v) mid += c.p;
+            mid /= front.v.Count;
+            var back = front.v.Select(c =>
+            {
+                Vector3 inward = mid - c.p;
+                c.p += depth + inward.normalized * Mathf.Min(.02f, inward.magnitude * .2f);
+                return Plain(c);
+            }).ToList();
+            Face(back, depth.normalized, backMaterial);
+            for (int i = 0; i < back.Count; i++)
+            {
+                int j = (i + 1) % back.Count;
+                var side = new[] { Plain(front.v[i]), Plain(front.v[j]), back[j], back[i] };
+                Vector3 n = Vector3.Cross(side[1].p - side[0].p, side[2].p - side[0].p);
+                if (n.sqrMagnitude < 1e-10f) continue;
+                n.Normalize();
+                if (Vector3.Dot(n, (side[0].p + side[2].p) / 2 - mid) < 0) n = -n;
+                Face(side, n, Inner);
+            }
+        }
+
+        static CutVertex Plain(CutVertex c) { c.a = c.b = Vector2.zero; c.n = Vector3.zero; return c; }
+
+        public void Box(Vector3 half)
+        {
+            for (int axis = 0; axis < 3; axis++)
+                for (int s = -1; s <= 1; s += 2)
+                {
+                    Vector3 n = Vector3.zero, u = Vector3.zero, w = Vector3.zero;
+                    n[axis] = s; u[(axis + 1) % 3] = half[(axis + 1) % 3]; w[(axis + 2) % 3] = half[(axis + 2) % 3];
+                    Vector3 c = n * half[axis];
+                    Face(new[] { new CutVertex { p = c - u - w }, new CutVertex { p = c + u - w }, new CutVertex { p = c + u + w }, new CutVertex { p = c - u + w } }, n, Inner);
+                }
+        }
+
+        public Mesh ToMesh(string name)
+        {
+            var m = new Mesh { name = name, indexFormat = verts.Count > 65000 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16 };
+            m.SetVertices(verts); m.SetNormals(normals);
+            if (coloured) m.SetColors(uv0.Zip(uv1, (a, b) => new Color(a.x, a.y, b.x, b.y)).ToList());
+            else { m.SetUVs(0, uv0); m.SetUVs(1, uv1); }
+            m.subMeshCount = tris.Count;
+            int i = 0;
+            foreach (var t in tris.Values) m.SetTriangles(t, i++);
+            m.RecalculateBounds();
+            return m;
+        }
+    }
+
+    /// <summary>A model's triangles in world space, copied out of Unity so a background thread can use them.</summary>
+    public class CutSource
+    {
+        public Vector3[] verts, normals;                                          // normals only if asked for
+        public Vector2[] uv0, uv1;
+        public int[][] submeshes;
+
+        public CutSource(Mesh m, Matrix4x4 toWorld, bool smooth = false)
+        {
+            normals = smooth ? m.normals : new Vector3[0];
+            for (int i = 0; i < normals.Length; i++) normals[i] = toWorld.MultiplyVector(normals[i]).normalized;
+            verts = m.vertices;
+            for (int i = 0; i < verts.Length; i++) verts[i] = toWorld.MultiplyPoint3x4(verts[i]);
+            uv0 = m.uv; uv1 = m.uv2;
+            submeshes = Enumerable.Range(0, m.subMeshCount).Select(i => m.GetTriangles(i)).ToArray();
+        }
+
+        public CutPolygon Triangle(int submesh, int first)
+        {
+            var p = new CutPolygon { material = submesh };
+            for (int k = 0; k < 3; k++)
+            {
+                int j = submeshes[submesh][first + k];
+                p.v.Add(new CutVertex { p = verts[j], a = uv0.Length > 0 ? uv0[j] : Vector2.zero, b = uv1.Length > 0 ? uv1[j] : Vector2.zero, n = normals.Length > 0 ? normals[j] : Vector3.zero });
+            }
+            p.normal = Vector3.Cross(p.v[1].p - p.v[0].p, p.v[2].p - p.v[0].p);
+            return p;
+        }
+    }
+
+    public class CutPiece
+    {
+        public PieceKind kind;
+        public int floor;                                                         // storey, from 1
+        public Vector3 center, size;                                              // size in the piece's own frame
+        public float yaw;                                                         // walls: local +z faces out
+        public CutMesh mesh = new CutMesh();                                      // relative to center and yaw
+        public List<CutPolygon> outer;                                            // walls only, same frame: what fragments are cut from
+        public List<CutPolygon> detail = new List<CutPolygon>();                  // windows and trim on the wall
+        public List<int> restsOn = new List<int>();
+        public int minSupport = 1;
+        public bool anchored;
+        public ShatteredWall shattered;                                           // walls only, worked out ahead of the first hit
+    }
+
+    /// <summary>A wall in fragments, all in one mesh. Each vertex follows the bone of its fragment.</summary>
+    public class ShatteredWall
+    {
+        public List<BuildingCutter.Fragment> parts;
+        public int rows;
+        public CutMesh mesh = new CutMesh();
+        public List<BoneWeight> bones = new List<BoneWeight>();
+
+        /// <summary>For the tower's panels, which are made of coloured boxes, 24 corners each.</summary>
+        public ShatteredWall(Mesh boxes, int seed)
+        {
+            Vector3 size = boxes.bounds.size;
+            CutVertex Corner(float x, float y) => new CutVertex { p = new Vector3(x * size.x / 2, y * size.y / 2, 0) };
+            var sheet = new CutPolygon { normal = Vector3.forward, v = new List<CutVertex> { Corner(-1, -1), Corner(1, -1), Corner(1, 1), Corner(-1, 1) } };
+            parts = BuildingCutter.Shatter(new CutPiece { size = size, outer = new List<CutPolygon> { sheet } }, seed, out _, out rows);
+            var verts = boxes.vertices;
+            var colors = boxes.colors;
+            mesh.coloured = true;
+            mesh.tris[0] = new List<int>();
+            for (int i = 0; i < parts.Count; i++)
+            {
+                parts[i].size.z = size.z;
+                for (int b = 0; b < verts.Length; b += 24)
+                {
+                    Vector3 lo = verts[b], hi = lo;
+                    for (int k = 1; k < 24; k++) { lo = Vector3.Min(lo, verts[b + k]); hi = Vector3.Max(hi, verts[b + k]); }
+                    var cell = parts[i].outer[0].Clip(Vector3.right, lo.x, false)?.Clip(Vector3.right, hi.x, true)?.Clip(Vector3.up, lo.y, false)?.Clip(Vector3.up, hi.y, true);
+                    if (cell == null) continue;
+                    Color c = colors[b];
+                    CutVertex At(CutVertex v, float z) => new CutVertex { p = new Vector3(v.p.x, v.p.y, z), a = new Vector2(c.r, c.g), b = new Vector2(c.b, c.a) };
+                    var front = cell.v.Select(v => At(v, hi.z)).ToList();
+                    var back = cell.v.Select(v => At(v, lo.z)).ToList();
+                    mesh.Face(front, Vector3.forward, 0);
+                    mesh.Face(back, Vector3.back, 0);
+                    Vector3 mid = Vector3.zero;
+                    foreach (var v in front) mid += v.p / front.Count;
+                    for (int k = 0; k < front.Count; k++)
+                    {
+                        int j = (k + 1) % front.Count;
+                        Vector3 d = front[j].p - front[k].p, n = new Vector3(d.y, -d.x, 0);
+                        if (n.sqrMagnitude < 1e-8f) continue;
+                        if (Vector3.Dot(n, front[k].p - mid) < 0) n = -n;
+                        mesh.Face(new[] { front[k], front[j], back[j], back[k] }, n.normalized, 0);
+                    }
+                }
+                while (bones.Count < mesh.verts.Count) bones.Add(new BoneWeight { boneIndex0 = i, weight0 = 1 });
+            }
+        }
+
+        public ShatteredWall(CutPiece wall)
+        {
+            parts = BuildingCutter.Shatter(wall, wall.center.GetHashCode(), out _, out rows);
+            foreach (int id in wall.mesh.tris.Keys) mesh.tris[id] = new List<int>();   // keep the submesh order the materials use
+            for (int i = 0; i < parts.Count; i++)
+            {
+                foreach (var p in parts[i].outer) mesh.Prism(p, Vector3.back * BuildingCutter.WallThickness);
+                foreach (var p in parts[i].detail) mesh.Face(p.v, p.normal, p.material);
+                while (bones.Count < mesh.verts.Count) bones.Add(new BoneWeight { boneIndex0 = i, weight0 = 1 });
+            }
+        }
+    }
+
+    /// <summary>
+    /// Splits a solid building model into walls, slabs and columns. No scene access: safe on a background thread.
+    /// The models are built in layers, each roof level covering at least the area of the one above it,
+    /// so the roofs themselves say what area every floor has.
+    /// </summary>
+    public class BuildingCutter
+    {
+        public const float WallThickness = .3f, SlabThickness = .3f;
+        const float WallBay = 5f, StoreyHeight = 3.7f, FirstBay = 6.5f, ColumnWidth = .6f;
+        const int MaxPieces = 1500;
+
+        public readonly List<CutPiece> Pieces = new List<CutPiece>();
+        public readonly CutMesh Pad = new CutMesh();                              // fills the hole in the ground, world space
+        public float[] Levels { get; private set; }                               // Levels[0] = ground, then the top of each storey
+        public float Yaw { get; private set; }
+        public Rect Extent { get; private set; }                                  // footprint bounds in the building's own frame
+
+        readonly List<CutPolygon> walls = new List<CutPolygon>(), undersides = new List<CutPolygon>();
+        readonly List<Tier> tiers = new List<Tier>();
+        Vector3 ax, az;                                                           // the building's own horizontal axes
+        float bay;
+
+        class Tier { public float y; public List<CutPolygon> polys = new List<CutPolygon>(); }
+
+        class Cell
+        {
+            public int slab = -1;
+            public List<CutPolygon> polys = new List<CutPolygon>();
+            public Rect rect;                                                     // covered part
+            public float area;
+        }
+
+        /// <param name="detail">Windows and trim, which hang on the walls behind them. Their materials are numbered after the building's own.</param>
+        /// <param name="ground">Points on the ground around the walls.</param>
+        public BuildingCutter(CutSource model, CutSource detail, Vector3[] ground) : this(model)
+        {
+            if (detail != null) HangDetail(detail, model.submeshes.Length);
+            FindAxes();
+            FindLevels(ground.Min(g => g.y));
+            for (bay = FirstBay; ; bay *= 1.2f)
+            {
+                Pieces.Clear();
+                Cut();
+                if (Pieces.Count <= MaxPieces || bay > 60) break;
+            }
+            foreach (var p in tiers[0].polys)
+                Pad.Prism(new CutPolygon { normal = Vector3.up, v = p.v.Select(c => { c.p.y = GroundAt(c.p, ground); return c; }).ToList() }, Vector3.down * 2);
+        }
+
+        /// <summary>
+        /// For a detailed landmark. The core is a plain solid a little inside the real surface; it is what gets cut.
+        /// The real surface is diced up and hung on whatever piece is behind it.
+        /// </summary>
+        /// <param name="bottom">Where the core starts, which is in the air for a bridge on legs.</param>
+        /// <param name="footprint">The hole in the ground to fill.</param>
+        public BuildingCutter(CutSource core, CutSource skin, Vector3[] ground, float bottom, CutSource footprint, int maxPieces) : this(core)
+        {
+            FindAxes();
+            FindLevels(ground.Min(g => g.y), bottom);
+            HangSkin(skin, core.submeshes.Length);
+            for (bay = FirstBay; ; bay *= 1.2f)
+            {
+                Pieces.Clear();
+                Cut();
+                if (Pieces.Count <= maxPieces || bay > 60) break;
+            }
+            for (int i = 0; i < footprint.submeshes[0].Length; i += 3)
+            {
+                var p = footprint.Triangle(0, i);
+                if (p.Area() < 1e-4f) continue;
+                Pad.Prism(new CutPolygon { normal = Vector3.up, v = p.v.Select(c => { c.p.y = GroundAt(c.p, ground); return c; }).ToList() }, Vector3.down * 2);
+            }
+        }
+
+        /// <summary>Only finds the walls, for asking which windows belong to this building.</summary>
+        public BuildingCutter(CutSource model)
+        {
+            Sort(model);
+            FindPlanes();
+        }
+
+        static float GroundAt(Vector3 p, Vector3[] ground)
+        {
+            float best = float.MaxValue, y = 0;
+            foreach (var g in ground)
+            {
+                float d = (g.x - p.x) * (g.x - p.x) + (g.z - p.z) * (g.z - p.z);
+                if (d < best) { best = d; y = g.y; }
+            }
+            return y;
+        }
+
+        // ---- reading the model
+        void Sort(CutSource model)
+        {
+            var roofs = new List<CutPolygon>();
+            var pitched = new Tier { y = float.MaxValue };
+            for (int m = 0; m < model.submeshes.Length; m++)
+                for (int i = 0; i < model.submeshes[m].Length; i += 3)
+                {
+                    var p = model.Triangle(m, i);
+                    if (p.normal.magnitude < 1e-5f) continue;
+                    p.normal.Normalize();
+                    if (Mathf.Abs(p.normal.y) < .1f) walls.Add(p);
+                    else if (p.normal.y < 0) undersides.Add(p);
+                    else if (p.normal.y > .98f) roofs.Add(p);
+                    else { pitched.polys.Add(p); pitched.y = Mathf.Min(pitched.y, p.v.Min(c => c.p.y)); }
+                }
+            foreach (var r in roofs.OrderBy(r => r.v[0].p.y))
+            {
+                if (tiers.Count == 0 || r.v[0].p.y > tiers[tiers.Count - 1].y + .3f) tiers.Add(new Tier { y = r.v[0].p.y });
+                tiers[tiers.Count - 1].polys.Add(r);
+            }
+            if (pitched.polys.Count > 0)
+            {
+                var same = tiers.Find(t => Mathf.Abs(t.y - pitched.y) < .3f);
+                if (same != null) same.polys.AddRange(pitched.polys); else tiers.Add(pitched);
+                tiers.Sort((s, t) => s.y.CompareTo(t.y));
+            }
+            if (tiers.Count == 0) throw new InvalidOperationException("no roof");
+        }
+
+        // The direction most of the wall length runs in, folded into a quarter turn
+        void FindAxes()
+        {
+            float c = 0, s = 0;
+            foreach (var w in walls)
+            {
+                float t = Mathf.Atan2(w.normal.x, w.normal.z) * 4, a = w.Area();
+                c += Mathf.Cos(t) * a; s += Mathf.Sin(t) * a;
+            }
+            float yaw = Mathf.Atan2(s, c) / 4;
+            Yaw = yaw * Mathf.Rad2Deg;
+            ax = new Vector3(Mathf.Cos(yaw), 0, -Mathf.Sin(yaw));
+            az = new Vector3(Mathf.Sin(yaw), 0, Mathf.Cos(yaw));
+            Extent = Bounds(tiers.SelectMany(t => t.polys));
+        }
+
+        Rect Bounds(IEnumerable<CutPolygon> polys)
+        {
+            float x0 = float.MaxValue, z0 = x0, x1 = float.MinValue, z1 = x1;
+            foreach (var p in polys)
+                foreach (var c in p.v)
+                {
+                    float x = Vector3.Dot(c.p, ax), z = Vector3.Dot(c.p, az);
+                    x0 = Mathf.Min(x0, x); x1 = Mathf.Max(x1, x); z0 = Mathf.Min(z0, z); z1 = Mathf.Max(z1, z);
+                }
+            return Rect.MinMaxRect(x0, z0, x1, z1);
+        }
+
+        // Every roof level is a floor level; taller gaps between them are divided into storeys
+        void FindLevels(float ground, float bottom = float.MinValue)
+        {
+            var l = new List<float> { Mathf.Min(ground, tiers[0].y - .8f) };
+            if (bottom > l[0] + 2 && bottom < tiers[0].y - .5f) l.Add(bottom);    // nothing but legs below
+            foreach (var t in tiers)
+            {
+                float from = l[l.Count - 1];
+                int n = Mathf.Max(1, Mathf.RoundToInt((t.y - from) / StoreyHeight));
+                for (int i = 1; i < n; i++) l.Add(from + (t.y - from) * i / n);
+                l.Add(t.y);
+            }
+            Levels = l.ToArray();
+        }
+
+        // ---- cutting
+        void Cut()
+        {
+            int nx = Mathf.Max(1, Mathf.RoundToInt(Extent.width / bay)), nz = Mathf.Max(1, Mathf.RoundToInt(Extent.height / bay));
+            Cell[,] below = null;
+            for (int f = 1; f < Levels.Length; f++)
+            {
+                var tier = tiers.First(t => t.y > Levels[f] - .01f);
+                bool roof = Mathf.Abs(tier.y - Levels[f]) < .01f;
+                var cells = Grid(tier.polys, nx, nz);
+                var columns = Columns(f, cells, below, nx, nz);
+                for (int i = 0; i < nx; i++)
+                    for (int k = 0; k < nz; k++)
+                        if (cells[i, k] != null) Slab(f, cells[i, k], columns, i, k, roof);
+                below = cells;
+                slabs[f] = cells;
+            }
+            CutWalls();
+            foreach (var u in undersides) AttachUnderside(u);
+            foreach (var s in loose) AttachLoose(s);
+            foreach (var p in Pieces) if (p.outer != null) p.shattered = new ShatteredWall(p);
+        }
+
+        readonly Dictionary<int, Cell[,]> slabs = new Dictionary<int, Cell[,]>();
+
+        Cell[,] Grid(List<CutPolygon> polys, int nx, int nz)
+        {
+            var cells = new Cell[nx, nz];
+            float dx = Extent.width / nx, dz = Extent.height / nz;
+            foreach (var p in polys)
+            {
+                var b = Bounds(new[] { p });
+                int i0 = Index(b.xMin - Extent.xMin, dx, nx), i1 = Index(b.xMax - Extent.xMin, dx, nx);
+                int k0 = Index(b.yMin - Extent.yMin, dz, nz), k1 = Index(b.yMax - Extent.yMin, dz, nz);
+                for (int i = i0; i <= i1; i++)
+                {
+                    var strip = Between(p, ax, i == 0 ? float.MinValue : Extent.xMin + i * dx, i == nx - 1 ? float.MaxValue : Extent.xMin + (i + 1) * dx);
+                    if (strip == null) continue;
+                    for (int k = k0; k <= k1; k++)
+                    {
+                        var part = Between(strip, az, k == 0 ? float.MinValue : Extent.yMin + k * dz, k == nz - 1 ? float.MaxValue : Extent.yMin + (k + 1) * dz);
+                        if (part == null) continue;
+                        (cells[i, k] ??= new Cell()).polys.Add(part);
+                    }
+                }
+            }
+            foreach (var c in cells)
+                if (c != null) { c.rect = Bounds(c.polys); c.area = c.polys.Sum(p => p.Area()); }
+            return cells;
+        }
+
+        static int Index(float at, float step, int n) => Mathf.Clamp(Mathf.FloorToInt(at / step), 0, n - 1);
+
+        static CutPolygon Between(CutPolygon p, Vector3 axis, float lo, float hi)
+        {
+            if (lo > float.MinValue) p = p.Clip(axis, lo, false);
+            if (p != null && hi < float.MaxValue) p = p.Clip(axis, hi, true);
+            return p;
+        }
+
+        static IEnumerable<(int i, int k)> Around(int i, int k, int nx, int nz)
+        {
+            for (int a = i - 1; a <= i; a++)
+                for (int b = k - 1; b <= k; b++)
+                    if (a >= 0 && b >= 0 && a < nx && b < nz) yield return (a, b);
+        }
+
+        // Columns stand where grid lines cross, pulled in from the walls at the edges
+        int[,] Columns(int f, Cell[,] cells, Cell[,] below, int nx, int nz)
+        {
+            var ids = new int[nx + 1, nz + 1];
+            for (int i = 0; i <= nx; i++)
+                for (int k = 0; k <= nz; k++)
+                {
+                    ids[i, k] = -1;
+                    var near = Around(i, k, nx, nz).Where(c => cells[c.i, c.k] != null && cells[c.i, c.k].area > 3).ToList();
+                    if (near.Count == 0) continue;
+                    var best = near.OrderByDescending(c => cells[c.i, c.k].area).First();
+                    Rect r = cells[best.i, best.k].rect;
+                    var at = new Vector2(best.i < i ? r.xMax : r.xMin, best.k < k ? r.yMax : r.yMin);
+                    if (near.Count < 4)
+                    {
+                        const float inset = .85f;
+                        at.x = r.width < 2 * inset ? r.center.x : Mathf.Clamp(at.x, r.xMin + inset, r.xMax - inset);
+                        at.y = r.height < 2 * inset ? r.center.y : Mathf.Clamp(at.y, r.yMin + inset, r.yMax - inset);
+                        if (!Covered(cells[best.i, best.k], at)) at = Middle(cells[best.i, best.k]);
+                    }
+                    ids[i, k] = Column(f, at, f == 1 ? null : near.Where(c => below[c.i, c.k] != null).Select(c => below[c.i, c.k].slab));
+                }
+            return ids;
+        }
+
+        int Column(int f, Vector2 at, IEnumerable<int> on)
+        {
+            float y0 = Levels[f - 1], y1 = Levels[f] - SlabThickness;
+            var p = new CutPiece
+            {
+                kind = PieceKind.Column, floor = f, yaw = Yaw, anchored = f == 1,
+                center = ax * at.x + az * at.y + Vector3.up * ((y0 + y1) / 2), size = new Vector3(ColumnWidth, y1 - y0, ColumnWidth)
+            };
+            p.mesh.Box(p.size / 2);
+            if (f > 1)
+            {
+                p.restsOn.AddRange(on.Where(s => s >= 0).Distinct());
+                if (p.restsOn.Count == 0) p.restsOn.Add(NearestSlab(f - 1, p.center));
+            }
+            Pieces.Add(p);
+            return Pieces.Count - 1;
+        }
+
+        bool Covered(Cell c, Vector2 at)
+        {
+            foreach (var p in c.polys)
+            {
+                bool left = false, right = false;
+                for (int i = 0; i < p.v.Count; i++)
+                {
+                    Vector3 a = p.v[i].p, b = p.v[(i + 1) % p.v.Count].p;
+                    float x0 = Vector3.Dot(a, ax), z0 = Vector3.Dot(a, az), x1 = Vector3.Dot(b, ax), z1 = Vector3.Dot(b, az);
+                    float s = (x1 - x0) * (at.y - z0) - (z1 - z0) * (at.x - x0);
+                    if (s > 1e-4f) left = true; else if (s < -1e-4f) right = true;
+                }
+                if (!(left && right)) return true;
+            }
+            return false;
+        }
+
+        Vector2 Middle(Cell c)
+        {
+            var p = c.polys.OrderByDescending(q => q.Area()).First();
+            Vector3 m = Vector3.zero;
+            foreach (var q in p.v) m += q.p;
+            m /= p.v.Count;
+            return new Vector2(Vector3.Dot(m, ax), Vector3.Dot(m, az));
+        }
+
+        void Slab(int f, Cell cell, int[,] columns, int i, int k, bool roof)
+        {
+            float top = Levels[f];
+            var p = new CutPiece { kind = PieceKind.Slab, floor = f, yaw = Yaw };
+            Vector3 flat = ax * cell.rect.center.x + az * cell.rect.center.y;
+            float high = roof ? cell.polys.Max(q => q.v.Max(c => c.p.y)) : top;
+            p.center = flat + Vector3.up * ((high + top - SlabThickness) / 2);
+            p.size = new Vector3(Mathf.Max(.2f, cell.rect.width), high - top + SlabThickness, Mathf.Max(.2f, cell.rect.height));
+            var toLocal = Quaternion.Euler(0, -Yaw, 0);
+            foreach (var q in cell.polys)
+            {
+                var local = new CutPolygon { material = roof ? q.material : CutMesh.Inner, normal = roof ? toLocal * q.normal : Vector3.up };
+                foreach (var c in q.v)
+                {
+                    var d = c;
+                    if (!roof) { d.p = PullIn(d.p); d.p.y = top; }
+                    d.p = toLocal * (d.p - p.center);
+                    local.v.Add(d);
+                }
+                if (local.Area() > 1e-4f) p.mesh.Prism(local, Vector3.down * SlabThickness);
+            }
+            foreach (var (a, b) in new[] { (i, k), (i + 1, k), (i, k + 1), (i + 1, k + 1) })
+                if (columns[a, b] >= 0) p.restsOn.Add(columns[a, b]);
+            if (p.restsOn.Count == 0) p.restsOn.Add(Nearest(f, PieceKind.Column, p.center));
+            if (p.restsOn[0] < 0) p.restsOn[0] = Column(f, Middle(cell), f == 1 ? null : new[] { NearestSlab(f - 1, p.center) });
+            p.minSupport = p.restsOn.Count >= 3 ? 2 : 1;                          // a full bay stays up on two of its four columns
+            Pieces.Add(p);
+            cell.slab = Pieces.Count - 1;
+        }
+
+        // Inner floors stop short of the outside walls so they never show through them
+        Vector3 PullIn(Vector3 p)
+        {
+            Vector3 moved = p;
+            foreach (var plane in planes)
+            foreach (var w in plane.polys)
+            {
+                if (Mathf.Abs(Vector3.Dot(p - w.v[0].p, w.normal)) > .03f || Vector3.Dot(moved - w.v[0].p, w.normal) < -.05f) continue;
+                Vector3 along = new Vector3(w.normal.z, 0, -w.normal.x);
+                float s = Vector3.Dot(p, along), lo = w.v.Min(c => Vector3.Dot(c.p, along)), hi = w.v.Max(c => Vector3.Dot(c.p, along));
+                if (s > lo - .03f && s < hi + .03f) moved -= w.normal * (WallThickness + .01f + Mathf.Min(plane.recess, 1.5f));
+            }
+            return moved;
+        }
+
+        class Plane { public float recess; public Rect[] spans; public Vector3 n, along; public float offset; public List<CutPolygon> polys = new List<CutPolygon>(), detail = new List<CutPolygon>(); }
+
+        readonly List<Plane> planes = new List<Plane>();
+
+        void FindPlanes()
+        {
+            foreach (var w in walls)
+            {
+                float offset = Vector3.Dot(w.v[0].p, w.normal);
+                var plane = planes.Find(q => Vector3.Dot(q.n, w.normal) > .9998f && w.v.All(c => Mathf.Abs(Vector3.Dot(c.p, q.n) - q.offset) < .05f));
+                if (plane == null) planes.Add(plane = new Plane { n = w.normal, offset = offset, along = new Vector3(w.normal.z, 0, -w.normal.x).normalized });
+                plane.polys.Add(w);
+            }
+        }
+
+        /// <summary>A window or a strip of trim: triangles that share corners.</summary>
+        public class DetailUnit
+        {
+            public readonly List<(int submesh, int triangle, CutPolygon polygon)> parts = new List<(int, int, CutPolygon)>();
+            public Vector3 front, mid;                                            // which way it faces (zero if closed all round) and its middle
+        }
+
+        public static List<DetailUnit> Units(CutSource s)
+        {
+            var parent = new List<int>();
+            int Root(int x) { while (parent[x] != x) x = parent[x] = parent[parent[x]]; return x; }
+            var corner = new Dictionary<Vector3Int, int>();
+            var all = new List<(int, int, CutPolygon)>();
+            for (int m = 0; m < s.submeshes.Length; m++)
+                for (int i = 0; i < s.submeshes[m].Length / 3; i++)
+                {
+                    var t = s.Triangle(m, i * 3);
+                    int me = all.Count;
+                    all.Add((m, i, t));
+                    parent.Add(me);
+                    foreach (var c in t.v)
+                    {
+                        var key = Vector3Int.RoundToInt(c.p * 500);
+                        if (corner.TryGetValue(key, out int other)) parent[Root(me)] = Root(other); else corner[key] = me;
+                    }
+                }
+            var units = new Dictionary<int, DetailUnit>();
+            for (int n = 0; n < all.Count; n++)
+            {
+                int root = Root(n);
+                if (!units.TryGetValue(root, out var u)) units[root] = u = new DetailUnit();
+                u.parts.Add(all[n]);
+                var t = all[n].Item3;
+                u.front += t.normal;
+                u.mid += (t.v[0].p + t.v[1].p + t.v[2].p) / 3;
+            }
+            foreach (var u in units.Values)
+            {
+                u.mid /= u.parts.Count;
+                u.front = u.front.magnitude > 1e-3f ? u.front.normalized : Vector3.zero;
+            }
+            return units.Values.ToList();
+        }
+
+        /// <summary>How badly a unit fits this building's walls: infinity if it is on none of them.</summary>
+        public float Fit(DetailUnit u) { Match(u, out float fit); return fit; }
+
+        // The closest wall it lies along without facing away from it. The model places some up to a metre off their wall.
+        Plane Match(DetailUnit u, out float fit)
+        {
+            Plane best = null;
+            fit = float.PositiveInfinity;
+            foreach (var plane in planes)
+            {
+                float facing = Vector3.Dot(u.front, plane.n), off = Mathf.Abs(Vector3.Dot(u.mid, plane.n) - plane.offset), d = off + (1 - facing) * .5f;
+                if (facing < -.3f || off > 1.3f || d >= fit) continue;
+                plane.spans ??= plane.polys.Select(p => Rect.MinMaxRect(
+                    p.v.Min(c => Vector3.Dot(c.p, plane.along)) - .3f, p.v.Min(c => c.p.y) - .3f, p.v.Max(c => Vector3.Dot(c.p, plane.along)) + .3f, p.v.Max(c => c.p.y) + .3f)).ToArray();
+                var at = new Vector2(Vector3.Dot(u.mid, plane.along), u.mid.y);
+                if (plane.spans.Any(r => r.Contains(at))) { best = plane; fit = d; }
+            }
+            return best;
+        }
+
+        /// <summary>Whether a unit is above the footprint or within a step of its edge.</summary>
+        public bool Over(DetailUnit u)
+        {
+            const float margin = 1.5f;
+            var at = new Vector2(u.mid.x, u.mid.z);
+            foreach (var p in tiers.SelectMany(t => t.polys))
+            {
+                bool left = false, right = false;
+                for (int i = 0; i < p.v.Count; i++)
+                {
+                    Vector3 p0 = p.v[i].p, p1 = p.v[(i + 1) % p.v.Count].p;
+                    Vector2 a = new Vector2(p0.x, p0.z), ab = new Vector2(p1.x, p1.z) - a;
+                    float side = ab.x * (at.y - a.y) - ab.y * (at.x - a.x);
+                    if (side > 0) left = true; else if (side < 0) right = true;
+                    float t = ab.sqrMagnitude < 1e-6f ? 0 : Mathf.Clamp01(Vector2.Dot(at - a, ab) / ab.sqrMagnitude);
+                    if ((a + ab * t - at).sqrMagnitude < margin * margin) return true;
+                }
+                if (!(left && right)) return true;
+            }
+            return false;
+        }
+
+        void HangDetail(CutSource detail, int firstMaterial)
+        {
+            foreach (var unit in Units(detail))
+            {
+                var plane = Match(unit, out _);
+                if (plane == null && !Over(unit)) continue;
+                foreach (var (m, _, t) in unit.parts)
+                {
+                    t.normal = t.normal.magnitude < 1e-7f ? Vector3.up : t.normal.normalized;
+                    t.material = firstMaterial + m;
+                    (plane != null ? plane.detail : undersides).Add(t);           // on no wall: goes with the nearest floor or roof
+                }
+            }
+        }
+
+        // ---- the real surface of a landmark
+        readonly List<CutPolygon> loose = new List<CutPolygon>();                 // what hangs on no wall: roofs, parapets, roof equipment
+
+        void HangSkin(CutSource skin, int firstMaterial)
+        {
+            const float step = 6f;
+            for (int m = 0; m < skin.submeshes.Length; m++)
+                for (int i = 0; i < skin.submeshes[m].Length; i += 3)
+                {
+                    var t = skin.Triangle(m, i);
+                    if (t.normal.magnitude < 1e-7f) continue;
+                    t.normal.Normalize();
+                    t.material = firstMaterial + m;
+                    if (Mathf.Abs(t.normal.y) > .5f)
+                    {
+                        foreach (var strip in Dice(t, ax, Extent.xMin, step))
+                            foreach (var part in Dice(strip, az, Extent.yMin, step))
+                                if (part.Area() > 1.5f || !Hang(part)) loose.Add(part);   // sills go with the wall, roofs do not
+                    }
+                    else
+                    {
+                        var along = new Vector3(t.normal.z, 0, -t.normal.x).normalized;
+                        foreach (var strip in Dice(t, along, 0, step))
+                            for (int f = 1; f < Levels.Length; f++)
+                            {
+                                var part = Between(strip, Vector3.up, f == 1 ? float.MinValue : Levels[f - 1], f == Levels.Length - 1 ? float.MaxValue : Levels[f]);
+                                if (part != null && !Hang(part)) loose.Add(part);
+                            }
+                    }
+                }
+        }
+
+        static IEnumerable<CutPolygon> Dice(CutPolygon p, Vector3 axis, float from, float step)
+        {
+            float lo = p.v.Min(c => Vector3.Dot(c.p, axis)), hi = p.v.Max(c => Vector3.Dot(c.p, axis));
+            int i0 = Mathf.FloorToInt((lo - from) / step), i1 = Mathf.FloorToInt((hi - from) / step);
+            if (i0 == i1) { yield return p; yield break; }
+            for (int i = i0; i <= i1; i++)
+            {
+                var part = Between(p, axis, i == i0 ? float.MinValue : from + i * step, i == i1 ? float.MaxValue : from + (i + 1) * step);
+                if (part != null) yield return part;
+            }
+        }
+
+        // How far a wall has to step back to stay behind this bit of surface, such as glass set deep in its opening
+        const float Deepest = 3f, Clearance = .04f;
+        static float Recess(CutPolygon t, Plane plane) => Mathf.Max(0, Clearance - t.v.Min(c => Vector3.Dot(c.p, plane.n) - plane.offset));
+
+        // Hangs a bit of surface on the nearest wall behind it
+        bool Hang(CutPolygon t)
+        {
+            Plane best = null;
+            float bestD = float.PositiveInfinity;
+            Vector3 mid = Vector3.zero;
+            foreach (var c in t.v) mid += c.p;
+            mid /= t.v.Count;
+            foreach (var plane in planes)
+            {
+                float facing = Vector3.Dot(t.normal, plane.n), off = Vector3.Dot(mid, plane.n) - plane.offset, d = Mathf.Abs(off) + (1 - facing) * .7f;
+                if (facing < -.3f || off < -Deepest || off > 2.2f || d >= bestD) continue;
+                plane.spans ??= plane.polys.Select(p => Rect.MinMaxRect(
+                    p.v.Min(c => Vector3.Dot(c.p, plane.along)) - 1.2f, p.v.Min(c => c.p.y) - .5f, p.v.Max(c => Vector3.Dot(c.p, plane.along)) + 1.2f, p.v.Max(c => c.p.y) + .3f)).ToArray();
+                var at = new Vector2(Vector3.Dot(mid, plane.along), mid.y);
+                if (plane.spans.Any(r => r.Contains(at))) { best = plane; bestD = d; }
+            }
+            if (best == null) return false;
+            best.detail.Add(t);
+            if (Vector3.Dot(t.normal, best.n) > .7f) best.recess = Mathf.Max(best.recess, Recess(t, best));
+            return true;
+        }
+
+        // Goes with the floor or roof that is nearest, sideways above all
+        void AttachLoose(CutPolygon t)
+        {
+            Vector3 mid = Vector3.zero;
+            foreach (var c in t.v) mid += c.p;
+            mid /= t.v.Count;
+            float x = Vector3.Dot(mid, ax), z = Vector3.Dot(mid, az), bestD = float.MaxValue;
+            int best = -1;
+            foreach (var level in slabs)
+                foreach (var c in level.Value)
+                {
+                    if (c == null || c.slab < 0) continue;
+                    float dx = Mathf.Max(0, Mathf.Max(c.rect.xMin - x, x - c.rect.xMax)), dz = Mathf.Max(0, Mathf.Max(c.rect.yMin - z, z - c.rect.yMax));
+                    float d = Mathf.Sqrt(dx * dx + dz * dz) + Mathf.Abs(Levels[level.Key] - mid.y) * .4f;
+                    if (d < bestD) { bestD = d; best = c.slab; }
+                }
+            var p = Pieces[best];
+            var toLocal = Quaternion.Euler(0, -p.yaw, 0);
+            p.mesh.Face(t.v.Select(c => { c.p = toLocal * (c.p - p.center); c.n = toLocal * c.n; return c; }).ToList(), toLocal * t.normal, t.material);
+        }
+
+        void CutWalls()
+        {
+            foreach (var plane in planes)
+            {
+                var runs = Runs(plane);
+                var byRun = plane.detail.ToLookup(d =>
+                {
+                    float at = d.v.Average(c => Vector3.Dot(c.p, plane.along));
+                    return runs.OrderBy(r => Mathf.Max(r.x - at, at - r.y)).First();
+                });
+                foreach (var run in runs)
+                {
+                    int n = Mathf.Max(1, Mathf.RoundToInt((run.y - run.x) / Mathf.Max(WallBay, bay * .75f)));
+                    float w = (run.y - run.x) / n;
+                    for (int i = 0; i < n; i++)
+                    {
+                        float s0 = run.x + i * w, s1 = s0 + w;
+                        var strip = plane.polys.Select(p => Between(p, plane.along, s0, s1)).Where(p => p != null).ToList();
+                        var column = new List<CutPiece>();
+                        for (int f = 1; f < Levels.Length; f++)
+                        {
+                            var part = Wall(f, plane, strip.Select(p => OnFloor(p, f)).Where(p => p != null).ToList());
+                            if (part != null) column.Add(part);
+                        }
+                        var hung = byRun[run].Select(p => Between(p, plane.along, i == 0 ? float.MinValue : s0, i == n - 1 ? float.MaxValue : s1)).Where(p => p != null).ToList();
+                        for (int c = 0; c < column.Count; c++)
+                        {
+                            var part = column[c];
+                            var turn = Quaternion.Euler(0, -part.yaw, 0);
+                            var mine = hung.Select(p => Between(p, Vector3.up, c == 0 ? float.MinValue : Levels[part.floor - 1], c == column.Count - 1 ? float.MaxValue : Levels[column[c + 1].floor - 1])).Where(p => p != null).ToList();
+                            if (plane.recess > 0) part.center -= plane.n * mine.Where(p => Vector3.Dot(p.normal, plane.n) > .7f).Select(p => Recess(p, plane)).DefaultIfEmpty(0).Max();
+                            foreach (var p in mine)
+                            {
+                                var d = p;
+                                d = new CutPolygon { material = d.material, normal = turn * d.normal, v = d.v.Select(x => { x.p = turn * (x.p - part.center); x.n = turn * x.n; return x; }).ToList() };
+                                part.detail.Add(d);
+                                part.mesh.Face(d.v, d.normal, d.material);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Stretches of one wall plane without gaps
+        static List<Vector2> Runs(Plane plane)
+        {
+            var runs = new List<Vector2>();
+            foreach (var r in plane.polys.Select(p => new Vector2(p.v.Min(c => Vector3.Dot(c.p, plane.along)), p.v.Max(c => Vector3.Dot(c.p, plane.along)))).OrderBy(r => r.x))
+            {
+                if (runs.Count > 0 && r.x < runs[runs.Count - 1].y + .05f) runs[runs.Count - 1] = new Vector2(runs[runs.Count - 1].x, Mathf.Max(runs[runs.Count - 1].y, r.y));
+                else runs.Add(r);
+            }
+            return runs;
+        }
+
+        // A wall that starts just under a floor level belongs to the storey above it; the sliver would otherwise hang there alone
+        CutPolygon OnFloor(CutPolygon p, int f)
+        {
+            const float sliver = .4f;
+            float foot = p.v.Min(c => c.p.y), lo = f == 1 ? float.MinValue : Levels[f - 1], hi = f == Levels.Length - 1 ? float.MaxValue : Levels[f];
+            if (foot > hi - sliver) return null;
+            if (foot > lo - sliver) lo = float.MinValue;
+            return Between(p, Vector3.up, lo, hi);
+        }
+
+        CutPiece Wall(int f, Plane plane, List<CutPolygon> polys)
+        {
+            if (polys.Count == 0) return null;
+            float y0 = polys.Min(p => p.v.Min(c => c.p.y)), y1 = polys.Max(p => p.v.Max(c => c.p.y));
+            float s0 = polys.Min(p => p.v.Min(c => Vector3.Dot(c.p, plane.along))), s1 = polys.Max(p => p.v.Max(c => Vector3.Dot(c.p, plane.along)));
+            var piece = new CutPiece
+            {
+                kind = PieceKind.Facade, floor = f, yaw = Mathf.Atan2(plane.n.x, plane.n.z) * Mathf.Rad2Deg, anchored = f == 1 && y0 < Levels[0] + 1.5f,
+                center = plane.n * (plane.offset - WallThickness / 2) + plane.along * ((s0 + s1) / 2) + Vector3.up * ((y0 + y1) / 2),
+                size = new Vector3(s1 - s0, y1 - y0, WallThickness), outer = new List<CutPolygon>()
+            };
+            var toLocal = Quaternion.Euler(0, -piece.yaw, 0);
+            foreach (var p in polys)
+            {
+                var local = new CutPolygon { material = p.material, normal = Vector3.forward };
+                foreach (var c in p.v) { var d = c; d.p = toLocal * (c.p - piece.center); local.v.Add(d); }
+                piece.outer.Add(local);
+                piece.mesh.Prism(local, Vector3.back * WallThickness);
+            }
+            if (!piece.anchored) piece.restsOn.Add(NearestSlab(Mathf.Max(1, f - 1), piece.center - plane.n * .5f));
+            Pieces.Add(piece);
+            return piece;
+        }
+
+        void AttachUnderside(CutPolygon u)
+        {
+            float y = u.v.Average(c => c.p.y);
+            int f = 1;
+            while (f < Levels.Length - 1 && Levels[f] < y - .5f) f++;
+            var p = Pieces[NearestSlab(f, u.v[0].p)];
+            var toLocal = Quaternion.Euler(0, -p.yaw, 0);
+            p.mesh.Face(u.v.Select(c => { c.p = toLocal * (c.p - p.center); return c; }).ToList(), toLocal * u.normal, u.material);
+        }
+
+        int NearestSlab(int f, Vector3 at)
+        {
+            int best = -1; float bestD = float.MaxValue;
+            float x = Vector3.Dot(at, ax), z = Vector3.Dot(at, az);
+            foreach (var c in slabs[f])
+            {
+                if (c == null || c.slab < 0) continue;
+                float dx = Mathf.Max(0, Mathf.Max(c.rect.xMin - x, x - c.rect.xMax)), dz = Mathf.Max(0, Mathf.Max(c.rect.yMin - z, z - c.rect.yMax));
+                float d = dx * dx + dz * dz;
+                if (d < bestD) { bestD = d; best = c.slab; }
+            }
+            return best;
+        }
+
+        int Nearest(int f, PieceKind kind, Vector3 at)
+        {
+            int best = -1; float bestD = float.MaxValue;
+            for (int i = 0; i < Pieces.Count; i++)
+                if (Pieces[i].floor == f && Pieces[i].kind == kind && (Pieces[i].center - at).sqrMagnitude < bestD) { bestD = (Pieces[i].center - at).sqrMagnitude; best = i; }
+            return best;
+        }
+
+        // ---- fragments
+        public class Fragment { public int x, y; public Vector3 center, size; public List<CutPolygon> outer = new List<CutPolygon>(), detail; }
+
+        /// <summary>Breaks a wall into about 20 uneven chunks. The grid lines wander, so the cracks are not straight.</summary>
+        public static List<Fragment> Shatter(CutPiece wall, int seed, out int columns, out int rows)
+        {
+            var rnd = new System.Random(seed);
+            float w = wall.size.x, h = wall.size.y;
+            int nx = Mathf.Clamp(Mathf.RoundToInt(w / .85f), 1, 7), ny = Mathf.Clamp(Mathf.RoundToInt(h / .85f), 1, 6);
+            while (nx * ny > 24) { if (w / nx < h / ny) nx--; else ny--; }
+            var node = new Vector3[nx + 1, ny + 1];
+            for (int i = 0; i <= nx; i++)
+                for (int k = 0; k <= ny; k++)
+                {
+                    float jx = i == 0 || i == nx ? 0 : (float)rnd.NextDouble() * .5f - .25f, jy = k == 0 || k == ny ? 0 : (float)rnd.NextDouble() * .5f - .25f;
+                    node[i, k] = new Vector3((i + jx) * w / nx - w / 2, (k + jy) * h / ny - h / 2, 0);
+                }
+            var list = new List<Fragment>();
+            for (int i = 0; i < nx; i++)
+                for (int k = 0; k < ny; k++)
+                {
+                    var q = new[] { node[i, k], node[i + 1, k], node[i + 1, k + 1], node[i, k + 1] };
+                    var f = new Fragment { x = i, y = k };
+                    CutPolygon Inside(CutPolygon part)
+                    {
+                        for (int e = 0; e < 4 && part != null; e++)
+                        {
+                            if (e == 0 && k == 0 || e == 1 && i == nx - 1 || e == 2 && k == ny - 1 || e == 3 && i == 0) continue;   // wall's own edge
+                            Vector3 d = q[(e + 1) % 4] - q[e], outward = new Vector3(d.y, -d.x, 0).normalized;
+                            part = part.Clip(outward, Vector3.Dot(q[e], outward), true);
+                        }
+                        return part;
+                    }
+                    f.outer = wall.outer.Select(Inside).Where(p => p != null).ToList();
+                    if (f.outer.Count == 0) continue;
+                    f.detail = wall.detail.Select(Inside).Where(p => p != null).ToList();
+                    Vector3 lo = f.outer[0].v[0].p, hi = lo;
+                    foreach (var p in f.outer) foreach (var c in p.v) { lo = Vector3.Min(lo, c.p); hi = Vector3.Max(hi, c.p); }
+                    f.center = new Vector3((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, 0);
+                    f.size = new Vector3(hi.x - lo.x, hi.y - lo.y, WallThickness);
+                    list.Add(f);
+                }
+            columns = nx; rows = ny;
+            return list;
+        }
+    }
+}

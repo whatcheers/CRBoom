@@ -2,7 +2,23 @@
 
 Downtown Cedar Rapids in Unity, with buildings you can blow up. It started as a demo of one breakable building, the Alliant Tower.
 
-## Run it
+## Play without Unity
+In Unity, **Alliant Tower > Build Windows Game** writes `Build/CRBoom/`. Run `CRBoom.exe` in there. To give it to someone, zip the whole folder: the `.exe` needs the files next to it.
+
+| Input | Does |
+|---|---|
+| Tab | Switch between driving and flying |
+| Left click, then F | Stick charges on buildings, then set them off |
+| Esc | Menu: resume, restart, quit |
+| Driving: WASD, Space, Shift, R | Drive, brake, handbrake, flip the car upright |
+| Flying: hold right mouse, WASD, Q/E, Shift, R | Look, move, down/up, faster, restart the city |
+
+## Not in this repository
+The car's handling data (`Assets/CarPhysics`) comes from a third-party mod and is left out. Everything else works without it, but the car will not move.
+
+Large files use Git LFS: install it before cloning.
+
+## Original tower demo
 1. Install Unity Hub, sign in, and add editor **6000.6.12f1** (another Unity 6 version should offer to convert the project).
 2. In Hub: Add > Add project from disk > this `unity` folder. Open it.
 3. Menu: **Alliant Tower > Generate Demo Scene**. It writes `Assets/Generated/`, and replaces it each time you run it.
@@ -11,7 +27,7 @@ Downtown Cedar Rapids in Unity, with buildings you can blow up. It started as a 
 | Input | Does |
 |---|---|
 | Left click | Stick a charge on the building |
-| Space | Detonate, in the order placed |
+| F or Space | Detonate, in the order placed |
 | Right mouse + move | Look |
 | WASD, Q/E, Shift | Fly, down/up, faster |
 | R | Reset |

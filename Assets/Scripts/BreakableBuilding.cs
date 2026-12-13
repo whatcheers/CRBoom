@@ -1,0 +1,205 @@
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using UnityEngine;
+
+namespace AlliantTower
+{
+    /// <summary>
+    /// A solid building model that turns into walls, slabs and columns the first time something threatens it.
+    /// The split runs on a background thread and the pieces are made a few at a time, so there is no pause.
+    /// </summary>
+    [RequireComponent(typeof(MeshRenderer), typeof(MeshCollider))]
+    public class BreakableBuilding : MonoBehaviour
+    {
+        struct Blast { public Vector3 center; public float radius, damage, push; }
+
+        public const float FloorMargin = 25f;
+        const float FrameMilliseconds = 3f;
+        const int MaxSplitting = 2, MaxWaiting = 16;                              // buildings being split at once; blows remembered meanwhile
+
+        [Tooltip("Windows and trim of this building, broken along with its walls.")]
+        public MeshRenderer details;
+        public Material innerMaterial, padMaterial;
+        [Tooltip("Detailed landmarks only: the plain solid inside, which is what gets cut, and the hole in the ground under it.")]
+        public Mesh core, footprint;
+        public float coreBottom;
+        [Tooltip("Landmarks only: a lower limit makes larger pieces.")]
+        public int maxPieces = 1500;
+        [Tooltip("Points on the ground around the walls.")]
+        public Vector3[] ground;
+        [Tooltip("Height of the lowest ground nearby.")]
+        public float streetY;
+        [Tooltip("Share of one storey's columns that can go before the building gives way there.")]
+        [Range(.05f, 1)] public float storeyFails = .34f;
+
+        public bool Ready { get; private set; }
+        public StructureGraph Graph { get; private set; }
+
+        readonly List<Blast> waiting = new List<Blast>();
+        bool started;
+        static int splitting;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void Reset() { splitting = 0; }
+
+        public void Prepare()
+        {
+            if (started) return;
+            started = true;
+            StartCoroutine(Split());
+        }
+
+        /// <summary>Sets off a blast now, or as soon as the split is done.</summary>
+        public void Hit(Vector3 center, float radius, float damage, float push)
+        {
+            Prepare();
+            waiting.Add(new Blast { center = center, radius = radius, damage = damage, push = push });
+        }
+
+        /// <summary>Heavy debris landed on it. Light bumps leave it whole.</summary>
+        public void Struck(Vector3 at, float force)
+        {
+            if (Ready || force < BreakableWall.FragmentHealth || waiting.Count >= MaxWaiting) return;
+            Hit(at, 2f, force, 2f);
+        }
+
+        bool holdsTurn;
+
+        void OnDisable() { EndTurn(); }                                           // the scene may reload half way
+
+        void EndTurn()
+        {
+            if (holdsTurn) splitting--;
+            holdsTurn = false;
+        }
+
+        IEnumerator Split()
+        {
+            while (splitting >= MaxSplitting) yield return null;
+            splitting++;
+            holdsTurn = true;
+            var model = new CutSource(GetComponent<MeshFilter>().sharedMesh, transform.localToWorldMatrix, core);
+            var trim = details ? new CutSource(details.GetComponent<MeshFilter>().sharedMesh, details.transform.localToWorldMatrix) : null;
+            var around = ground;
+            var solid = core ? new CutSource(core, Matrix4x4.identity) : null;
+            var hole = core ? new CutSource(footprint, Matrix4x4.identity) : null;
+            float bottom = coreBottom;
+            int most = maxPieces;
+            var job = Task.Run(() => solid != null ? new BuildingCutter(solid, model, around, bottom, hole, most) : new BuildingCutter(model, trim, around));
+            while (!job.IsCompleted) yield return null;
+            if (job.IsFaulted) { Debug.LogException(job.Exception.InnerException, this); EndTurn(); yield break; }
+            var cut = job.Result;
+
+            var own = GetComponent<MeshRenderer>().sharedMaterials;
+            if (details) own = own.Concat(details.sharedMaterials).ToArray();
+            if (core) own = new[] { innerMaterial }.Concat(own).ToArray();
+            var root = new GameObject(name + " (pieces)");
+            root.transform.position = new Vector3(GetComponent<Renderer>().bounds.center.x, 0, GetComponent<Renderer>().bounds.center.z);
+            var floors = new FloorMesh[cut.Levels.Length];
+            var pieces = new Piece[cut.Pieces.Count];
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            for (int i = 0; i < pieces.Length; i++)
+            {
+                var c = cut.Pieces[i];
+                if (!floors[c.floor])
+                {
+                    var f = new GameObject($"Floor {c.floor:00}");
+                    f.transform.SetParent(root.transform, false);
+                    floors[c.floor] = f.AddComponent<FloorMesh>();
+                    floors[c.floor].mergeOnStart = false;
+                }
+                pieces[i] = Make(c, own, floors[c.floor].transform);
+                if (clock.Elapsed.TotalMilliseconds > FrameMilliseconds) { yield return null; clock.Restart(); }
+            }
+            for (int i = 0; i < pieces.Length; i++) pieces[i].restsOn = cut.Pieces[i].restsOn.Select(j => pieces[j]).ToArray();
+            foreach (var group in pieces.GroupBy(p => p.floor))
+            {
+                floors[group.Key].Build(group.ToArray());
+                yield return null;
+            }
+            MakePad(cut, root.transform);
+            Graph = root.AddComponent<StructureGraph>();
+            Graph.storeyFails = storeyFails;
+            Graph.crushing = true;
+            Graph.leanPerMetre = .2f;
+            Graph.Init(pieces);
+
+            // Swap: everything from here to the end happens in one frame
+            foreach (var f in floors) if (f) f.Show();
+            GetComponent<MeshRenderer>().enabled = false;
+            if (details) details.enabled = false;
+            GetComponent<MeshCollider>().enabled = false;
+            foreach (var charge in GetComponentsInChildren<Explosive>()) Restick(charge.transform);
+            Ready = true;
+            EndTurn();
+        }
+
+        void Update()
+        {
+            if (!Ready || waiting.Count == 0) return;
+            foreach (var b in waiting) Explosive.Damage(b.center, b.radius, b.damage, b.push, Graph);
+            waiting.Clear();
+        }
+
+        Piece Make(CutPiece c, Material[] own, Transform parent)
+        {
+            var go = new GameObject(c.kind == PieceKind.Facade ? "Wall" : c.kind.ToString());
+            go.transform.SetParent(parent, false);
+            go.transform.SetPositionAndRotation(c.center, Quaternion.Euler(0, c.yaw, 0));
+            go.AddComponent<MeshFilter>().sharedMesh = c.mesh.ToMesh(go.name);
+            var r = go.AddComponent<MeshRenderer>();
+            r.sharedMaterials = c.mesh.tris.Keys.Select(m => m == CutMesh.Inner ? innerMaterial : own[m]).ToArray();
+            r.enabled = false;                                                    // until the swap
+            go.AddComponent<BoxCollider>().size = Vector3.Max(c.size - Vector3.one * .06f, Vector3.one * .05f);
+            var p = go.AddComponent<Piece>();
+            p.kind = c.kind;
+            p.floor = c.floor;
+            p.minSupport = c.minSupport;
+            p.anchored = c.anchored;
+            p.maxHealth = c.kind == PieceKind.Facade ? BreakableWall.FragmentHealth : c.kind == PieceKind.Column ? 260 : 300;
+            p.ownsMesh = true;
+            if (c.kind == PieceKind.Facade)
+            {
+                var w = go.AddComponent<BreakableWall>();
+                w.Cut = c;
+                w.Materials = r.sharedMaterials;
+            }
+            return p;
+        }
+
+        // The city's ground has a hole under every building
+        void MakePad(BuildingCutter cut, Transform root)
+        {
+            var pad = new GameObject("Pad");
+            pad.transform.SetParent(root, true);
+            pad.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+            var mesh = cut.Pad.ToMesh("Pad");
+            pad.AddComponent<MeshFilter>().sharedMesh = mesh;
+            pad.AddComponent<MeshCollider>().sharedMesh = mesh;
+            pad.AddComponent<MeshRenderer>().sharedMaterials = new[] { padMaterial, padMaterial };
+
+            // Streets and pad are thin surfaces that fast debris could pass through; this thick block backs them up
+            const float margin = FloorMargin;
+            float top = streetY - .3f;
+            var block = new GameObject("Debris floor");
+            block.transform.SetParent(root, true);
+            var turn = Quaternion.Euler(0, cut.Yaw, 0);
+            block.transform.SetPositionAndRotation(turn * new Vector3(cut.Extent.center.x, 0, cut.Extent.center.y) + Vector3.up * (top - 10), turn);
+            block.AddComponent<BoxCollider>().size = new Vector3(cut.Extent.width + 2 * margin, 20, cut.Extent.height + 2 * margin);
+        }
+
+        static void Restick(Transform charge)
+        {
+            Transform best = null; float nearest = 2f;
+            foreach (var hit in Physics.OverlapSphere(charge.position, 1.5f))
+            {
+                if (!hit.TryGetComponent(out Piece _)) continue;
+                float d = Vector3.Distance(charge.position, hit.ClosestPoint(charge.position));
+                if (d < nearest) { nearest = d; best = hit.transform; }
+            }
+            if (best) charge.SetParent(best, true);
+        }
+    }
+}

@@ -1,0 +1,567 @@
+using System.Collections.Generic;
+using System.Linq;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.SceneManagement;
+
+namespace AlliantTower.EditorTools
+{
+    /// <summary>
+    /// Menu: Alliant Tower / Build Downtown Scene. Puts the downtown model and the breakable tower in one scene.
+    /// The tower, camera and debris objects are copied out of the demo scene, which is left as it is.
+    /// </summary>
+    public static class DowntownSceneBuilder
+    {
+        const string City = "Assets/DowntownWalk/downtown_cedar_rapids.fbx";
+        const string DemoScene = "Assets/Generated/AlliantTowerDemo.unity";
+        const string MeshPath = "Assets/Generated/Downtown/Meshes.asset";
+        const string LandmarkPath = "Assets/DowntownWalk/landmarks.json";         // outlines of the detailed buildings, from downtown-walk/data/world.bin
+        const string CorePath = "Assets/DowntownWalk/landmark_cores.json";        // the solids inside them, from Tools~/landmark_cores.py
+        const string BridgePath = "Assets/DowntownWalk/landmark_bridges.json";    // Quaker Oats conveyors, from Tools~/landmark_bridges.py
+        const string RawPath = "Library/LandmarkGeometry.bin";
+        const string InnerPath = "Assets/Generated/BrokenWall.mat";
+        public const string ScenePath = "Assets/DowntownWalk/DowntownWalk.unity";
+
+        // The breakable tower's origin is the middle of its slab; the model's is the podium corner it was measured from
+        static readonly Vector3 TowerOffset = new Vector3(38.35f, 0, 10.2f);
+        static readonly string[] NoCollider = { "Lane markings", "Trees", "Street", "Sign poles", "Traffic signals", "Benches", "Bollards" };
+        static readonly string[] Duplicates = { "River View Condos" };            // also modelled as part of the Ground Transportation Center
+        static readonly string[] Ground = { "Ground base", "Sidewalks", "Roads", "Parking lots", "Plazas", "Grass", "Kerbs", "Scrub", "Railway", "Riverbed" };
+
+        [MenuItem("Alliant Tower/Build Downtown Scene")]
+        public static void Build()
+        {
+            if (EditorApplication.isPlaying) { Debug.LogWarning("Leave play mode first."); return; }
+            if (!Application.isBatchMode && !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+
+            var importer = (ModelImporter)AssetImporter.GetAtPath(City);
+            if (!importer.isReadable) { importer.isReadable = true; importer.SaveAndReimport(); }   // buildings are cut up during play
+
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            var city = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(City), scene);
+            city.transform.rotation = Quaternion.Euler(0, 180, 0);                // the FBX comes in facing south; this makes +Z north
+            foreach (var r in city.GetComponentsInChildren<MeshRenderer>())
+            {
+                if (r.name != "River" && !NoCollider.Any(n => r.name.StartsWith(n))) r.gameObject.AddComponent<MeshCollider>();
+            }
+            Physics.SyncTransforms();
+            MakeBreakable(city.transform);
+
+            var spot = city.transform.Find("Alliant Tower");
+            foreach (Transform part in spot) part.gameObject.SetActive(false);    // the unbreakable version
+            var demo = EditorSceneManager.OpenScene(DemoScene, OpenSceneMode.Additive);
+            foreach (var root in demo.GetRootGameObjects())
+            {
+                if (root.name == "Ground" || root.name == "Sun") continue;
+                SceneManager.MoveGameObjectToScene(root, scene);
+            }
+            SceneManager.SetActiveScene(scene);
+            EditorSceneManager.CloseScene(demo, true);                            // closed without saving
+
+            var tower = Object.FindAnyObjectByType<StructureGraph>().transform;
+            tower.name = "Alliant Tower (breakable)";
+            tower.SetPositionAndRotation(spot.TransformPoint(TowerOffset), spot.rotation);
+            foreach (var w in Object.FindObjectsByType<Skywalk>(FindObjectsInactive.Exclude)) w.towers = new[] { tower.GetComponent<StructureGraph>() };
+            AddFloor(tower);
+            MakeLikeTheOthers(tower.GetComponent<StructureGraph>());
+
+            // Start where the web page does: on the sidewalk off the 3rd Ave corner, looking up at the tower
+            var player = Object.FindAnyObjectByType<FlyCamera>().transform;
+            Physics.SyncTransforms();
+            Vector3 start = spot.TransformPoint(new Vector3(118, 60, -16));
+            if (Physics.Raycast(start, Vector3.down, out var ground, 100)) start = ground.point + Vector3.up * 1.7f;
+            player.position = start;
+            player.rotation = Quaternion.LookRotation(spot.TransformPoint(new Vector3(40, 34, 8)) - start);
+            var cam = player.GetComponentInChildren<Camera>();
+            cam.fieldOfView = 72;
+            cam.farClipPlane = 9000;
+            Light(cam);
+
+            EditorSceneManager.SaveScene(scene, ScenePath);
+            var others = EditorBuildSettings.scenes.Where(s => s.path != ScenePath && s.path != DemoScene);
+            EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true), new EditorBuildSettingsScene(DemoScene, true) }.Concat(others).ToArray();
+            AssetDatabase.SaveAssets();
+            Debug.Log("Downtown scene saved to " + ScenePath);
+        }
+
+        // ---- breakable buildings
+        [System.Serializable] class Landmark { public string name; public float height; public float[] x, z; }
+        [System.Serializable] class Landmarks { public Landmark[] landmarks; }
+
+        static void MakeBreakable(Transform city)
+        {
+            var pad = AssetDatabase.LoadAssetAtPath<Material>("Assets/DowntownWalk/Materials/Ground_Ground_base.mat");
+            var inner = AssetDatabase.LoadAssetAtPath<Material>(InnerPath);
+            if (!inner)
+            {
+                inner = new Material(Shader.Find("Standard")) { color = new Color(.52f, .49f, .45f) };
+                inner.SetFloat("_Glossiness", .08f);
+                AssetDatabase.CreateAsset(inner, InnerPath);
+            }
+            AssetDatabase.DeleteAsset(MeshPath);
+            var store = ScriptableObject.CreateInstance<MeshStore>();
+            AssetDatabase.CreateAsset(store, MeshPath);
+
+            foreach (string name in Duplicates) city.Find(name).gameObject.SetActive(false);
+
+            // Plain buildings are the ones with a facade material; the detailed ones are lumped together and get sorted out below
+            var buildings = city.GetComponentsInChildren<MeshRenderer>().Where(r => r.sharedMaterials.Any(m => m.name.StartsWith("Facade_"))).Select(r =>
+            {
+                var b = r.gameObject.AddComponent<BreakableBuilding>();
+                b.padMaterial = pad;
+                b.innerMaterial = inner;
+                SampleGround(b, r.bounds);
+                return b;
+            }).ToArray();
+            var conveyors = new List<Skywalk>();
+            var all = buildings.Concat(SplitDetails(city, buildings, store, pad, inner, conveyors)).ToArray();
+            SplitSkywalks(city, all, inner, store);
+            foreach (var c in conveyors) FindEnds(c, all);
+            var canopy = city.Find("McGrath Amphitheatre").gameObject.AddComponent<Skywalk>();   // a tent: no walls or floors, so it falls in sections too
+            canopy.innerMaterial = inner;
+            AssetDatabase.SaveAssets();
+        }
+
+        static void SampleGround(BreakableBuilding b, Bounds bounds)
+        {
+            var points = new List<Vector3>();
+            var corners = b.GetComponent<MeshFilter>().sharedMesh.vertices.Select(b.transform.TransformPoint).GroupBy(p => Vector3Int.RoundToInt(new Vector3(p.x, 0, p.z) * 4)).Select(g => g.First());
+            foreach (var p in corners)
+            {
+                Vector3 outward = p - bounds.center;
+                outward.y = 0;
+                outward.Normalize();
+                foreach (float off in new[] { 1.5f, .5f, 3f })
+                    if (GroundBelow(p + outward * off, out float y)) { points.Add(new Vector3(p.x, y, p.z)); break; }
+            }
+            SetGround(b, bounds, points);
+        }
+
+        static void SetGround(BreakableBuilding b, Bounds bounds, List<Vector3> points)
+        {
+            if (points.Count == 0) points.Add(new Vector3(bounds.center.x, bounds.min.y + 1, bounds.center.z));
+            b.ground = points.ToArray();
+            b.streetY = points.Min(p => p.y);
+            const int n = 12;
+            for (int i = 0; i <= n; i++)
+                for (int k = 0; k <= n; k++)
+                {
+                    float m = BreakableBuilding.FloorMargin * 1.2f;
+                    var at = new Vector3(Mathf.Lerp(bounds.min.x - m, bounds.max.x + m, i / (float)n), 0, Mathf.Lerp(bounds.min.z - m, bounds.max.z + m, k / (float)n));
+                    if (GroundBelow(at, out float y)) b.streetY = Mathf.Min(b.streetY, y);
+                }
+        }
+
+        static bool GroundBelow(Vector3 p, out float y)
+        {
+            y = float.MinValue;
+            p.y = 200;
+            foreach (var hit in Physics.RaycastAll(p, Vector3.down, 400))
+                if (Ground.Contains(hit.collider.name)) y = Mathf.Max(y, hit.point.y);
+            return y > float.MinValue;
+        }
+
+        // The windows of plain buildings are lumped into the detailed buildings' meshes. This gives each building its
+        // own, and leaves the lumps with the rest.
+        static List<BreakableBuilding> SplitDetails(Transform city, BreakableBuilding[] buildings, MeshStore store, Material pad, Material inner, List<Skywalk> conveyors)
+        {
+            var marks = JsonUtility.FromJson<Landmarks>(AssetDatabase.LoadAssetAtPath<TextAsset>(LandmarkPath).text).landmarks;
+            var walls = buildings.Select(b => new BuildingCutter(new CutSource(b.GetComponent<MeshFilter>().sharedMesh, b.transform.localToWorldMatrix))).ToArray();
+            var near = buildings.Select(b => { var x = b.GetComponent<Renderer>().bounds; x.Expand(3); return x; }).ToArray();
+            var parts = buildings.Select(_ => new List<(Mesh mesh, bool[][] taken, MeshRenderer lump)>()).ToArray();
+            var doubles = Duplicates.Select(n => city.Find(n)).Select(d => new BuildingCutter(new CutSource(d.GetComponent<MeshFilter>().sharedMesh, d.localToWorldMatrix))).ToArray();
+            Material[] skin = null;
+            var ofMark = marks.Select(_ => new List<BuildingCutter.DetailUnit>()).ToArray();
+            var plan = JsonUtility.FromJson<Bridges>(AssetDatabase.LoadAssetAtPath<TextAsset>(BridgePath).text);
+            var ofBridge = plan.bridges.Select(_ => new List<BuildingCutter.DetailUnit>()).ToArray();
+            int orphans = 0, total = 0;
+            foreach (var lump in city.GetComponentsInChildren<MeshRenderer>().Where(r => r.transform.parent == city && r.sharedMaterials[0].name.StartsWith("Detailed_")).ToArray())
+            {
+                skin ??= lump.sharedMaterials;
+                var filter = lump.GetComponent<MeshFilter>();
+                var mesh = filter.sharedMesh;
+                bool[][] None() => Enumerable.Range(0, mesh.subMeshCount).Select(s => new bool[mesh.GetTriangles(s).Length / 3]).ToArray();
+                var taken = new Dictionary<int, bool[][]>();
+                foreach (var unit in BuildingCutter.Units(new CutSource(mesh, lump.transform.localToWorldMatrix, true)))
+                {
+                    total++;
+                    foreach (var (s, _, p) in unit.parts) p.material = System.Array.IndexOf(skin, lump.sharedMaterials[s]);
+                    int bridge = plan.Find(unit);
+                    if (bridge >= 0) { ofBridge[bridge].Add(unit); continue; }
+                    int mark = System.Array.FindIndex(marks, m => OnLandmark(m, unit.mid));
+                    if (mark >= 0) { ofMark[mark].Add(unit); continue; }
+                    int best = -1;
+                    float fit = float.PositiveInfinity;
+                    for (int i = 0; i < buildings.Length; i++)
+                    {
+                        if (!near[i].Contains(unit.mid)) continue;
+                        float f = walls[i].Fit(unit);
+                        if (f < fit) { fit = f; best = i; }
+                    }
+                    if (best < 0) best = System.Array.FindIndex(walls, w => near[System.Array.IndexOf(walls, w)].Contains(unit.mid) && w.Over(unit));
+                    if (best < 0 && doubles.Any(d => !float.IsInfinity(d.Fit(unit)))) continue;   // belongs to a duplicate: dropped with it
+                    if (best < 0) { orphans++; ofMark[Nearest(marks, unit.mid)].Add(unit); continue; }
+                    if (!taken.TryGetValue(best, out var mine)) taken[best] = mine = None();
+                    foreach (var (s, t, _) in unit.parts) mine[s][t] = true;
+                }
+                foreach (var t in taken) parts[t.Key].Add((mesh, t.Value, lump));
+                lump.gameObject.SetActive(false);                                 // everything in it now belongs to some building
+            }
+            for (int i = 0; i < buildings.Length; i++)
+            {
+                if (parts[i].Count == 0) continue;
+                // All lumps share the same two materials and the same placement, so a building's parts join into one mesh
+                var first = parts[i][0].lump;
+                var bySub = Enumerable.Range(0, first.sharedMaterials.Length).Select(s =>
+                {
+                    var m = new Mesh { indexFormat = IndexFormat.UInt32 };
+                    m.CombineMeshes(parts[i].Select(p =>
+                    {
+                        int at = System.Array.IndexOf(p.lump.sharedMaterials, first.sharedMaterials[s]);
+                        return new CombineInstance { mesh = Part(p.mesh, p.taken, true), subMeshIndex = at, transform = first.transform.worldToLocalMatrix * p.lump.transform.localToWorldMatrix };
+                    }).ToArray(), true, true);
+                    return m;
+                }).ToArray();
+                var joined = new Mesh { indexFormat = IndexFormat.UInt32 };
+                joined.CombineMeshes(bySub.Select(m => new CombineInstance { mesh = m }).ToArray(), false, false);
+                buildings[i].details = Child(first, buildings[i].transform, Save(joined, buildings[i].name + " details", store));
+            }
+            for (int i = 0; i < ofBridge.Length; i++)
+            {
+                if (ofBridge[i].Count == 0) { Debug.LogWarning("No geometry for conveyor " + plan.bridges[i].name); continue; }
+                var go = SurfaceObject("Conveyor " + plan.bridges[i].name, city, ofBridge[i].SelectMany(u => u.parts.Select(p => p.polygon)), skin, store);
+                var c = go.AddComponent<Skywalk>();
+                c.innerMaterial = inner;
+                conveyors.Add(c);
+            }
+            for (int i = 0; i < plan.bridges.Length; i++)
+            {
+                int under = plan.Carrier(i);
+                if (under >= 0) conveyors.Find(c => c.name == "Conveyor " + plan.bridges[i].name).carriedBy = conveyors.Find(c => c.name == "Conveyor " + plan.bridges[under].name);
+            }
+            ExportLandmarks(ofMark);
+            Debug.Log($"Windows and trim: {total} units, {buildings.Count(b => b.details)} of {buildings.Length} buildings got some, {orphans} given to the nearest landmark");
+            return MakeLandmarks(city, marks, ofMark, skin, store, pad, inner);
+        }
+
+        // ---- landmarks
+        [System.Serializable] class Bridge { public string name; public float width, height; public float[] path; }
+        [System.Serializable]
+        class Bridges
+        {
+            public Bridge[] bridges;
+            public float[] legs;
+
+            // The conveyor a unit is part of, or whose leg it is; -1 if neither
+            public int Find(BuildingCutter.DetailUnit u)
+            {
+                var corners = u.parts.SelectMany(p => p.polygon.v).Select(v => v.p).ToList();
+                for (int i = 0; i < bridges.Length; i++) if (corners.All(p => Off(bridges[i], p, out float down) < bridges[i].width / 2 + .4f && down > -.8f && down < bridges[i].height + .8f)) return i;
+                for (int i = 0; i < legs.Length; i += 3)
+                    if (corners.All(p => new Vector2(p.x - legs[i], p.z - legs[i + 2]).magnitude < 4.5f && p.y < legs[i + 1] + 1))
+                        return Enumerable.Range(0, bridges.Length).OrderBy(b => Off(bridges[b], new Vector3(legs[i], legs[i + 1], legs[i + 2]), out _)).First();
+                return -1;
+            }
+
+            // The conveyor this one starts from, or -1 if it starts at a building
+            public int Carrier(int i)
+            {
+                var start = new Vector3(bridges[i].path[0], bridges[i].path[1], bridges[i].path[2]);
+                return System.Array.FindIndex(bridges, b => b != bridges[i] && Off(b, start, out float down) < b.width / 2 && Mathf.Abs(down) < b.height);
+            }
+
+            static float Off(Bridge b, Vector3 p, out float down)
+            {
+                float best = float.MaxValue;
+                down = 0;
+                for (int i = 0; i + 5 < b.path.Length; i += 3)
+                {
+                    Vector2 a = new Vector2(b.path[i], b.path[i + 2]), ab = new Vector2(b.path[i + 3], b.path[i + 5]) - a, at = new Vector2(p.x, p.z);
+                    float t = Mathf.Clamp01(Vector2.Dot(at - a, ab) / ab.sqrMagnitude), d = (a + ab * t - at).magnitude;
+                    if (d < best) { best = d; down = Mathf.Lerp(b.path[i + 1], b.path[i + 4], t) - p.y; }
+                }
+                return best;
+            }
+        }
+
+        static GameObject SurfaceObject(string name, Transform parent, IEnumerable<CutPolygon> surface, Material[] skin, MeshStore store)
+        {
+            var mesh = new CutMesh();
+            for (int m = 0; m < skin.Length; m++) mesh.tris[m] = new List<int>();
+            foreach (var p in surface) { if (p.normal.sqrMagnitude > 0) mesh.Face(p.v, p.normal.normalized, p.material); }
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, true);
+            go.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+            go.AddComponent<MeshFilter>().sharedMesh = Save(mesh.ToMesh(name), name, store);
+            go.AddComponent<MeshRenderer>().sharedMaterials = skin;
+            go.AddComponent<MeshCollider>();
+            return go;
+        }
+
+        static void FindEnds(Skywalk w, BreakableBuilding[] buildings)
+        {
+            var b = w.GetComponent<Renderer>().bounds;
+            b.Expand(3);
+            w.ends = buildings.Where(x => b.Intersects(x.GetComponent<Renderer>().bounds)).ToArray();   // it works out which ones hold it
+        }
+
+        [System.Serializable] class CoreLevel { public float bottom, top; public float[] roof, walls; }
+        [System.Serializable] class CorePart { public string name; public int landmark; public bool tiled; public float[] tile, pad; public CoreLevel[] levels; public float DistanceTo(Vector3 p) => new Vector2((tile[0] + tile[4]) / 2 - p.x, (tile[1] + tile[5]) / 2 - p.z).magnitude; }
+        [System.Serializable] class Cores { public CorePart[] parts; }
+
+        static List<BreakableBuilding> MakeLandmarks(Transform city, Landmark[] marks, List<BuildingCutter.DetailUnit>[] ofMark, Material[] skin, MeshStore store, Material pad, Material inner)
+        {
+            var made = new List<BreakableBuilding>();
+            var root = new GameObject("Landmarks").transform;
+            root.SetParent(city, true);
+            root.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+            var asset = AssetDatabase.LoadAssetAtPath<TextAsset>(CorePath);
+            if (!asset) { Debug.LogError("No " + CorePath + ": run Tools~/landmark_cores.py, then build again"); return made; }
+            foreach (var group in JsonUtility.FromJson<Cores>(asset.text).parts.GroupBy(p => p.landmark))
+            {
+                var all = ofMark[group.Key].SelectMany(u => u.parts.Select(p => p.polygon)).ToList();
+                foreach (var t in all) t.normal.Normalize();
+                var shares = group.Select(part => (part, skin: all.Select(t => part.tiled ? InTile(t, part.tile) : t).Where(p => p != null).ToList())).ToList();
+                var real = shares.Where(s => s.part.levels.Length > 0).ToList();
+                foreach (var empty in shares.Where(s => s.part.levels.Length == 0))
+                    foreach (var p in empty.skin) real.OrderBy(s => s.part.DistanceTo(p.v[0].p)).First().skin.Add(p);
+                foreach (var (part, surface) in real)
+                {
+                    var go = SurfaceObject(part.name, root, surface, skin, store);
+                    var b = go.AddComponent<BreakableBuilding>();
+                    b.padMaterial = pad;
+                    b.innerMaterial = inner;
+                    b.core = Save(CoreMesh(part), part.name + " core", store);
+                    b.coreBottom = part.levels[0].bottom;
+                    b.footprint = Save(Flat(part.pad, 0), part.name + " footprint", store);
+                    if (part.tiled) b.maxPieces = 900;                            // Quaker Oats: 27 sections, coarser pieces
+                    made.Add(b);
+                }
+                SampleOutline(marks[group.Key], made.Skip(made.Count - real.Count).ToArray());
+            }
+            return made;
+        }
+
+        // A bit that reaches past the edge of a section by less than this stays whole, so no window is cut in two
+        static CutPolygon InTile(CutPolygon t, float[] tile)
+        {
+            const float whole = 5f;
+            Vector3 mid = Vector3.zero, lo = t.v[0].p, hi = lo;
+            foreach (var c in t.v) { mid += c.p / t.v.Count; lo = Vector3.Min(lo, c.p); hi = Vector3.Max(hi, c.p); }
+            bool small = Mathf.Max(hi.x - lo.x, hi.z - lo.z) < whole;
+            float turn = 0;
+            for (int i = 0, j = 3; i < 4; j = i++) turn += tile[j * 2] * tile[i * 2 + 1] - tile[i * 2] * tile[j * 2 + 1];
+            for (int i = 0, j = 3; i < 4 && t != null; j = i++)
+            {
+                var outward = new Vector3(tile[i * 2 + 1] - tile[j * 2 + 1], 0, tile[j * 2] - tile[i * 2]).normalized * Mathf.Sign(turn);
+                float limit = outward.x * tile[i * 2] + outward.z * tile[i * 2 + 1];
+                if (small) { if (Vector3.Dot(mid, outward) > limit) return null; }
+                else t = t.Clip(outward, limit, true);
+            }
+            return t;
+        }
+
+        static Mesh Flat(float[] xz, float y)
+        {
+            var m = new CutMesh();
+            AddFlat(m, xz, y);
+            return m.ToMesh("flat");
+        }
+
+        static void AddFlat(CutMesh m, float[] xz, float y)
+        {
+            CutVertex V(int i) => new CutVertex { p = new Vector3(xz[i], y, xz[i + 1]) };
+            for (int i = 0; i + 5 < xz.Length; i += 6) m.Face(new[] { V(i), V(i + 2), V(i + 4) }, Vector3.up, 0);
+        }
+
+        static Mesh CoreMesh(CorePart part)
+        {
+            var m = new CutMesh();
+            foreach (var l in part.levels)
+            {
+                AddFlat(m, l.roof, l.top);
+                for (int i = 0; i < l.walls.Length; i += 4)
+                {
+                    Vector3 a = new Vector3(l.walls[i], l.bottom, l.walls[i + 1]), b = new Vector3(l.walls[i + 2], l.bottom, l.walls[i + 3]), up = Vector3.up * (l.top - l.bottom);
+                    var n = new Vector3(b.z - a.z, 0, a.x - b.x);
+                    if (n.magnitude < .02f) continue;
+                    m.Face(new[] { new CutVertex { p = a }, new CutVertex { p = b }, new CutVertex { p = b + up }, new CutVertex { p = a + up } }, n.normalized, 0);
+                }
+            }
+            return m.ToMesh("core");
+        }
+
+        static void SampleOutline(Landmark mark, BreakableBuilding[] parts)
+        {
+            var points = new List<Vector3>();
+            float area = 0;
+            for (int i = 0, j = mark.x.Length - 1; i < mark.x.Length; j = i++) area += mark.x[j] * mark.z[i] - mark.x[i] * mark.z[j];
+            for (int i = 0, j = mark.x.Length - 1; i < mark.x.Length; j = i++)
+            {
+                Vector3 a = new Vector3(mark.x[j], 0, mark.z[j]), b = new Vector3(mark.x[i], 0, mark.z[i]), outward = new Vector3(b.z - a.z, 0, a.x - b.x).normalized * Mathf.Sign(area);
+                int n = Mathf.Max(1, Mathf.RoundToInt((b - a).magnitude / 6));
+                for (int k = 0; k < n; k++)
+                {
+                    var p = Vector3.Lerp(a, b, (k + .5f) / n);
+                    if (points.Any(q => new Vector2(q.x - p.x, q.z - p.z).sqrMagnitude < 9)) continue;
+                    foreach (float off in new[] { 1.5f, .5f, 3f })
+                        if (GroundBelow(p + outward * off, out float y)) { points.Add(new Vector3(p.x, y, p.z)); break; }
+                }
+            }
+            foreach (var b in parts)
+            {
+                var bounds = b.GetComponent<Renderer>().bounds;
+                var near = points.OrderBy(p => bounds.SqrDistance(new Vector3(p.x, bounds.center.y, p.z))).ToList();
+                var close = near.Where(p => bounds.SqrDistance(new Vector3(p.x, bounds.center.y, p.z)) < 25).ToList();
+                SetGround(b, bounds, close.Count >= 4 ? close : near.Take(8).ToList());
+            }
+        }
+
+        static int Nearest(Landmark[] marks, Vector3 p) =>
+            Enumerable.Range(0, marks.Length).OrderBy(i => Enumerable.Range(0, marks[i].x.Length).Min(k => (new Vector2(marks[i].x[k], marks[i].z[k]) - new Vector2(p.x, p.z)).sqrMagnitude)).First();
+
+        // Input for Tools~/landmark_cores.py: per landmark a triangle count, then nine floats a triangle
+        static void ExportLandmarks(List<BuildingCutter.DetailUnit>[] ofMark)
+        {
+            using var w = new System.IO.BinaryWriter(System.IO.File.Create(RawPath));
+            foreach (var units in ofMark)
+            {
+                w.Write(units.Sum(u => u.parts.Count));
+                foreach (var u in units)
+                    foreach (var (_, _, t) in u.parts)
+                        foreach (var c in t.v) { w.Write(c.p.x); w.Write(c.p.y); w.Write(c.p.z); }
+            }
+        }
+
+        static MeshRenderer Child(MeshRenderer from, Transform parent, Mesh mesh)
+        {
+            var go = new GameObject(mesh.name);
+            go.transform.SetParent(from.transform, false);
+            go.transform.SetParent(parent, true);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var r = go.AddComponent<MeshRenderer>();
+            r.sharedMaterials = from.sharedMaterials;
+            return r;
+        }
+
+        static bool OnLandmark(Landmark l, Vector3 p)
+        {
+            const float margin = 1f;
+            if (p.y > l.height + 15) return false;
+            bool inside = false;
+            for (int i = 0, j = l.x.Length - 1; i < l.x.Length; j = i++)
+            {
+                var a = new Vector2(l.x[i], l.z[i]);
+                var b = new Vector2(l.x[j], l.z[j]);
+                var q = new Vector2(p.x, p.z);
+                if (a.y > q.y != b.y > q.y && q.x < (b.x - a.x) * (q.y - a.y) / (b.y - a.y) + a.x) inside = !inside;
+                Vector2 ab = b - a;
+                float t = ab.sqrMagnitude < 1e-6f ? 0 : Mathf.Clamp01(Vector2.Dot(q - a, ab) / ab.sqrMagnitude);
+                if ((a + ab * t - q).sqrMagnitude < margin * margin) return true;
+            }
+            return inside;
+        }
+
+        static void SplitSkywalks(Transform city, BreakableBuilding[] buildings, Material inner, MeshStore store)
+        {
+            var lump = city.Find("Skywalks").GetComponent<MeshRenderer>();
+            var mesh = lump.GetComponent<MeshFilter>().sharedMesh;
+            var units = BuildingCutter.Units(new CutSource(mesh, lump.transform.localToWorldMatrix));
+            foreach (var unit in units)
+            {
+                var taken = Enumerable.Range(0, mesh.subMeshCount).Select(s => new bool[mesh.GetTriangles(s).Length / 3]).ToArray();
+                foreach (var (s, t, _) in unit.parts) taken[s][t] = true;
+                var r = Child(lump, lump.transform, Save(Part(mesh, taken, true), "Skywalk " + units.IndexOf(unit), store));
+                r.gameObject.AddComponent<MeshCollider>();
+                var w = r.gameObject.AddComponent<Skywalk>();
+                w.innerMaterial = inner;
+                FindEnds(w, buildings);
+                Debug.Log($"{r.name} {r.bounds} near {w.ends.Length}");
+            }
+            lump.enabled = false;
+            Object.DestroyImmediate(lump.GetComponent<MeshCollider>());
+        }
+
+        // The triangles that were (or were not) taken, with only the vertices they use
+        static Mesh Part(Mesh mesh, bool[][] taken, bool want)
+        {
+            var map = new Dictionary<int, int>();
+            var used = new List<int>();
+            var subs = taken.Select((h, s) => mesh.GetTriangles(s).Where((_, i) => h[i / 3] == want).Select(v =>
+            {
+                if (!map.TryGetValue(v, out int n)) { map[v] = n = used.Count; used.Add(v); }
+                return n;
+            }).ToArray()).ToArray();
+            T[] Pick<T>(T[] all) => all.Length == 0 ? all : used.Select(v => all[v]).ToArray();
+            var m = new Mesh { indexFormat = used.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16, vertices = Pick(mesh.vertices), normals = Pick(mesh.normals), uv = Pick(mesh.uv), uv2 = Pick(mesh.uv2), tangents = Pick(mesh.tangents), colors32 = Pick(mesh.colors32), subMeshCount = subs.Length };
+            for (int s = 0; s < subs.Length; s++) m.SetTriangles(subs[s], s);
+            m.RecalculateBounds();
+            return m;
+        }
+
+        static Mesh Save(Mesh m, string name, MeshStore store)
+        {
+            m.name = name;
+            AssetDatabase.AddObjectToAsset(m, store);
+            return m;
+        }
+
+        // In the city the tower follows the same rules as its neighbours: panels chip, debris crushes. The demo scene keeps the old ones.
+        static void MakeLikeTheOthers(StructureGraph tower)
+        {
+            tower.crushing = true;
+            tower.crushResistance = 8;                                            // its floor slabs weigh about four times a normal building's
+            tower.leanPerMetre = .2f;
+            foreach (var p in tower.pieces)
+            {
+                if (p.kind != PieceKind.Facade) continue;
+                p.maxHealth = BreakableWall.FragmentHealth;
+                p.gameObject.AddComponent<BreakableWall>();
+            }
+        }
+
+        // The city has a hole where the tower stands, and its streets are a thin surface that fast debris could pass
+        // through. The pad fills the hole; the wider hidden block backs up the streets around it.
+        static void AddFloor(Transform tower)
+        {
+            var pad = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            pad.name = "Tower pad";
+            pad.transform.SetParent(tower, false);
+            pad.transform.localPosition = new Vector3(-.45f, -10f, 9.65f);
+            pad.transform.localScale = new Vector3(76.2f, 20, 43.5f);
+            pad.GetComponent<MeshRenderer>().sharedMaterial = AssetDatabase.LoadAssetAtPath<Material>("Assets/DowntownWalk/Materials/Ground_Ground_base.mat");
+
+            var under = new GameObject("Debris floor");
+            under.transform.SetParent(tower, false);
+            under.transform.localPosition = new Vector3(0, -10.5f, 10);
+            under.AddComponent<BoxCollider>().size = new Vector3(110, 20, 80);
+        }
+
+        // Same values as the web page. Its light strengths are divided by pi, which Unity's Standard shader leaves out.
+        static void Light(Camera cam)
+        {
+            var haze = new Color(.80f, .86f, .91f);
+            var sun = new GameObject("Sun").AddComponent<Light>();
+            sun.type = LightType.Directional;
+            sun.color = new Color(1f, .95f, .86f);
+            sun.intensity = 1.05f;
+            sun.shadows = LightShadows.Soft;
+            sun.transform.rotation = Quaternion.LookRotation(new Vector3(.52f, -.86f, .62f));
+
+            RenderSettings.sun = sun;
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.Linear;
+            RenderSettings.fogColor = haze;
+            RenderSettings.fogStartDistance = 350;
+            RenderSettings.fogEndDistance = 3800;
+            RenderSettings.ambientMode = AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = new Color(.63f, .70f, .80f);
+            RenderSettings.ambientEquatorColor = new Color(.57f, .59f, .62f);
+            RenderSettings.ambientGroundColor = new Color(.49f, .46f, .40f);
+            RenderSettings.skybox = AssetDatabase.GetBuiltinExtraResource<Material>("Default-Skybox.mat");
+            cam.clearFlags = CameraClearFlags.Skybox;
+        }
+    }
+}

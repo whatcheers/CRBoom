@@ -1,0 +1,13 @@
+/Library/
+/Temp/
+/Obj/
+/Logs/
+/UserSettings/
+/Build*/
+*.csproj
+*.sln
+*.slnx
+
+# Third-party handling data, not ours to publish
+/Assets/CarPhysics/
+/Assets/CarPhysics.meta

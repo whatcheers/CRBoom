@@ -1,0 +1,142 @@
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+
+namespace AlliantTower
+{
+    /// <summary>
+    /// Knows what rests on what. After any break it re-floods support from the ground and drops
+    /// everything that lost it, one floor after another so the collapse runs up the building.
+    /// </summary>
+    public class StructureGraph : MonoBehaviour
+    {
+        const float WallShare = .15f;                                             // losing every wall of a storey counts this much
+
+        public Piece[] pieces = new Piece[0];
+        [Tooltip("Seconds between one floor letting go and the next one up.")]
+        public float delayPerFloor = .12f;
+        public float dropPush = 1.2f;
+        [Tooltip("A storey gives way once this share of its columns is gone (walls count a little). 1 turns this off.")]
+        [Range(.05f, 1)] public float storeyFails = 1;
+        [Tooltip("Falling debris damages what it lands on.")]
+        public bool crushing;
+        [Tooltip("How well the frame stands up to that. Higher for buildings with heavier floors.")]
+        public float crushResistance = 1;
+        [Tooltip("Sideways speed gained per metre of height when one side gives way first. 0 drops everything straight down.")]
+        public float leanPerMetre;
+        public float maxLean = 9f;
+
+        struct Fall { public float time; public Piece piece; public Vector3 lean; }
+        class Storey { public Vector3 middle, lostAt; public float reach; public int columns, walls, columnsLost, wallsLost; public bool failed; }
+
+        SupportSolver solver;
+        readonly List<int> unsupported = new List<int>();
+        readonly List<Fall> falling = new List<Fall>();
+        readonly SortedDictionary<int, Storey> storeys = new SortedDictionary<int, Storey>();
+        bool dirty;
+
+        public int Standing => solver.IntactCount;
+
+        void Awake() { if (pieces.Length > 0) Init(pieces); }
+
+        public void Init(Piece[] all)
+        {
+            pieces = all;
+            var index = new Dictionary<Piece, int>();
+            for (int i = 0; i < pieces.Length; i++)
+            {
+                var p = pieces[i];
+                index[p] = i;
+                p.Index = i;
+                p.Graph = this;
+                if (!storeys.TryGetValue(p.floor, out var s)) storeys[p.floor] = s = new Storey();
+                if (p.kind == PieceKind.Column) { s.columns++; s.middle += p.transform.position; } else if (p.kind == PieceKind.Facade) s.walls++;
+            }
+            foreach (var s in storeys.Values) if (s.columns > 0) s.middle /= s.columns;
+            foreach (var p in pieces)
+                if (p.kind == PieceKind.Column) storeys[p.floor].reach = Mathf.Max(storeys[p.floor].reach, Vector3.Distance(p.transform.position, storeys[p.floor].middle));
+            solver = new SupportSolver(
+                pieces.Select(p => System.Array.ConvertAll(p.restsOn, below => index[below])).ToArray(),
+                pieces.Select(p => p.minSupport).ToArray(),
+                pieces.Select(p => p.anchored).ToArray());
+        }
+
+        public void OnPieceBroken(Piece p)
+        {
+            if (!solver.Remove(p.Index)) return;                                  // it was already on its way down
+            dirty = true;
+            if (p.kind == PieceKind.Column)
+            {
+                storeys[p.floor].columnsLost++;
+                storeys[p.floor].lostAt += p.transform.position;
+            }
+            else if (p.kind == PieceKind.Facade) storeys[p.floor].wallsLost++;
+        }
+
+        // The lowest storey that lost too much takes the rest of its columns with it, and so everything above
+        void CheckStoreys()
+        {
+            if (storeyFails >= 1) return;
+            foreach (var entry in storeys)
+            {
+                var s = entry.Value;
+                if (s.failed || s.columns == 0) continue;
+                float lost = s.columnsLost / (float)s.columns + (s.walls > 0 ? WallShare * s.wallsLost / s.walls : 0);
+                if (lost < storeyFails) continue;
+                s.failed = true;
+                foreach (var p in pieces)
+                    if (p && p.floor == entry.Key && p.kind == PieceKind.Column && solver.Remove(p.Index))
+                        falling.Add(new Fall { time = Time.time + Random.value * .25f, piece = p });
+                return;
+            }
+        }
+
+        void LateUpdate()
+        {
+            if (dirty)                                                            // one flood per frame, however many pieces broke
+            {
+                dirty = false;
+                CheckStoreys();
+                solver.FindUnsupported(unsupported);
+                int lowest = int.MaxValue;
+                foreach (int i in unsupported) lowest = Mathf.Min(lowest, pieces[i].floor);
+                Vector3 lean = leanPerMetre > 0 && unsupported.Count > 0 ? Lean(lowest) : Vector3.zero;
+                float foot = float.MaxValue;
+                foreach (int i in unsupported) foot = Mathf.Min(foot, pieces[i].transform.position.y);
+                foreach (int i in unsupported)
+                {
+                    solver.Remove(i);
+                    float delay = (pieces[i].floor - lowest) * delayPerFloor + Random.value * .05f;
+                    falling.Add(new Fall { time = Time.time + delay, piece = pieces[i], lean = lean * Mathf.Min(maxLean, (pieces[i].transform.position.y - foot) * leanPerMetre) });
+                }
+            }
+            if (falling.Count > 0) falling.RemoveAll(LetGo);
+        }
+
+        // Toward the side of the storey that lost its columns; nothing when they went evenly all round
+        Vector3 Lean(int floor)
+        {
+            Vector3 best = Vector3.zero;
+            for (int f = floor - 1; f <= floor; f++)
+            {
+                if (!storeys.TryGetValue(f, out var s) || s.columnsLost == 0 || s.reach < .1f) continue;
+                Vector3 v = (s.lostAt / s.columnsLost - s.middle) / s.reach;
+                v.y = 0;
+                if (v.sqrMagnitude > best.sqrMagnitude) best = v;
+            }
+            return Vector3.ClampMagnitude(best * 1.5f, 1);
+        }
+
+        bool LetGo(Fall f)
+        {
+            if (Time.time < f.time) return false;
+            if (f.piece && !f.piece.IsBroken)
+            {
+                Vector3 outward = f.piece.transform.position - transform.position;
+                outward.y = 0;
+                f.piece.Break(outward.normalized * (dropPush * Random.Range(.4f, 1f)) + f.lean);
+            }
+            return true;
+        }
+    }
+}

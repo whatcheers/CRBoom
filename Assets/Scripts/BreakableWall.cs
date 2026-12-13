@@ -1,0 +1,141 @@
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+
+namespace AlliantTower
+{
+    /// <summary>
+    /// A wall that chips away. On the first hit it becomes about 20 fragments that share one skinned mesh,
+    /// one bone each, so a broken wall costs no more draw calls than a whole one.
+    /// </summary>
+    [RequireComponent(typeof(Piece))]
+    public class BreakableWall : MonoBehaviour
+    {
+        public const float FragmentHealth = 230f;                                 // a charge opens a hole about 4 m across each way
+        const float HoldsAbove = .35f;                                            // below this share of fragments the rest lets go
+
+        class Chunk { public int x, y; public Piece piece; public bool loose; }
+
+        public CutPiece Cut { get; set; }
+        public Material[] Materials { get; set; }                                 // same order as the mesh's submeshes
+        public bool Shattered => chunks != null;
+        public StructureGraph Graph => piece.Graph;
+
+        Piece piece;
+        List<Chunk> chunks;
+        GameObject skin;
+        Mesh mesh;
+        int rows, alive;
+
+        void Awake()
+        {
+            piece = GetComponent<Piece>();
+            piece.Wall = this;
+        }
+
+        /// <summary>Damage fades from the point out to the radius. Only fragments close enough come out.</summary>
+        public void Hit(Vector3 point, float radius, float damage, float pushSpeed)
+        {
+            if (piece.IsBroken) return;
+            if (!Shattered)
+            {
+                float near = Vector3.Distance(point, piece.Box.ClosestPoint(point));
+                if (damage * (1 - near / radius) < FragmentHealth) return;
+                Shatter();
+            }
+            foreach (var c in chunks)
+            {
+                if (c.loose) continue;
+                float falloff = 1 - Mathf.Clamp01(Vector3.Distance(point, c.piece.Box.ClosestPoint(point)) / radius);
+                if (falloff > 0) c.piece.TakeDamage(damage * falloff, ((c.piece.Box.bounds.center - point).normalized + Vector3.up * .2f) * (pushSpeed * falloff));
+            }
+            DropFloating();
+        }
+
+        /// <summary>Everything still in place comes loose.</summary>
+        public void DropAll(Vector3 velocity)
+        {
+            if (!Shattered) Shatter();
+            foreach (var c in chunks)
+                if (!c.loose) c.piece.Break(velocity + Random.insideUnitSphere * .6f);
+        }
+
+        void Shatter()
+        {
+            if (piece.FloorMesh) piece.FloorMesh.Unmerge();
+            var broken = Cut != null ? Cut.shattered : new ShatteredWall(GetComponent<MeshFilter>().sharedMesh, transform.position.GetHashCode());
+            Materials ??= GetComponent<MeshRenderer>().sharedMaterials;
+            var parts = broken.parts;
+            rows = broken.rows;
+            chunks = new List<Chunk>(parts.Count);
+            var bones = new Transform[parts.Count];
+            var bind = new Matrix4x4[parts.Count];
+            for (int i = 0; i < parts.Count; i++)
+            {
+                var f = parts[i];
+                var go = new GameObject("Fragment");
+                go.transform.SetParent(transform, false);
+                go.transform.localPosition = f.center;
+                go.AddComponent<BoxCollider>().size = Vector3.Max(f.size - Vector3.one * .06f, Vector3.one * .05f);
+                var c = new Chunk { x = f.x, y = f.y, piece = go.AddComponent<Piece>() };
+                c.piece.kind = PieceKind.Facade;
+                c.piece.floor = piece.floor;
+                c.piece.maxHealth = FragmentHealth;
+                c.piece.Wall = this;
+                c.piece.IsFragment = true;
+                chunks.Add(c);
+                bones[i] = go.transform;
+                bind[i] = Matrix4x4.Translate(-f.center);
+            }
+            alive = chunks.Count;
+            mesh = broken.mesh.ToMesh("Shattered wall");
+            mesh.boneWeights = broken.bones.ToArray();
+            mesh.bindposes = bind;
+
+            skin = new GameObject("Shattered wall");
+            skin.transform.SetParent(transform.parent, false);
+            var r = skin.AddComponent<SkinnedMeshRenderer>();
+            r.sharedMesh = mesh;
+            r.bones = bones;
+            r.sharedMaterials = Materials;
+            r.quality = SkinQuality.Bone1;
+            r.updateWhenOffscreen = true;                                         // fragments fly far from where the wall was
+            GetComponent<MeshRenderer>().enabled = false;
+            piece.Box.enabled = false;
+        }
+
+        public void FragmentBroke(Piece fragment)
+        {
+            fragment.transform.SetParent(transform.parent, true);                 // so it does not move with the wall
+            foreach (var c in chunks) if (c.piece == fragment) c.loose = true;
+            if (!piece.IsBroken && chunks.Count(c => !c.loose) < chunks.Count * HoldsAbove) piece.Break(Vector3.zero);
+        }
+
+        // A fragment stays up while other fragments link it to the slab at its foot or the one above
+        void DropFloating()
+        {
+            if (piece.IsBroken) return;
+            var held = new HashSet<Chunk>(chunks.Where(c => !c.loose && (c.y == 0 || c.y == rows - 1)));
+            var open = new Queue<Chunk>(held);
+            while (open.Count > 0)
+            {
+                var a = open.Dequeue();
+                foreach (var b in chunks)
+                    if (!b.loose && Mathf.Abs(a.x - b.x) + Mathf.Abs(a.y - b.y) == 1 && held.Add(b)) open.Enqueue(b);
+            }
+            foreach (var c in chunks) if (!c.loose && !held.Contains(c)) c.piece.Break(Vector3.zero);
+        }
+
+        /// <summary>Called when the debris cap takes a fragment. The bone has to stay, so it is shrunk to nothing.</summary>
+        public void FragmentGone(Piece fragment)
+        {
+            fragment.transform.localScale = Vector3.zero;
+            if (--alive > 0) return;
+            foreach (var c in chunks) if (c.piece) Destroy(c.piece.gameObject);
+            Destroy(skin);
+            Destroy(gameObject);
+        }
+
+        void OnDestroy() { if (mesh) Destroy(mesh); }
+    }
+}

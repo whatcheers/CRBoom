@@ -1,0 +1,75 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace AlliantTower
+{
+    /// <summary>Keeps loose pieces affordable: freezes the ones that came to rest, removes the oldest past the cap.</summary>
+    public class DebrisManager : MonoBehaviour
+    {
+        public static DebrisManager Instance { get; private set; }
+
+        public int maxDebris = 300;
+        [Tooltip("Wall fragments are small and counted separately.")]
+        public int maxFragments = 500;
+        public int shattersPerFrame = 3;
+        public float freezeInterval = .25f;
+
+        readonly List<Piece> debris = new List<Piece>(), fragments = new List<Piece>();   // oldest first
+        float nextFreeze;
+        int shatters, shatterFrame;
+
+        public int Count => debris.Count + fragments.Count;
+
+        void Awake() { Instance = this; }
+
+        public void Register(Piece p) { (p.IsFragment ? fragments : debris).Add(p); }
+
+        public void Forget(Piece p) { debris.Remove(p); }
+
+        /// <summary>Whether a wall may break up on landing: only while there is room, and a few per frame.</summary>
+        public bool TakeShatter()
+        {
+            if (Time.frameCount != shatterFrame) { shatterFrame = Time.frameCount; shatters = 0; }
+            return fragments.Count < maxFragments * .8f && shatters++ < shattersPerFrame;
+        }
+
+        void FixedUpdate()
+        {
+            Trim(debris, maxDebris);
+            Trim(fragments, maxFragments);
+            if (Time.time < nextFreeze) return;
+            nextFreeze = Time.time + freezeInterval;
+            FreezeResting(debris);
+            FreezeResting(fragments);
+        }
+
+        static void FreezeResting(List<Piece> list)
+        {
+            foreach (var p in list)
+                if (p.Body && !p.Body.isKinematic && p.Body.IsSleeping()) p.Freeze();
+        }
+
+        void Trim(List<Piece> list, int max)
+        {
+            int excess = list.Count - max;
+            if (excess <= 0) return;
+            for (int i = 0; i < excess; i++)
+            {
+                var p = list[i];
+                if (!p) continue;
+                Bounds b = p.Box.bounds;
+                p.Remove();
+                ThawAround(b);
+                if (DustEmitter.Instance) DustEmitter.Instance.Burst(b, p.IsFragment ? 1 : 3);
+            }
+            list.RemoveRange(0, excess);
+        }
+
+        /// <summary>Frozen pieces do not notice when what they lie on goes away, so wake the ones touching it.</summary>
+        public void ThawAround(Bounds b)
+        {
+            foreach (var c in Physics.OverlapBox(b.center, b.extents + Vector3.one * .15f))
+                if (c.TryGetComponent(out Piece p) && p.Body && p.Body.isKinematic) p.Thaw();
+        }
+    }
+}
