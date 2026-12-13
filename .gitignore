@@ -11,3 +11,20 @@
 # Third-party handling data, not ours to publish
 /Assets/CarPhysics/
 /Assets/CarPhysics.meta
+
+# Car model with real sponsor branding, kept off the public repo
+/Assets/Impreza555/
+/Assets/Impreza555.meta
+
+# Editor, system and crash files
+/.vs/
+/.vscode/
+/.idea/
+/MemoryCaptures/
+/Recordings/
+*.csproj.user
+*.pidb
+*.pdb.meta
+sysinfo.txt
+Thumbs.db
+.DS_Store

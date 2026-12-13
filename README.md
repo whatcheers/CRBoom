@@ -2,6 +2,8 @@
 
 Downtown Cedar Rapids in Unity, with buildings you can blow up. It started as a demo of one breakable building, the Alliant Tower.
 
+**Version: Alpha .01.** You can drive a rally car through downtown and blow up the buildings. No sound yet, and the car cannot break walls yet.
+
 ## Play without Unity
 In Unity, **Alliant Tower > Build Windows Game** writes `Build/CRBoom/`. Run `CRBoom.exe` in there. To give it to someone, zip the whole folder: the `.exe` needs the files next to it.
 
@@ -14,7 +16,11 @@ In Unity, **Alliant Tower > Build Windows Game** writes `Build/CRBoom/`. Run `CR
 | Flying: hold right mouse, WASD, Q/E, Shift, R | Look, move, down/up, faster, restart the city |
 
 ## Not in this repository
-The car's handling data (`Assets/CarPhysics`) comes from a third-party mod and is left out. Everything else works without it, but the car will not move.
+- `Assets/CarPhysics`: the car's handling data, from a third-party mod. Without it the car will not move.
+- `Assets/Impreza555`: the rally car model, which carries real sponsor logos. Without it the car in the scene is invisible.
+- `Build/`: the finished game, because it contains both of the above.
+
+The city and the destruction work without them.
 
 Large files use Git LFS: install it before cloning.
 
@@ -58,7 +64,7 @@ The outline, the heights and the two brick cores come from the lidar-based model
 ## Downtown scene
 Open `Assets/DowntownWalk/DowntownWalk.unity` and press Play. Same controls. The Alliant Tower, all 473 plain buildings the 22 skywalks and the 16 detailed landmarks (Quaker Oats, Veterans Memorial, the courthouse and so on) break. River bridges, streets and trees do not.
 
-A car is parked on the street. Tab switches between driving and flying. **Build Downtown Scene** removes it; put it back with **Tools > Cedar Rally > Add Car To Scene**.
+A car is parked on the street. Tab switches between driving and flying. **Build Downtown Scene** removes it; put it back with **Tools > Cedar Rally > Add Car To Scene**. That menu item needs `Assets/CarPhysics`. It uses the Impreza model if the project has it, and a plain box car if not.
 
 ### Breakable city buildings
 - A building stays one solid model until a charge is placed on or near it. `BuildingCutter` then splits it into walls, slabs and columns on a background thread, and `BreakableBuilding` swaps the pieces in.

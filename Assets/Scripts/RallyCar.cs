@@ -16,6 +16,8 @@ namespace CedarRally
         [Header("Wheel Colliders (LF, RF, LR, RR)")]
         public WheelCollider[] wheels = new WheelCollider[4];
         public Transform[] wheelMeshes = new Transform[4];
+        [Tooltip("Wheel radius of the car model in metres. 0 uses the physics data. Gearing and brakes are scaled to match, so performance stays the same.")]
+        public float modelWheelRadius;
 
         [Header("Input")]
         public bool playerControl = true;
@@ -38,6 +40,7 @@ namespace CedarRally
         Rigidbody rb;
         float[] gearRatios;
         float finalDrive = 4.1f;
+        float radiusScale = 1f; // model wheel radius / data wheel radius
         float lastShiftTime;
         float clock;            // own clock so shifting works under any physics stepping
         const float ReverseRatio = 2.0f;
@@ -57,12 +60,16 @@ namespace CedarRally
 
             if (physics != null)
             {
+                float wheelRadius = modelWheelRadius > 0 ? modelWheelRadius : physics.WheelRadiusM;
+                radiusScale = wheelRadius / physics.WheelRadiusM;
+
                 // Apply wheel geometry
                 for (int i = 0; i < 4 && i < wheels.Length; i++)
                 {
                     if (wheels[i] == null) continue;
                     var wc = wheels[i];
-                    wc.radius = physics.WheelRadiusM;
+                    wc.radius = wheelRadius;
+                    wc.forceAppPointDistance = 0.3f;   // push near the centre of mass, not at road level: otherwise any hard turn rolls the car
                     float inv = physics.wheels?.GetCorner(i)?.inverseMass ?? 0.04f;
                     wc.mass = inv > 0 ? Mathf.Clamp(1f / inv, 12f, 40f) : 25f;
 
@@ -160,7 +167,8 @@ namespace CedarRally
             }
             if (drivenWheels > 0) avgWheelRpm /= drivenWheels;
 
-            // Gear ratio
+            // Gear ratio (a bigger wheel turns slower and needs more torque for the same push)
+            float finalDrive = this.finalDrive * radiusScale;
             if (autoGears && currentGear == 0 && throttle > 0.05f) currentGear = 1;
             float gearRatio = currentGear > 0 && currentGear <= gearRatios.Length
                 ? gearRatios[currentGear - 1] : 1f;
@@ -213,7 +221,7 @@ namespace CedarRally
                     float hbPressure = physics.drivetrain?.maxHandbrakePressure ?? 10000000f;
                     brakeTorque += hbPressure * handbrake * 0.003f * 0.13f * 0.35f;
                 }
-                wheels[i].brakeTorque = brakeTorque;
+                wheels[i].brakeTorque = brakeTorque * radiusScale;
             }
 
             // Shifting

@@ -9,6 +9,7 @@ namespace CedarRally.EditorTools
     {
         const string CarName = "Subaru Impreza GC8 555 GrpA";
         const string MatDir = "Assets/Generated/Car";
+        const string ModelDir = "Assets/Impreza555";      // not in the public repo: without it you get the placeholder box car
 
         [MenuItem("Tools/Cedar Rally/Add Car To Scene")]
         public static void AddCar()
@@ -22,7 +23,8 @@ namespace CedarRally.EditorTools
             if (data == null) throw new System.Exception("No car physics asset for " + CarName);
 
             var fly = Object.FindAnyObjectByType<AlliantTower.FlyCamera>();
-            var car = RallyCarSpawner.Build(data,
+            var model = LoadModel();
+            var car = model != null ? RallyCarSpawner.BuildFromModel(data, model) : RallyCarSpawner.Build(data,
                 Mat("Body", new Color(.10f, .22f, .62f), .6f), Mat("Glass", new Color(.07f, .09f, .11f), .8f), Mat("Tyre", new Color(.04f, .04f, .04f), .1f));
 
             // Start on a flat, clear stretch of road near where the walk-through starts
@@ -43,6 +45,27 @@ namespace CedarRally.EditorTools
             EditorSceneManager.SaveScene(scene);
             AssetDatabase.SaveAssets();
             Debug.Log("Car added to " + scene.path + " at " + car.transform.position);
+        }
+
+        // A loose copy of the car model with its materials on, or null if the model is not in the project
+        static GameObject LoadModel()
+        {
+            string path = ModelDir + "/Impreza555.fbx";
+            if (AssetImporter.GetAtPath(path) is not ModelImporter mi) return null;
+            mi.isReadable = true;      // collision shapes are built from it
+            mi.importAnimation = false;
+            mi.animationType = ModelImporterAnimationType.None;
+            var body = Mat("Body", Color.white, .62f, ModelDir);
+            body.mainTexture = AssetDatabase.LoadAssetAtPath<Texture2D>(ModelDir + "/Impreza555_Body.png");
+            var rim = Mat("Rim", new Color(.80f, .58f, .20f), .62f, ModelDir);
+            rim.SetFloat("_Metallic", .85f);
+            void Use(string name, Material m) => mi.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), name), m);
+            Use("Impreza_Body", body);
+            Use("Impreza_Rim", rim);
+            Use("Impreza_Tyre", Mat("Tyre", new Color(.06f, .06f, .065f), .25f, ModelDir));
+            Use("Impreza_WheelWell", Mat("WheelWell", new Color(.03f, .03f, .03f), .1f, ModelDir));
+            mi.SaveAndReimport();
+            return Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(path));
         }
 
         // Collect flat road spots with a clear run ahead, nearest first, then keep the first one the car can really drive away from
@@ -97,6 +120,8 @@ namespace CedarRally.EditorTools
             Physics.SyncTransforms();
             float dt = Time.fixedDeltaTime;
             for (int i = 0; i < (int)(1.5f / dt); i++) { fixedUpdate.Invoke(car, null); Physics.Simulate(dt); }
+            // Leaning at rest means a wheel found a gap in the road surface
+            if (Vector3.Angle(t.up, Vector3.up) > 3f) { Physics.simulationMode = old; return 0; }
             Vector3 p0 = t.position; car.throttle = 1;
             for (int i = 0; i < (int)(3f / dt); i++) { fixedUpdate.Invoke(car, null); Physics.Simulate(dt); }
             Physics.simulationMode = old;
@@ -111,10 +136,10 @@ namespace CedarRally.EditorTools
             return Physics.Raycast(from, Vector3.down, out hit, 200, ~0, QueryTriggerInteraction.Ignore);
         }
 
-        static Material Mat(string name, Color c, float gloss)
+        static Material Mat(string name, Color c, float gloss, string dir = MatDir)
         {
-            if (!Directory.Exists(MatDir)) Directory.CreateDirectory(MatDir);
-            string path = $"{MatDir}/{name}.mat";
+            if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
+            string path = $"{dir}/{name}.mat";
             var m = AssetDatabase.LoadAssetAtPath<Material>(path);
             if (m == null) { m = new Material(Shader.Find("Standard")); AssetDatabase.CreateAsset(m, path); }
             m.color = c;
