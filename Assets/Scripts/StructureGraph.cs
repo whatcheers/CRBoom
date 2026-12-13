@@ -102,7 +102,13 @@ namespace AlliantTower
                 foreach (int i in unsupported) lowest = Mathf.Min(lowest, pieces[i].floor);
                 Vector3 lean = leanPerMetre > 0 && unsupported.Count > 0 ? Lean(lowest) : Vector3.zero;
                 float foot = float.MaxValue;
-                foreach (int i in unsupported) foot = Mathf.Min(foot, pieces[i].transform.position.y);
+                Vector3 middle = Vector3.zero;
+                foreach (int i in unsupported)
+                {
+                    foot = Mathf.Min(foot, pieces[i].transform.position.y);
+                    middle += pieces[i].transform.position / unsupported.Count;
+                }
+                if (GameAudio.Instance) GameAudio.Instance.Collapse(this, middle, unsupported.Count);
                 foreach (int i in unsupported)
                 {
                     solver.Remove(i);

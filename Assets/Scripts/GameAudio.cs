@@ -1,0 +1,179 @@
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace AlliantTower
+{
+    /// <summary>
+    /// Plays every sound in the world. It creates itself, so no scene needs it. Clips come from Resources/Sounds; one that is missing stays silent.
+    /// Sounds are quieter, duller and later the farther away they are.
+    /// </summary>
+    public class GameAudio : MonoBehaviour
+    {
+        public static GameAudio Instance { get; private set; }
+
+        const int Voices = 24, MaxExplosions = 6, MaxCollapses = 3, MaxRubble = 10;
+        const float SpeedOfSound = 343f, FadeSeconds = .25f;
+        const int SmallestCollapse = 6, LargestCollapse = 300;                    // pieces
+        const string VolumeKey = "volume";
+
+        enum Kind { Explosion, Collapse, Rubble, Other }
+
+        class Voice
+        {
+            public AudioSource source;
+            public AudioLowPassFilter muffle;
+            public Kind kind;
+            public float started;
+            public bool fading;
+            public bool Busy => source.isPlaying;
+        }
+
+        readonly List<Voice> voices = new List<Voice>();
+        readonly Dictionary<StructureGraph, (float until, int size)> collapsing = new Dictionary<StructureGraph, (float, int)>();
+        AudioClip explosion, collapse;
+        AudioClip[] rubble;
+        Transform ears;
+        float nextRubble;
+
+        public static float Volume
+        {
+            get => AudioListener.volume;
+            set { if (Mathf.Approximately(value, AudioListener.volume)) return; AudioListener.volume = value; PlayerPrefs.SetFloat(VolumeKey, value); }
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void Create()
+        {
+            AudioListener.volume = PlayerPrefs.GetFloat(VolumeKey, .8f);
+            Instance = new GameObject("Game Audio").AddComponent<GameAudio>();
+            DontDestroyOnLoad(Instance.gameObject);
+            Instance.SceneReady();
+            SceneManager.sceneLoaded += Instance.OnSceneLoaded;
+        }
+
+        public static AudioClip Clip(string name) => Resources.Load<AudioClip>("Sounds/" + name);
+
+        /// <summary>Every clip called name-1, name-2 and so on.</summary>
+        public static AudioClip[] Clips(string name) => Enumerable.Range(1, 9).Select(i => Clip($"{name}-{i}")).Where(c => c).ToArray();
+
+        void Awake()
+        {
+            explosion = Clip("explosion");
+            collapse = Clip("collapse");
+            rubble = Clips("rubble");
+            for (int i = 0; i < Voices; i++)
+            {
+                var go = new GameObject("Voice");
+                go.transform.SetParent(transform, false);
+                voices.Add(new Voice { source = Source(go), muffle = go.AddComponent<AudioLowPassFilter>() });
+            }
+        }
+
+        /// <summary>A silent sound source placed in the world, set up the way this game needs it.</summary>
+        public static AudioSource Source(GameObject go)
+        {
+            var s = go.AddComponent<AudioSource>();
+            s.playOnAwake = false;
+            s.spatialBlend = 1;
+            s.spread = 60;
+            s.dopplerLevel = 0;                                                   // the camera moves in steps, which Doppler turns into warble
+            s.rolloffMode = AudioRolloffMode.Logarithmic;
+            s.maxDistance = 3000;
+            return s;
+        }
+
+        void OnDestroy() { SceneManager.sceneLoaded -= OnSceneLoaded; }
+
+        void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+        {
+            foreach (var v in voices) { v.source.Stop(); v.fading = false; }
+            collapsing.Clear();
+            nextRubble = 0;
+            SceneReady();
+        }
+
+        void SceneReady()
+        {
+            var listener = FindAnyObjectByType<AudioListener>();
+            ears = listener ? listener.transform : null;
+            if (listener && !listener.GetComponent<AudioLimiter>()) listener.gameObject.AddComponent<AudioLimiter>();
+            var car = FindAnyObjectByType<CedarRally.RallyCar>();
+            if (car && !car.GetComponent<CedarRally.CarAudio>()) car.gameObject.AddComponent<CedarRally.CarAudio>();
+        }
+
+        void Update()
+        {
+            foreach (var v in voices)
+            {
+                if (!v.fading) continue;
+                v.source.volume -= Time.unscaledDeltaTime / FadeSeconds;
+                if (v.source.volume > 0) continue;
+                v.source.Stop();
+                v.fading = false;
+            }
+        }
+
+        public void Explosion(Vector3 at)
+        {
+            MakeRoom(Kind.Explosion, MaxExplosions);
+            Play(Kind.Explosion, explosion, at, Random.Range(.85f, 1f), Random.Range(.9f, 1.08f), 60);
+        }
+
+        /// <summary>Part of a building lost its support. One sound at a time for each building, unless something much bigger follows.</summary>
+        public void Collapse(StructureGraph building, Vector3 at, int size)
+        {
+            if (size < SmallestCollapse || !collapse) return;
+            if (building && collapsing.TryGetValue(building, out var last) && Time.time < last.until && size < last.size * 4) return;
+            float big = LogRange(SmallestCollapse, LargestCollapse, size), pitch = Mathf.Lerp(1.15f, .8f, big) * Random.Range(.96f, 1.04f);
+            if (building) collapsing[building] = (Time.time + collapse.length / pitch * .5f, size);
+            MakeRoom(Kind.Collapse, MaxCollapses);
+            Play(Kind.Collapse, collapse, at, Mathf.Lerp(.35f, 1f, big), pitch, Mathf.Lerp(25, 70, big));
+        }
+
+        /// <param name="momentum">Mass in kg times speed in m/s.</param>
+        public void Rubble(Vector3 at, float momentum)
+        {
+            if (rubble.Length == 0 || Time.time < nextRubble || voices.Count(v => v.kind == Kind.Rubble && v.Busy) >= MaxRubble) return;
+            float big = LogRange(300, 100000, momentum);
+            if (Distance(at) > Mathf.Lerp(120, 500, big)) return;                 // too faint to spend a voice on
+            nextRubble = Time.time + .03f;
+            Play(Kind.Rubble, rubble[Random.Range(0, rubble.Length)], at, Mathf.Lerp(.2f, 1f, big), Mathf.Lerp(1.25f, .75f, big) * Random.Range(.92f, 1.08f), Mathf.Lerp(6, 25, big));
+        }
+
+        public void Play(AudioClip clip, Vector3 at, float volume, float pitch, float fullWithin) => Play(Kind.Other, clip, at, volume, pitch, fullWithin);
+
+        void Play(Kind kind, AudioClip clip, Vector3 at, float volume, float pitch, float fullWithin)
+        {
+            if (!clip) return;
+            var v = voices.Find(x => !x.Busy);
+            if (v == null && kind != Kind.Rubble) v = voices.Where(x => x.kind == Kind.Rubble).OrderBy(x => x.started).FirstOrDefault();
+            if (v == null) return;
+            float distance = Distance(at);
+            v.kind = kind;
+            v.started = Time.time;
+            v.fading = false;
+            v.source.Stop();
+            v.source.transform.position = at;
+            v.source.clip = clip;
+            v.source.volume = volume;
+            v.source.pitch = pitch;
+            v.source.minDistance = fullWithin;
+            v.muffle.cutoffFrequency = Mathf.Clamp(22000 * Mathf.Exp(-distance / 250), 500, 22000);
+            v.source.PlayDelayed(distance / SpeedOfSound);
+        }
+
+        // Fades the oldest of its kind, so the newest is always heard
+        void MakeRoom(Kind kind, int most)
+        {
+            var playing = voices.Where(v => v.kind == kind && v.Busy && !v.fading).OrderBy(v => v.started).ToList();
+            for (int i = 0; i <= playing.Count - most; i++) playing[i].fading = true;
+        }
+
+        float Distance(Vector3 at) => ears ? Vector3.Distance(at, ears.position) : 0;
+
+        // 0 at low, 1 at high, even steps for every doubling
+        static float LogRange(float low, float high, float x) => Mathf.InverseLerp(Mathf.Log(low), Mathf.Log(high), Mathf.Log(Mathf.Max(x, 1)));
+    }
+}

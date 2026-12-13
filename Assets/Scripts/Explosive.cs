@@ -19,6 +19,7 @@ namespace AlliantTower
             Damage(center, radius, damage, pushSpeed, null);
             if (DustEmitter.Instance) DustEmitter.Instance.Explosion(center, radius);
             if (CameraShake.Instance) CameraShake.Instance.Shake(.9f, center);
+            if (GameAudio.Instance) GameAudio.Instance.Explosion(center);
             Destroy(gameObject);
         }
 

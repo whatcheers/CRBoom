@@ -72,6 +72,7 @@ namespace AlliantTower
                 }
             var turn = Quaternion.Euler(0, Mathf.Atan2(s4, c4) / 4 * Mathf.Rad2Deg, 0);
             Vector3 ax = turn * Vector3.right, az = turn * Vector3.forward;
+            if (GameAudio.Instance) GameAudio.Instance.Collapse(null, GetComponent<Renderer>().bounds.center, 20);
             var corners = polys.SelectMany(p => p.v).Select(v => v.p).ToList();
             float x0 = corners.Min(p => Vector3.Dot(p, ax)), x1 = corners.Max(p => Vector3.Dot(p, ax)), z0 = corners.Min(p => Vector3.Dot(p, az)), z1 = corners.Max(p => Vector3.Dot(p, az));
             bool longX = x1 - x0 > z1 - z0;

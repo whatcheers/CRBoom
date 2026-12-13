@@ -17,6 +17,7 @@ namespace AlliantTower
         {
             Open = false;
             Time.timeScale = 1;
+            AudioListener.pause = false;
             DontDestroyOnLoad(new GameObject("Game Menu").AddComponent<GameMenu>().gameObject);
         }
 
@@ -26,6 +27,7 @@ namespace AlliantTower
         {
             Open = open;
             Time.timeScale = open ? 0 : 1;
+            AudioListener.pause = open;
         }
 
         void OnGUI()
@@ -34,11 +36,14 @@ namespace AlliantTower
             ScaleGUI();
             float w = Screen.width / Scale, h = Screen.height / Scale;
             GUI.Box(new Rect(0, 0, w, h), GUIContent.none);
-            GUILayout.BeginArea(new Rect(w / 2 - 130, h / 2 - 110, 260, 220), "CRBoom", GUI.skin.window);
+            GUILayout.BeginArea(new Rect(w / 2 - 130, h / 2 - 135, 260, 270), "CRBoom", GUI.skin.window);
             GUILayout.Space(10);
             if (GUILayout.Button("Resume", GUILayout.Height(45))) Show(false);
             if (GUILayout.Button("Restart", GUILayout.Height(45))) { Show(false); SceneManager.LoadScene(SceneManager.GetActiveScene().name); }
             if (GUILayout.Button("Quit", GUILayout.Height(45))) Application.Quit();
+            GUILayout.Space(8);
+            GUILayout.Label($"Volume {GameAudio.Volume * 100:0}%");
+            GameAudio.Volume = GUILayout.HorizontalSlider(GameAudio.Volume, 0, 1);
             GUILayout.EndArea();
         }
     }

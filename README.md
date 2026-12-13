@@ -2,7 +2,7 @@
 
 Downtown Cedar Rapids in Unity, with buildings you can blow up. It started as a demo of one breakable building, the Alliant Tower.
 
-**Version: Alpha .01.** You can drive a rally car through downtown and blow up the buildings. No sound yet, and the car cannot break walls yet.
+**Version: Alpha .01.** You can drive a rally car through downtown and blow up the buildings. Explosions, collapses, rubble and the car have sound, but the download below was built before that. The car cannot break walls yet.
 
 ## Play without Unity
 Download [`Release/CRBoom-Alpha-.01.zip`](Release/CRBoom-Alpha-.01.zip) (103 MB, Windows), unzip all of it, and run `CRBoom.exe`. Windows may warn that the app is from an unknown publisher.
@@ -13,7 +13,7 @@ To build it yourself: in Unity, **Alliant Tower > Build Windows Game** writes `B
 |---|---|
 | Tab | Switch between driving and flying |
 | Left click, then F | Stick charges on buildings, then set them off |
-| Esc | Menu: resume, restart, quit |
+| Esc | Menu: resume, restart, quit, volume |
 | Driving: WASD, Space, Shift, R | Drive, brake, handbrake, flip the car upright |
 | Flying: hold right mouse, WASD, Q/E, Shift, R | Look, move, down/up, faster, restart the city |
 
@@ -48,6 +48,9 @@ One charge between columns only makes a hole. Two on the river face, about 14 m 
 - A slab needs both of its columns (`minSupport` 2). Set it to 1 for a plain "any path to the ground" rule, where far more stays up.
 - `FloorMesh` draws each untouched floor as one mesh and splits it on the first break. Remove the component and the collapse is unchanged.
 - `DebrisManager` freezes sleeping debris and removes the oldest past 300. Wall fragments have their own cap of 500.
+
+## Sound
+`GameAudio` starts itself and plays clips from `Assets/Resources/Sounds`; a missing clip is silent. Farther sounds are quieter, duller and later. `CarAudio` handles the car. All recordings are CC0: see [the credits](Assets/Resources/Sounds/CREDITS.md).
 
 ## Things to tune
 | Where | Field | Effect |

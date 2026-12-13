@@ -108,6 +108,7 @@ namespace AlliantTower
             Vector3 at = hit.GetContact(0).point;
             if (DustEmitter.Instance) DustEmitter.Instance.Impact(at, speed);
             if (CameraShake.Instance) CameraShake.Instance.Shake(speed * (IsFragment ? .0005f : .004f), at);
+            if (GameAudio.Instance) GameAudio.Instance.Rubble(at, speed * Body.mass);
             if (hit.collider.TryGetComponent(out Piece other)) Crush(other, at, speed);
             else if (hit.collider.TryGetComponent(out BreakableBuilding building)) building.Struck(at, speed * Body.mass * CrushPerMomentum);
             else if (hit.collider.TryGetComponent(out Skywalk skywalk)) skywalk.TakeDamage(speed * Body.mass * CrushPerMomentum, Vector3.zero);
