@@ -1,0 +1,67 @@
+# CRBoom
+
+Downtown Cedar Rapids in Unity, with buildings you can blow up. It started as a demo of one breakable building, the Alliant Tower.
+
+## Run it
+1. Install Unity Hub, sign in, and add editor **6000.6.12f1** (another Unity 6 version should offer to convert the project).
+2. In Hub: Add > Add project from disk > this `unity` folder. Open it.
+3. Menu: **Alliant Tower > Generate Demo Scene**. It writes `Assets/Generated/`, and replaces it each time you run it.
+4. Press Play.
+
+| Input | Does |
+|---|---|
+| Left click | Stick a charge on the building |
+| Space | Detonate, in the order placed |
+| Right mouse + move | Look |
+| WASD, Q/E, Shift | Fly, down/up, faster |
+| R | Reset |
+
+One charge between columns only makes a hole. Two on the river face, about 14 m apart near the middle of the wall, bring down a section. Cut all eight columns on a floor to drop everything above.
+
+## How it works
+- `TowerLayout` lists all 837 pieces and what each rests on. `TowerGenerator` (editor) turns the list into a scene.
+- `Piece` has health and `Break()`. It gets a Rigidbody only when it breaks.
+- `SupportSolver` floods support up from the ground. `StructureGraph` runs it after breaks and drops what is no longer held, floor by floor.
+- A slab needs both of its columns (`minSupport` 2). Set it to 1 for a plain "any path to the ground" rule, where far more stays up.
+- `FloorMesh` draws each untouched floor as one mesh and splits it on the first break. Remove the component and the collapse is unchanged.
+- `DebrisManager` freezes sleeping debris and removes the oldest past 300. Wall fragments have their own cap of 500.
+
+## Things to tune
+| Where | Field | Effect |
+|---|---|---|
+| Explosive.cs | `radius`, `damage`, `pushSpeed` | Blast size, strength, throw |
+| Alliant Tower object | `delayPerFloor` | Speed of the collapse wave. Near 0, a full collapse hits the debris cap at once and pieces vanish in mid-air |
+| Debris Manager object | `maxDebris`, `maxFragments` | Debris caps |
+| BreakableWall.cs | `FragmentHealth` | Higher means smaller holes |
+| Piece.cs | `CrushPerMomentum` | How hard falling debris hits |
+| TowerGenerator.cs | `Health()` | Toughness by piece type |
+
+## What is real and what is a guess
+The outline, the heights and the two brick cores come from the lidar-based model in `../../alliant-tower`. How the 21 floors split up, the columns and the slabs are made up for the demo. The Alliant Energy sign is not modelled.
+
+## Downtown scene
+Open `Assets/DowntownWalk/DowntownWalk.unity` and press Play. Same controls. The Alliant Tower, all 473 plain buildings the 22 skywalks and the 16 detailed landmarks (Quaker Oats, Veterans Memorial, the courthouse and so on) break. River bridges, streets and trees do not.
+
+A car is parked on the street. Tab switches between driving and flying. **Build Downtown Scene** removes it; put it back with **Tools > Cedar Rally > Add Car To Scene**.
+
+### Breakable city buildings
+- A building stays one solid model until a charge is placed on or near it. `BuildingCutter` then splits it into walls, slabs and columns on a background thread, and `BreakableBuilding` swaps the pieces in.
+- The cut uses the model's own triangles and texture coordinates, so new facade images show up on the rubble with no extra work. After a new FBX export, run **Build Downtown Scene** again.
+- `BreakableWall`: a wall that is hit hard becomes up to 24 fragments in one mesh, one bone each.
+- Falling debris damages what it lands on (`crushing` on the building's `StructureGraph`), neighbours included: a heavy piece hitting a solid building splits it (two at a time) and breaks it where it was hit.
+- A building with one side blown out falls toward that side. `leanPerMetre` on the `StructureGraph` sets how strongly; 0 is straight down.
+- In this scene the Alliant Tower follows the same rules: its panels chip, its debris crushes, and it leans. `crushResistance` (8) keeps its heavy floors from bringing everything down after one charge. The demo scene keeps the original tower.
+- `storeyFails` on a building: the share of one storey's columns that can go before that storey gives way with everything above it.
+- `Skywalk` falls in sections when most of the wall and floor holding one end is gone, or when hit directly.
+- The city model keeps the windows of plain buildings inside the detailed buildings' meshes. The scene builder gives each building its own, saved in `Assets/Generated/Downtown/Meshes.asset`. `landmarks.json` (outlines from `downtown-walk/data/world.bin`) tells it which windows to leave alone.
+- Landmarks are too detailed to cut directly. `Tools~/landmark_cores.py` works out a plain solid inside each one (`landmark_cores.json`). That solid is what gets cut, and the real surface is hung on its pieces. Quaker Oats is divided into 25 sections that break separately.
+- The Quaker Oats conveyors (`landmark_bridges.json`) and the McGrath Amphitheatre canopy fall like skywalks.
+- After a new FBX export that changes a landmark: Build Downtown Scene, run `landmark_cores.py`, then Build Downtown Scene again.
+- Known flaw: the open ground floor of the HR Green building fills in with plain wall once the building is split.
+- River View Condos is in the city model twice, once inside the Ground Transportation Center. The inner copy is switched off.
+
+- **Alliant Tower > Build Downtown Scene** rebuilds it from scratch and replaces any hand edits to that scene. It copies the tower, camera and debris objects from `Assets/Generated/AlliantTowerDemo.unity`.
+- The city sits at Y rotation 180. `DowntownWalk/README.md` says 0, but the FBX imports facing south.
+- The sun is 1.05, not the 3.3 in that README, which is a three.js value.
+- The model's own tower is still there, switched off, under the "Alliant Tower" object.
+- The Blender file is in `Assets/DowntownWalk/Source~`. Unity ignores folders ending in `~`; without Blender installed it could not import the file.
