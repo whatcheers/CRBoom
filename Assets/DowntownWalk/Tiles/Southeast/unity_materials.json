@@ -1,0 +1,257 @@
+{
+ "materials": [
+  {
+   "name": "Facade_Southeast_Brick_1",
+   "albedo": "Facade_Southeast_Brick_1",
+   "msmap": "Facade_Southeast_Brick_1_MetallicSmoothness",
+   "detail": "Detail_Brick",
+   "detail_mask": true,
+   "metallic": 0.0,
+   "smoothness": 1.0,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Facade_Southeast_Siding_1",
+   "albedo": "Facade_Southeast_Siding_1",
+   "msmap": "Facade_Southeast_Siding_1_MetallicSmoothness",
+   "detail": "Detail_Siding",
+   "detail_mask": true,
+   "metallic": 0.0,
+   "smoothness": 1.0,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Facade_Southeast_Siding_2",
+   "albedo": "Facade_Southeast_Siding_2",
+   "msmap": "Facade_Southeast_Siding_2_MetallicSmoothness",
+   "detail": "Detail_Siding",
+   "detail_mask": true,
+   "metallic": 0.0,
+   "smoothness": 1.0,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Facade_Southeast_Ribbed_1",
+   "albedo": "Facade_Southeast_Ribbed_1",
+   "msmap": "Facade_Southeast_Ribbed_1_MetallicSmoothness",
+   "detail": "Detail_Ribbed",
+   "detail_mask": true,
+   "metallic": 0.0,
+   "smoothness": 1.0,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Facade_Southeast_Panels_1",
+   "albedo": "Facade_Southeast_Panels_1",
+   "msmap": "Facade_Southeast_Panels_1_MetallicSmoothness",
+   "detail": "Detail_Panels",
+   "detail_mask": true,
+   "metallic": 0.0,
+   "smoothness": 1.0,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Roofs_Southeast",
+   "albedo": "Palette_Roofs_Southeast",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.0,
+   "smoothness": 0.05,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Ground_Riverbed",
+   "albedo": "Ground_Riverbed",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.0,
+   "smoothness": 0.05,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Ground_Lane_markings_white",
+   "albedo": "Ground_Lane_markings_white",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.0,
+   "smoothness": 0.05,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Ground_Lane_markings_yellow",
+   "albedo": "Ground_Lane_markings_yellow",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.0,
+   "smoothness": 0.05,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Ground_Sidewalks",
+   "albedo": "Ground_Sidewalks",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.0,
+   "smoothness": 0.05,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Ground_Roads",
+   "albedo": "Ground_Roads",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.0,
+   "smoothness": 0.05,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Ground_Railway",
+   "albedo": "Ground_Railway",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.0,
+   "smoothness": 0.05,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Ground_Plazas",
+   "albedo": "Ground_Plazas",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.0,
+   "smoothness": 0.05,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Ground_Parking_lots",
+   "albedo": "Ground_Parking_lots",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.0,
+   "smoothness": 0.05,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Ground_Grass",
+   "albedo": "Ground_Grass",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.0,
+   "smoothness": 0.05,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Ground_Scrub",
+   "albedo": "Ground_Scrub",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.0,
+   "smoothness": 0.05,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Ground_Ground_base",
+   "albedo": "Ground_Ground_base",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.0,
+   "smoothness": 0.05,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Ground_Kerbs",
+   "albedo": "Ground_Kerbs",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.0,
+   "smoothness": 0.05,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Ground_Bridge_decks",
+   "albedo": "Ground_Bridge_decks",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.0,
+   "smoothness": 0.05,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Ground_Bridge_parapets",
+   "albedo": "Ground_Bridge_parapets",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.0,
+   "smoothness": 0.05,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Ground_River",
+   "albedo": "Ground_River",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.0,
+   "smoothness": 0.82,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Tree_Trunk",
+   "albedo": "Tree_Trunk",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.0,
+   "smoothness": 0.05,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Tree_Canopy",
+   "albedo": "Tree_Canopy",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.0,
+   "smoothness": 0.05,
+   "emission": "",
+   "emission_strength": 0.0
+  }
+ ]
+}
