@@ -1,5 +1,6 @@
 using UnityEditor;
 using UnityEditor.Build.Reporting;
+using UnityEditor.SceneManagement;
 using UnityEngine;
 
 namespace AlliantTower.EditorTools
@@ -19,6 +20,15 @@ namespace AlliantTower.EditorTools
             });
             Debug.Log($"Game build {report.summary.result}: {report.summary.totalErrors} errors, {report.summary.totalSize >> 20} MB, {report.summary.outputPath}");
             if (Application.isBatchMode) EditorApplication.Exit(report.summary.result == BuildResult.Succeeded ? 0 : 1);
+        }
+
+        /// <summary>Batch entry point: sets up tile materials, refreshes city tiles in DowntownWalk.unity, and builds Windows exe.</summary>
+        public static void BatchRefreshAndBuild()
+        {
+            DowntownWalkSetup.Setup();
+            EditorSceneManager.OpenScene(DowntownSceneBuilder.ScenePath, OpenSceneMode.Single);
+            DowntownSceneBuilder.RefreshTilesInOpenScene();
+            Build();
         }
     }
 }

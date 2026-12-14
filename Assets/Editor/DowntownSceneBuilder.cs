@@ -15,6 +15,8 @@ namespace AlliantTower.EditorTools
     public static class DowntownSceneBuilder
     {
         const string City = "Assets/DowntownWalk/downtown_cedar_rapids.fbx";
+        const string TilesRoot = "Assets/DowntownWalk/Tiles";
+        const string TilePrefix = "CityTile_";
         const string DemoScene = "Assets/Generated/AlliantTowerDemo.unity";
         const string MeshPath = "Assets/Generated/Downtown/Meshes.asset";
         const string LandmarkPath = "Assets/DowntownWalk/landmarks.json";         // outlines of the detailed buildings, from downtown-walk/data/world.bin
@@ -46,8 +48,10 @@ namespace AlliantTower.EditorTools
             {
                 if (r.name != "River" && !NoCollider.Any(n => r.name.StartsWith(n))) r.gameObject.AddComponent<MeshCollider>();
             }
+            var extraTiles = InstantiateTiles(scene);
             Physics.SyncTransforms();
-            MakeBreakable(city.transform);
+            var store = MakeBreakable(city.transform);
+            SetupExtraTiles(extraTiles, city.transform, store);
 
             var spot = city.transform.Find("Alliant Tower");
             foreach (Transform part in spot) part.gameObject.SetActive(false);    // the unbreakable version
@@ -90,16 +94,10 @@ namespace AlliantTower.EditorTools
         [System.Serializable] class Landmark { public string name; public float height; public float[] x, z; }
         [System.Serializable] class Landmarks { public Landmark[] landmarks; }
 
-        static void MakeBreakable(Transform city)
+        static MeshStore MakeBreakable(Transform city)
         {
             var pad = AssetDatabase.LoadAssetAtPath<Material>("Assets/DowntownWalk/Materials/Ground_Ground_base.mat");
-            var inner = AssetDatabase.LoadAssetAtPath<Material>(InnerPath);
-            if (!inner)
-            {
-                inner = new Material(Shader.Find("Standard")) { color = new Color(.52f, .49f, .45f) };
-                inner.SetFloat("_Glossiness", .08f);
-                AssetDatabase.CreateAsset(inner, InnerPath);
-            }
+            var inner = LoadOrCreateInnerMaterial();
             AssetDatabase.DeleteAsset(MeshPath);
             var store = ScriptableObject.CreateInstance<MeshStore>();
             AssetDatabase.CreateAsset(store, MeshPath);
@@ -107,7 +105,7 @@ namespace AlliantTower.EditorTools
             foreach (string name in Duplicates) city.Find(name).gameObject.SetActive(false);
 
             // Plain buildings are the ones with a facade material; the detailed ones are lumped together and get sorted out below
-            var buildings = city.GetComponentsInChildren<MeshRenderer>().Where(r => r.sharedMaterials.Any(m => m.name.StartsWith("Facade_"))).Select(r =>
+            var buildings = city.GetComponentsInChildren<MeshRenderer>().Where(r => r.sharedMaterials.Any(m => m && m.name.StartsWith("Facade_"))).Select(r =>
             {
                 var b = r.gameObject.AddComponent<BreakableBuilding>();
                 b.padMaterial = pad;
@@ -122,6 +120,136 @@ namespace AlliantTower.EditorTools
             var canopy = city.Find("McGrath Amphitheatre").gameObject.AddComponent<Skywalk>();   // a tent: no walls or floors, so it falls in sections too
             canopy.innerMaterial = inner;
             AssetDatabase.SaveAssets();
+            return store;
+        }
+
+        static Material LoadOrCreateInnerMaterial()
+        {
+            var inner = AssetDatabase.LoadAssetAtPath<Material>(InnerPath);
+            if (!inner)
+            {
+                inner = new Material(Shader.Find("Standard")) { color = new Color(.52f, .49f, .45f) };
+                inner.SetFloat("_Glossiness", .08f);
+                AssetDatabase.CreateAsset(inner, InnerPath);
+            }
+            return inner;
+        }
+
+        static string[] FindTileFbxs()
+        {
+            if (!AssetDatabase.IsValidFolder(TilesRoot)) return System.Array.Empty<string>();
+            return AssetDatabase.FindAssets("t:Model", new[] { TilesRoot })
+                .Select(AssetDatabase.GUIDToAssetPath)
+                .Where(p => p.EndsWith(".fbx", System.StringComparison.OrdinalIgnoreCase))
+                .OrderBy(p => p)
+                .ToArray();
+        }
+
+        static List<GameObject> InstantiateTiles(Scene scene)
+        {
+            var list = new List<GameObject>();
+            foreach (var fbx in FindTileFbxs())
+            {
+                var imp = (ModelImporter)AssetImporter.GetAtPath(fbx);
+                if (imp && !imp.isReadable) { imp.isReadable = true; imp.SaveAndReimport(); }
+                var tile = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(fbx), scene);
+                tile.name = TilePrefix + System.IO.Path.GetFileNameWithoutExtension(fbx);
+                tile.transform.SetPositionAndRotation(Vector3.zero, Quaternion.Euler(0, 180, 0));
+                foreach (var r in tile.GetComponentsInChildren<MeshRenderer>())
+                    if (r.name != "River" && !NoCollider.Any(n => r.name.StartsWith(n))) r.gameObject.AddComponent<MeshCollider>();
+                list.Add(tile);
+            }
+            return list;
+        }
+
+        static void SetupExtraTiles(List<GameObject> tiles, Transform city, MeshStore store)
+        {
+            if (tiles.Count == 0) return;
+            var pad = AssetDatabase.LoadAssetAtPath<Material>("Assets/DowntownWalk/Materials/Ground_Ground_base.mat");
+            var inner = LoadOrCreateInnerMaterial();
+            var bounds = new List<Bounds>();
+            int totalBld = 0;
+            foreach (var tile in tiles)
+            {
+                var tileBounds = new Bounds();
+                bool hasBounds = false;
+                foreach (var r in tile.GetComponentsInChildren<MeshRenderer>())
+                {
+                    if (!Ground.Contains(r.name)) continue;
+                    if (!hasBounds) { tileBounds = r.bounds; hasBounds = true; }
+                    else tileBounds.Encapsulate(r.bounds);
+                }
+                if (hasBounds) bounds.Add(tileBounds);
+
+                var blds = tile.GetComponentsInChildren<MeshRenderer>()
+                    .Where(r => r.sharedMaterials.Any(m => m && m.name.StartsWith("Facade_")))
+                    .Select(r =>
+                    {
+                        var b = r.gameObject.AddComponent<BreakableBuilding>();
+                        b.padMaterial = pad;
+                        b.innerMaterial = inner;
+                        SampleGround(b, r.bounds);
+                        return b;
+                    }).ToArray();
+                totalBld += blds.Length;
+                if (tile.transform.Find("Skywalks")) SplitSkywalks(tile.transform, blds, inner, store);
+            }
+            CutFarTerrain(city, bounds, store);
+            AssetDatabase.SaveAssets();
+            Debug.Log($"Downtown Walk: loaded {tiles.Count} extra tile(s) with {totalBld} breakable buildings.");
+        }
+
+        // Lowers Far terrain vertices under any loaded extra tile so the coarse 40 m grid never pokes through detailed streets
+        static void CutFarTerrain(Transform city, List<Bounds> tileBounds, MeshStore store)
+        {
+            if (!city || tileBounds.Count == 0) return;
+            var farTr = city.Find("Far terrain");
+            if (!farTr) return;
+            var mf = farTr.GetComponent<MeshFilter>();
+            if (!mf || !mf.sharedMesh) return;
+            var src = mf.sharedMesh;
+            var mesh = Object.Instantiate(src);
+            var verts = mesh.vertices;
+            int lowered = 0;
+            for (int i = 0; i < verts.Length; i++)
+            {
+                Vector3 wp = farTr.TransformPoint(verts[i]);
+                foreach (var b in tileBounds)
+                {
+                    if (wp.x >= b.min.x + 2f && wp.x <= b.max.x - 2f && wp.z >= b.min.z + 2f && wp.z <= b.max.z - 2f)
+                    {
+                        wp.y -= 12f;
+                        verts[i] = farTr.InverseTransformPoint(wp);
+                        lowered++;
+                        break;
+                    }
+                }
+            }
+            mesh.vertices = verts;
+            mesh.RecalculateBounds();
+            mf.sharedMesh = store ? Save(mesh, "Far terrain (cut)", store) : mesh;
+            var mc = farTr.GetComponent<MeshCollider>();
+            if (mc) mc.sharedMesh = mf.sharedMesh;
+            Debug.Log($"CutFarTerrain: lowered {lowered} Far terrain vertices under {tileBounds.Count} extra tile(s).");
+        }
+
+        [MenuItem("Alliant Tower/Refresh City Tiles In Open Scene")]
+        public static void RefreshTilesInOpenScene()
+        {
+            if (EditorApplication.isPlaying) { Debug.LogWarning("Leave play mode first."); return; }
+            var scene = SceneManager.GetActiveScene();
+            Transform city = null;
+            foreach (var root in scene.GetRootGameObjects())
+            {
+                if (root.name.StartsWith(TilePrefix)) Object.DestroyImmediate(root);
+                else if (root.name.StartsWith("downtown_cedar_rapids")) city = root.transform;
+            }
+            var store = AssetDatabase.LoadAssetAtPath<MeshStore>(MeshPath);
+            var extraTiles = InstantiateTiles(scene);
+            Physics.SyncTransforms();
+            SetupExtraTiles(extraTiles, city, store);
+            EditorSceneManager.MarkSceneDirty(scene);
+            EditorSceneManager.SaveScene(scene);
         }
 
         static void SampleGround(BreakableBuilding b, Bounds bounds)

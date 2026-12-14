@@ -46,7 +46,7 @@ public class DowntownWalkImport : AssetPostprocessor
 
     void OnPreprocessModel()
     {
-        if (!assetPath.EndsWith("downtown_cedar_rapids.fbx") || !InDowntownFolder(assetPath, out _)) return;
+        if (!assetPath.EndsWith(".fbx", System.StringComparison.OrdinalIgnoreCase) || !InDowntownFolder(assetPath, out _)) return;
         var mi = (ModelImporter)assetImporter;
         mi.globalScale = 1f;
         mi.useFileScale = true;
@@ -56,6 +56,7 @@ public class DowntownWalkImport : AssetPostprocessor
         mi.indexFormat = ModelImporterIndexFormat.Auto;
         mi.importCameras = false;
         mi.importLights = false;
+        mi.isReadable = true;                    // buildings are cut up during play
     }
 }
 
@@ -72,39 +73,59 @@ public static class DowntownWalkSetup
     [MenuItem("Tools/Downtown Walk/Set Up Materials")]
     public static void Setup()
     {
-        string fbx = null;
-        foreach (var guid in AssetDatabase.FindAssets("downtown_cedar_rapids"))
-        {
-            var p = AssetDatabase.GUIDToAssetPath(guid);
-            if (p.EndsWith(".fbx")) { fbx = p; break; }
-        }
-        if (fbx == null) { EditorUtility.DisplayDialog("Downtown Walk", "Couldn't find downtown_cedar_rapids.fbx in Assets.", "OK"); return; }
-        string dir = Path.GetDirectoryName(fbx).Replace('\\', '/');
-        var json = AssetDatabase.LoadAssetAtPath<TextAsset>(dir + "/unity_materials.json");
-        if (json == null) { EditorUtility.DisplayDialog("Downtown Walk", "unity_materials.json must sit next to the FBX.", "OK"); return; }
-        var list = JsonUtility.FromJson<SpecList>(json.text);
-
         var rp = GraphicsSettings.currentRenderPipeline;
         string pipe = rp == null ? "builtin" : rp.GetType().Name.Contains("Universal") ? "urp" : rp.GetType().Name.Contains("HD") ? "hdrp" : "builtin";
-        string matDir = dir + "/Materials";
-        if (!AssetDatabase.IsValidFolder(matDir)) AssetDatabase.CreateFolder(dir, "Materials");
+        int totalMats = 0, totalModels = 0;
 
-        var importer = (ModelImporter)AssetImporter.GetAtPath(fbx);
-        importer.materialImportMode = ModelImporterMaterialImportMode.ImportStandard;
-        int n = 0;
-        foreach (var s in list.materials)
+        foreach (var guid in AssetDatabase.FindAssets("unity_materials t:TextAsset"))
         {
-            var m = Build(s, dir, pipe, matDir + "/" + s.name + ".mat");
-            importer.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), s.name), m);
-            n++;
+            string jsonPath = AssetDatabase.GUIDToAssetPath(guid).Replace('\\', '/');
+            if (!jsonPath.EndsWith("/unity_materials.json")) continue;
+            string dir = Path.GetDirectoryName(jsonPath).Replace('\\', '/');
+            string fbx = null;
+            foreach (var f in Directory.GetFiles(dir, "*.fbx"))
+            {
+                fbx = f.Replace('\\', '/');
+                break;
+            }
+            if (fbx == null) continue;
+
+            var json = AssetDatabase.LoadAssetAtPath<TextAsset>(jsonPath);
+            var list = JsonUtility.FromJson<SpecList>(json.text);
+            string matDir = dir + "/Materials";
+            if (!AssetDatabase.IsValidFolder(matDir)) AssetDatabase.CreateFolder(dir, "Materials");
+
+            var importer = (ModelImporter)AssetImporter.GetAtPath(fbx);
+            importer.materialImportMode = ModelImporterMaterialImportMode.ImportStandard;
+            int n = 0;
+            foreach (var s in list.materials)
+            {
+                // Reuse shared root materials (Ground_*, Tree_*) if we are in a child tile folder
+                Material m = null;
+                if (dir != "Assets/DowntownWalk" && (s.name.StartsWith("Ground_") || s.name.StartsWith("Tree_")))
+                    m = AssetDatabase.LoadAssetAtPath<Material>("Assets/DowntownWalk/Materials/" + s.name + ".mat");
+                if (m == null) m = Build(s, dir, pipe, matDir + "/" + s.name + ".mat");
+                importer.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), s.name), m);
+                n++;
+            }
+            AssetDatabase.SaveAssets();
+            importer.SaveAndReimport();
+            totalMats += n;
+            totalModels++;
+            Debug.Log($"Downtown Walk: set up {n} materials for {fbx} ({pipe})");
         }
-        AssetDatabase.SaveAssets();
-        importer.SaveAndReimport();
-        Debug.Log($"Downtown Walk: built {n} materials for the {pipe} pipeline in {matDir}");
+        if (totalModels == 0)
+            EditorUtility.DisplayDialog("Downtown Walk", "Couldn't find any FBX + unity_materials.json in Assets.", "OK");
     }
 
-    static Texture2D Tex(string dir, string name) =>
-        string.IsNullOrEmpty(name) ? null : AssetDatabase.LoadAssetAtPath<Texture2D>(dir + "/textures/" + name + ".png");
+    static Texture2D Tex(string dir, string name)
+    {
+        if (string.IsNullOrEmpty(name)) return null;
+        var t = AssetDatabase.LoadAssetAtPath<Texture2D>(dir + "/textures/" + name + ".png");
+        if (t == null && dir != "Assets/DowntownWalk")
+            t = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/DowntownWalk/textures/" + name + ".png");
+        return t;
+    }
 
     static Material Build(Spec s, string dir, string pipe, string path)
     {
