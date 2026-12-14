@@ -1,0 +1,448 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2a4f560c934c07f4c9498c90cca9d710, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CedarRally.CarPhysicsData
+  carName: Subaru Impreza N15 R4
+  carId: 'Subaru Impreza N15 R4
+
+    revision            11 / 2019-10-08
+
+    specification date  2012
+
+    3D model            Impreza_N14_Pro 2009-11-30 by Garyson'
+  body:
+    massKg: 1520
+    inverseMass: 0.000658
+    cog: {x: 0, y: -1.53, z: 0.355}
+    inertiaDiagonal: {x: 0.000402, y: 0.00196, z: 0.000392}
+    frontalAreaM2: 2.25
+    dragCoefficient: 0.42
+  engine:
+    typeNgp: 11
+    turbo: 0
+    displacementPerCylinderM3: 0.0004995
+    rpmLimit: 6300
+    idleRpm: 1000
+    maxTorqueNm: 585
+    engineBrakeCoefficient: 20
+    engineMassKg: 40
+    torqueCut: 0.35
+    torqueCurveNgp:
+    - rpm: 0
+      nmRatio: 0.3
+    - rpm: 1000
+      nmRatio: 0.4
+    - rpm: 2700
+      nmRatio: 0.97
+    - rpm: 2900
+      nmRatio: 0.99
+    - rpm: 3300
+      nmRatio: 1
+    - rpm: 3500
+      nmRatio: 0.98
+    - rpm: 3800
+      nmRatio: 0.92
+    - rpm: 4300
+      nmRatio: 0.82
+    - rpm: 4700
+      nmRatio: 0.753
+    - rpm: 5500
+      nmRatio: 0.6
+    - rpm: 6300
+      nmRatio: 0.48
+    - rpm: 6550
+      nmRatio: 0
+    - rpm: 8500
+      nmRatio: 0
+    - rpm: 8600
+      nmRatio: 0
+    - rpm: 8750
+      nmRatio: 0
+    - rpm: 9375
+      nmRatio: 0
+    torqueCurve:
+    - rpm: 0
+      nmRatio: 0
+    - rpm: 0
+      nmRatio: 0
+    - rpm: 0
+      nmRatio: 0
+    - rpm: 0
+      nmRatio: 0
+    - rpm: 0
+      nmRatio: 0
+    - rpm: 0
+      nmRatio: 0
+    - rpm: 0
+      nmRatio: 0
+    - rpm: 0
+      nmRatio: 0
+    - rpm: 0
+      nmRatio: 0
+    - rpm: 0
+      nmRatio: 0
+    - rpm: 0
+      nmRatio: 0
+    - rpm: 0
+      nmRatio: 0
+    - rpm: 0
+      nmRatio: 0
+    - rpm: 0
+      nmRatio: 0
+    - rpm: 0
+      nmRatio: 0
+    - rpm: 0
+      nmRatio: 0
+    - rpm: 0
+      nmRatio: 0
+    - rpm: 0
+      nmRatio: 0
+    - rpm: 0
+      nmRatio: 0
+    - rpm: 0
+      nmRatio: 0
+    cooling:
+      heatTransferCoefficient: 2500
+      coolantDuctArea: 0.75
+      thermostatTempK: 353
+      waterPumpFlowRate: 2
+      radiatorArea: 2
+      oilCapacityL: 5
+      baseAirCooling: 500
+      velocityAirCooling: 20
+  drivetrain:
+    driveType: 0
+    featuresNgp: 17430
+    drivetrainLossNgp: 12
+    numberOfGears: 7
+    engineInertia: 0.246
+    gearboxInertiaIn: 0.029
+    gearboxInertiaOut: 0.01
+    maxHandbrakePressure: 13200000
+    gearRatios:
+    - index: 1
+      pinionTeeth: 12
+      gearTeeth: 41
+      ratio: 3.4166667
+      reverse: 1
+    - index: 3
+      pinionTeeth: 12
+      gearTeeth: 40
+      ratio: 3.3333333
+      reverse: 0
+    - index: 4
+      pinionTeeth: 13
+      gearTeeth: 31
+      ratio: 2.3846154
+      reverse: 0
+    - index: 5
+      pinionTeeth: 16
+      gearTeeth: 28
+      ratio: 1.75
+      reverse: 0
+    - index: 6
+      pinionTeeth: 18
+      gearTeeth: 24
+      ratio: 1.3333334
+      reverse: 0
+    - index: 7
+      pinionTeeth: 25
+      gearTeeth: 26
+      ratio: 1.04
+      reverse: 0
+    - index: 9
+      pinionTeeth: 31
+      gearTeeth: 31
+      ratio: 1
+      reverse: 0
+    - index: 10
+      pinionTeeth: 39
+      gearTeeth: 10
+      ratio: 0.25641027
+      reverse: 0
+    - index: 11
+      pinionTeeth: 39
+      gearTeeth: 11
+      ratio: 0.2820513
+      reverse: 0
+    shift:
+      engageTime: 0.06
+      disengageTime: 0.03
+      latency: 0.11
+    decoded:
+      raw: 17430
+      driveTrain: AWD_50_50
+      centerDiff: active
+      frontDiff: mechanical
+      rearDiff: mechanical
+  differentials:
+    center:
+      type: active
+      torqueMax: 6000
+      torqueMin: 0
+      torqueStep: 10
+      lockPctMin: 0
+      lockPctMax: 100
+    front:
+      type: mechanical
+      torqueMax: 250
+      torqueMin: 0
+      torqueStep: 10
+      lockPctMin: 0
+      lockPctMax: 50
+    rear:
+      type: mechanical
+      torqueMax: 250
+      torqueMin: 0
+      torqueStep: 10
+      lockPctMin: 0
+      lockPctMax: 75
+  brakes:
+    frontCorner:
+      massKg: 10.809
+      convFactor: 50
+      layerMassPct: 0.1
+      radiusEff: 0.124
+      specHeat: 450
+      heatAbsRatio: 0.75
+      plateArea: 0.078188
+      ventArea: 0.082097
+      intConvec: 1200
+      pistonArea: 0.005128
+    rearCorner:
+      massKg: 7.771
+      convFactor: 20
+      layerMassPct: 0.1
+      radiusEff: 0.122
+      specHeat: 450
+      heatAbsRatio: 0.75
+      plateArea: 0.066627
+      ventArea: 0.069958
+      intConvec: 1200
+      pistonArea: 0.00296
+    frontPressureMax: 9000000
+    rearPressureMax: 9000000
+    frontPistonArea: 0.005128
+    frontRadiusEff: 0.154
+    rearPistonArea: 0.00296
+    rearRadiusEff: 0.122
+    velSlopeFront: 0.003
+    velSlopeRear: 0.003
+    tempThresholdLow: 273150000
+    tempThresholdMid: 803150000
+    tempThresholdHigh: 1.10315e+9
+    wearThresholdTemp: 523150000
+    wearFactor: 4e-13
+    forceWearFactor: 50
+    cofLow: 0.33
+    cofMid: 0.51
+    cofHigh: 0.01
+    cofWorn: 0.1
+    wearLimit: 1.5e+9
+  steering:
+    maxLockRad: 1.08
+    rackRatio: -0.049
+  aero:
+    frontDownforceN: 300
+    rearDownforceN: 400
+  defaultSetup:
+    steeringLock: 1.08
+    frontArb: 20000
+    rearArb: 20000
+    frontDiffTorque: 120
+    centerDiffTorque: 4000
+    rearDiffTorque: 150
+    brakePressureFront: 7770000
+    brakePressureRear: 4380000
+    handbrakePct: 1
+    tirePressurePa: 200000
+  springDamperDefaults:
+    lf:
+      springLength: 0.215
+      springStiffness: 58000
+      helperSpringMinLength: 0.032
+      helperSpringLength: 0.08
+      helperSpringStiffness: 43500
+      dampingBump: 6570
+      dampingRebound: 7070
+      bumpHighSpeedBreak: 0.3
+      dampingBumpHighSpeed: 5050
+    rf:
+      springLength: 0.215
+      springStiffness: 58000
+      helperSpringMinLength: 0.032
+      helperSpringLength: 0.08
+      helperSpringStiffness: 43500
+      dampingBump: 6570
+      dampingRebound: 7070
+      bumpHighSpeedBreak: 0.3
+      dampingBumpHighSpeed: 5050
+    lb:
+      springLength: 0.215
+      springStiffness: 41600
+      helperSpringMinLength: 0.032
+      helperSpringLength: 0.08
+      helperSpringStiffness: 31200
+      dampingBump: 4700
+      dampingRebound: 5070
+      bumpHighSpeedBreak: 0.3
+      dampingBumpHighSpeed: 3620
+    rb:
+      springLength: 0.215
+      springStiffness: 41600
+      helperSpringMinLength: 0.032
+      helperSpringLength: 0.08
+      helperSpringStiffness: 31200
+      dampingBump: 4700
+      dampingRebound: 5070
+      bumpHighSpeedBreak: 0.3
+      dampingBumpHighSpeed: 3620
+  wheels:
+    effectiveRadius: 0.315
+    lf:
+      inverseMass: 0.0182
+      isSteered: 1
+      driveAxleJointPos: {x: 0.3, y: -2.53, z: 0.22}
+      steeringAxis: {x: 1, y: 0, z: 0}
+      wishboneLength: 0.32
+      jointMount: {x: 0.395, y: -2.635, z: 0.115}
+      jointAxis: {x: 0, y: -1, z: 0}
+      steeringMount: {x: 0.385, y: -2.755, z: 0.165}
+      strutRodMount: {x: 0.006, y: -0.115, z: 0.046}
+      strutHubPoint: {x: 0.075, y: 0, z: 0.11}
+      strutHubAxis: {x: 1, y: 0, z: 0}
+      strutDimX: -0.09
+      strutDimZ: 0.465
+      wishboneSign: -1
+      steeringSign: 1
+      antiRollBarId: 0
+      antiRollBarSlot: 0
+      bumpStopRebound: 1.1
+      posOffset: {x: -0.035, y: 0.02, z: 0}
+      tire:
+        carcassRadius: 0
+        treadDepth: 0
+        carcassWidth: 0
+        treadWidth: 0
+        sidewallHeight: 0
+        hubOffset: 0
+        performance: 0
+      springDamper:
+        innerBumpRubberPos: 0
+        outerBumpRubberPos: 0
+        dampingBumpRubber: 0
+        bumpRubberStiffness: 0
+        droopStiffness: 0
+    rf:
+      inverseMass: 0.0182
+      isSteered: 1
+      driveAxleJointPos: {x: -0.3, y: -2.53, z: 0.22}
+      steeringAxis: {x: 1, y: 0, z: 0}
+      wishboneLength: 0.32
+      jointMount: {x: -0.395, y: -2.635, z: 0.115}
+      jointAxis: {x: 0, y: -1, z: 0}
+      steeringMount: {x: -0.385, y: -2.755, z: 0.165}
+      strutRodMount: {x: 0.006, y: 0.115, z: 0.046}
+      strutHubPoint: {x: 0.075, y: 0, z: 0.11}
+      strutHubAxis: {x: 1, y: 0, z: 0}
+      strutDimX: -0.09
+      strutDimZ: 0.465
+      wishboneSign: 1
+      steeringSign: -1
+      antiRollBarId: 0
+      antiRollBarSlot: 1
+      bumpStopRebound: 1.1
+      posOffset: {x: 0.035, y: 0.02, z: 0}
+      tire:
+        carcassRadius: 0
+        treadDepth: 0
+        carcassWidth: 0
+        treadWidth: 0
+        sidewallHeight: 0
+        hubOffset: 0
+        performance: 0
+      springDamper:
+        innerBumpRubberPos: 0
+        outerBumpRubberPos: 0
+        dampingBumpRubber: 0
+        bumpRubberStiffness: 0
+        droopStiffness: 0
+    lb:
+      inverseMass: 0.0255
+      isSteered: 0
+      driveAxleJointPos: {x: 0.3, y: 0, z: 0.22}
+      steeringAxis: {x: 1, y: 0, z: 0}
+      wishboneLength: 0.32
+      jointMount: {x: 0.405, y: 0, z: 0.135}
+      jointAxis: {x: 0, y: -1, z: 0}
+      steeringMount: {x: 0.405, y: 0.15, z: 0.135}
+      strutRodMount: {x: 0, y: 0.15, z: 0}
+      strutHubPoint: {x: 0.065, y: 0, z: 0.11}
+      strutHubAxis: {x: 1, y: 0, z: 0}
+      strutDimX: -0.13
+      strutDimZ: 0.505
+      wishboneSign: -1
+      steeringSign: -1
+      antiRollBarId: 1
+      antiRollBarSlot: 0
+      bumpStopRebound: 1.1
+      posOffset: {x: -0.025, y: 0, z: 0}
+      tire:
+        carcassRadius: 0
+        treadDepth: 0
+        carcassWidth: 0
+        treadWidth: 0
+        sidewallHeight: 0
+        hubOffset: 0
+        performance: 0
+      springDamper:
+        innerBumpRubberPos: 0
+        outerBumpRubberPos: 0
+        dampingBumpRubber: 0
+        bumpRubberStiffness: 0
+        droopStiffness: 0
+    rb:
+      inverseMass: 0.0255
+      isSteered: 0
+      driveAxleJointPos: {x: -0.3, y: 0, z: 0.22}
+      steeringAxis: {x: 1, y: 0, z: 0}
+      wishboneLength: 0.32
+      jointMount: {x: -0.405, y: 0, z: 0.135}
+      jointAxis: {x: 0, y: -1, z: 0}
+      steeringMount: {x: -0.405, y: 0.15, z: 0.135}
+      strutRodMount: {x: 0, y: -0.15, z: 0}
+      strutHubPoint: {x: 0.065, y: 0, z: 0.11}
+      strutHubAxis: {x: 1, y: 0, z: 0}
+      strutDimX: -0.13
+      strutDimZ: 0.505
+      wishboneSign: 1
+      steeringSign: 1
+      antiRollBarId: 1
+      antiRollBarSlot: 1
+      bumpStopRebound: 1.1
+      posOffset: {x: 0.025, y: 0, z: 0}
+      tire:
+        carcassRadius: 0
+        treadDepth: 0
+        carcassWidth: 0
+        treadWidth: 0
+        sidewallHeight: 0
+        hubOffset: 0
+        performance: 0
+      springDamper:
+        innerBumpRubberPos: 0
+        outerBumpRubberPos: 0
+        dampingBumpRubber: 0
+        bumpRubberStiffness: 0
+        droopStiffness: 0
+  ffbSensitivity: 125

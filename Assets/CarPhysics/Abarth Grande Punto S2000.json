@@ -1,0 +1,4872 @@
+{
+  "name": "Abarth Grande Punto S2000",
+  "car_id": "Abarth Grande Punto S2000\r\nrevision            1 / 2021-11-03\r\nspecification date  2011\r\n3D model            Fiat Grande Punto ver.2 by Garyson",
+  "body": {
+    "mass_kg": 1401,
+    "inverse_mass": 0.000714,
+    "cog": [
+      0,
+      -1.37,
+      0.355
+    ],
+    "inertia_diagonal": [
+      0.000468,
+      0.00228,
+      0.000456
+    ],
+    "frontal_area_m2": 2.228,
+    "drag_coefficient": 0.4
+  },
+  "engine": {
+    "type_ngp": 10,
+    "turbo": 0,
+    "displacement_per_cylinder_m3": 0.0004995,
+    "rpm_limit": 8500,
+    "idle_rpm": 1000,
+    "max_torque_nm": 270,
+    "engine_brake_coefficient": 30,
+    "engine_mass_kg": 40,
+    "torque_cut": 0.4,
+    "torque_curve_ngp": [
+      {
+        "rpm": 0,
+        "nm_ratio": 0.5
+      },
+      {
+        "rpm": 1000,
+        "nm_ratio": 0.57
+      },
+      {
+        "rpm": 2500,
+        "nm_ratio": 0.7
+      },
+      {
+        "rpm": 3800,
+        "nm_ratio": 0.78
+      },
+      {
+        "rpm": 5500,
+        "nm_ratio": 0.93
+      },
+      {
+        "rpm": 6000,
+        "nm_ratio": 0.965
+      },
+      {
+        "rpm": 6500,
+        "nm_ratio": 0.99
+      },
+      {
+        "rpm": 7000,
+        "nm_ratio": 1
+      },
+      {
+        "rpm": 7500,
+        "nm_ratio": 0.99
+      },
+      {
+        "rpm": 8250,
+        "nm_ratio": 0.946
+      },
+      {
+        "rpm": 8500,
+        "nm_ratio": 0.917
+      },
+      {
+        "rpm": 8750,
+        "nm_ratio": 0
+      },
+      {
+        "rpm": 8800,
+        "nm_ratio": 0
+      },
+      {
+        "rpm": 8900,
+        "nm_ratio": 0
+      },
+      {
+        "rpm": 9000,
+        "nm_ratio": 0
+      },
+      {
+        "rpm": 9375,
+        "nm_ratio": 0
+      }
+    ],
+    "torque_curve": [
+      {
+        "rpm_pct": 0,
+        "nm": 118
+      },
+      {
+        "rpm_pct": 5,
+        "nm": 127
+      },
+      {
+        "rpm_pct": 10,
+        "nm": 135
+      },
+      {
+        "rpm_pct": 15,
+        "nm": 146
+      },
+      {
+        "rpm_pct": 20,
+        "nm": 156
+      },
+      {
+        "rpm_pct": 25,
+        "nm": 167
+      },
+      {
+        "rpm_pct": 30,
+        "nm": 174
+      },
+      {
+        "rpm_pct": 35,
+        "nm": 181
+      },
+      {
+        "rpm_pct": 40,
+        "nm": 189
+      },
+      {
+        "rpm_pct": 45,
+        "nm": 200
+      },
+      {
+        "rpm_pct": 50,
+        "nm": 211
+      },
+      {
+        "rpm_pct": 55,
+        "nm": 221
+      },
+      {
+        "rpm_pct": 60,
+        "nm": 229
+      },
+      {
+        "rpm_pct": 65,
+        "nm": 235
+      },
+      {
+        "rpm_pct": 70,
+        "nm": 238
+      },
+      {
+        "rpm_pct": 75,
+        "nm": 235
+      },
+      {
+        "rpm_pct": 80,
+        "nm": 228
+      },
+      {
+        "rpm_pct": 85,
+        "nm": 218
+      },
+      {
+        "rpm_pct": 90,
+        "nm": 0
+      },
+      {
+        "rpm_pct": 95,
+        "nm": 0
+      }
+    ],
+    "cooling": {
+      "heat_transfer_coefficient": 2500,
+      "coolant_duct_area": 0.75,
+      "thermostat_temp_k": 353,
+      "water_pump_flow_rate": 2,
+      "radiator_area": 2,
+      "oil_capacity_l": 6,
+      "base_air_cooling": 500,
+      "velocity_air_cooling": 20
+    }
+  },
+  "drivetrain": {
+    "decoded": {
+      "raw": 17462,
+      "drive_train": "AWD_50_50",
+      "center_diff": "spool",
+      "front_diff": "mechanical",
+      "rear_diff": "mechanical"
+    },
+    "drive_type": 0,
+    "features_ngp": 17462,
+    "drivetrain_loss_ngp": 12,
+    "number_of_gears": 8,
+    "engine_inertia": 0.104,
+    "gearbox_inertia_in": 0.013,
+    "gearbox_inertia_out": 0.01,
+    "max_handbrake_pressure": 7300000,
+    "gear_ratios": [
+      {
+        "index": 1,
+        "pinion_teeth": 14,
+        "gear_teeth": 44,
+        "ratio": 3.142857142857143,
+        "reverse": true
+      },
+      {
+        "index": 3,
+        "pinion_teeth": 12,
+        "gear_teeth": 41,
+        "ratio": 3.4166666666666665,
+        "reverse": false
+      },
+      {
+        "index": 4,
+        "pinion_teeth": 14,
+        "gear_teeth": 38,
+        "ratio": 2.7142857142857144,
+        "reverse": false
+      },
+      {
+        "index": 5,
+        "pinion_teeth": 16,
+        "gear_teeth": 36,
+        "ratio": 2.25,
+        "reverse": false
+      },
+      {
+        "index": 6,
+        "pinion_teeth": 18,
+        "gear_teeth": 34,
+        "ratio": 1.8888888888888888,
+        "reverse": false
+      },
+      {
+        "index": 7,
+        "pinion_teeth": 18,
+        "gear_teeth": 29,
+        "ratio": 1.6111111111111112,
+        "reverse": false
+      },
+      {
+        "index": 8,
+        "pinion_teeth": 19,
+        "gear_teeth": 26,
+        "ratio": 1.368421052631579,
+        "reverse": false
+      },
+      {
+        "index": 9,
+        "pinion_teeth": 26,
+        "gear_teeth": 26,
+        "ratio": 1,
+        "reverse": false
+      },
+      {
+        "index": 10,
+        "pinion_teeth": 55,
+        "gear_teeth": 12,
+        "ratio": 0.21818181818181817,
+        "reverse": false
+      },
+      {
+        "index": 11,
+        "pinion_teeth": 60,
+        "gear_teeth": 14,
+        "ratio": 0.23333333333333334,
+        "reverse": false
+      }
+    ],
+    "shift": {
+      "engage_time": 0.06,
+      "disengage_time": 0.03,
+      "latency": 0.11
+    }
+  },
+  "differentials": {
+    "center": {
+      "type": "spool",
+      "torque_max": 0,
+      "torque_min": 0,
+      "torque_step": 0,
+      "lock_pct_min": 0,
+      "lock_pct_max": 0
+    },
+    "front": {
+      "type": "mechanical",
+      "torque_max": 250,
+      "torque_min": 0,
+      "torque_step": 10,
+      "lock_pct_min": 0,
+      "lock_pct_max": 75
+    },
+    "rear": {
+      "type": "mechanical",
+      "torque_max": 250,
+      "torque_min": 0,
+      "torque_step": 10,
+      "lock_pct_min": 0,
+      "lock_pct_max": 75
+    }
+  },
+  "brakes": {
+    "front_corner": {
+      "mass_kg": 10.023,
+      "conv_factor": 22.5,
+      "layer_mass_pct": 0.1,
+      "radius_eff": 0.125,
+      "spec_heat": 450,
+      "heat_abs_ratio": 0.75,
+      "plate_area": 0.082861,
+      "vent_area": 0.087004,
+      "int_convec": 1200,
+      "piston_area": 0.005309
+    },
+    "rear_corner": {
+      "mass_kg": 10.023,
+      "conv_factor": 12.5,
+      "layer_mass_pct": 0.1,
+      "radius_eff": 0.125,
+      "spec_heat": 450,
+      "heat_abs_ratio": 0.75,
+      "plate_area": 0.082861,
+      "vent_area": 0.087004,
+      "int_convec": 1200,
+      "piston_area": 0.005309
+    },
+    "front_pressure_max": 9000000,
+    "rear_pressure_max": 9000000,
+    "front_piston_area": 0.005309,
+    "front_radius_eff": 0.147,
+    "rear_piston_area": 0.005309,
+    "rear_radius_eff": 0.125,
+    "vel_slope_front": 0.003,
+    "vel_slope_rear": 0.003,
+    "temp_threshold_low": 273150000,
+    "temp_threshold_mid": 803150000,
+    "temp_threshold_high": 1103150000,
+    "wear_threshold_temp": 523150000,
+    "wear_factor": 4e-13,
+    "force_wear_factor": 50,
+    "cof_low": 0.33,
+    "cof_mid": 0.51,
+    "cof_high": 0.01,
+    "cof_worn": 0.1,
+    "wear_limit": 1500000000
+  },
+  "steering": {
+    "max_lock_rad": 0.75,
+    "rack_ratio": 0.056
+  },
+  "aero": {
+    "front_downforce_n": 690,
+    "rear_downforce_n": 1035
+  },
+  "default_setup": {
+    "steering_lock": 0.75,
+    "front_arb": 20000,
+    "rear_arb": 22000,
+    "front_diff_torque": 90,
+    "center_diff_torque": 0,
+    "rear_diff_torque": 150,
+    "brake_pressure_front": 6920000,
+    "brake_pressure_rear": 2710000,
+    "handbrake_pct": 1,
+    "tire_pressure_pa": 200000
+  },
+  "spring_damper_defaults": {
+    "lf": {
+      "spring_length": 0.215,
+      "spring_stiffness": 55200,
+      "helper_spring_min_length": 0.032,
+      "helper_spring_length": 0.08,
+      "helper_spring_stiffness": 41400,
+      "damping_bump": 5970,
+      "damping_rebound": 5060,
+      "bump_high_speed_break": 0.3,
+      "damping_bump_high_speed": 4600
+    },
+    "rf": {
+      "spring_length": 0.215,
+      "spring_stiffness": 55200,
+      "helper_spring_min_length": 0.032,
+      "helper_spring_length": 0.08,
+      "helper_spring_stiffness": 41400,
+      "damping_bump": 5970,
+      "damping_rebound": 5060,
+      "bump_high_speed_break": 0.3,
+      "damping_bump_high_speed": 4600
+    },
+    "lb": {
+      "spring_length": 0.215,
+      "spring_stiffness": 46000,
+      "helper_spring_min_length": 0.032,
+      "helper_spring_length": 0.08,
+      "helper_spring_stiffness": 34500,
+      "damping_bump": 4980,
+      "damping_rebound": 4220,
+      "bump_high_speed_break": 0.3,
+      "damping_bump_high_speed": 3830
+    },
+    "rb": {
+      "spring_length": 0.215,
+      "spring_stiffness": 46000,
+      "helper_spring_min_length": 0.032,
+      "helper_spring_length": 0.08,
+      "helper_spring_stiffness": 34500,
+      "damping_bump": 4980,
+      "damping_rebound": 4220,
+      "bump_high_speed_break": 0.3,
+      "damping_bump_high_speed": 3830
+    }
+  },
+  "wheels": {
+    "effective_radius": 0.315,
+    "corners": {
+      "lf": {
+        "inverse_mass": 0.021,
+        "is_steered": 1,
+        "drive_axle_joint_pos": [
+          0.3,
+          -2.53,
+          0.22
+        ],
+        "steering_axis": [
+          1,
+          0,
+          0
+        ],
+        "wishbone_length": 0.38,
+        "joint_mount": [
+          0.375,
+          -2.53,
+          0.115
+        ],
+        "joint_axis": [
+          0,
+          -1,
+          0
+        ],
+        "steering_mount": [
+          0.335,
+          -2.41,
+          0.165
+        ],
+        "strut_rod_mount": [
+          -0.012,
+          0.115,
+          0.0785
+        ],
+        "strut_hub_point": [
+          0.075,
+          0,
+          0.11
+        ],
+        "strut_hub_axis": [
+          1,
+          0,
+          0
+        ],
+        "strut_dim_x": -0.09,
+        "strut_dim_z": 0.465,
+        "wishbone_sign": -1,
+        "steering_sign": -1,
+        "anti_roll_bar_id": 0,
+        "anti_roll_bar_slot": 0,
+        "bump_stop_rebound": 1,
+        "pos_offset": [
+          -0.033,
+          0,
+          0
+        ],
+        "top_mount_deform_up_axis": [
+          0,
+          0,
+          1
+        ],
+        "top_mount_deform_side_axis": [
+          -1,
+          0,
+          0
+        ],
+        "top_mount_max_deform_side": 0.05,
+        "top_mount_max_deform_up": 0.05,
+        "tire": {
+          "carcass_radius": null,
+          "tread_depth": null,
+          "carcass_width": null,
+          "tread_width": null,
+          "sidewall_height": null,
+          "hub_offset": null,
+          "performance": null
+        },
+        "spring_damper": {
+          "inner_bump_rubber_pos": null,
+          "outer_bump_rubber_pos": null,
+          "damping_bump_rubber": null,
+          "bump_rubber_stiffness": null,
+          "droop_stiffness": null
+        }
+      },
+      "rf": {
+        "inverse_mass": 0.021,
+        "is_steered": 1,
+        "drive_axle_joint_pos": [
+          -0.3,
+          -2.53,
+          0.22
+        ],
+        "steering_axis": [
+          1,
+          0,
+          0
+        ],
+        "wishbone_length": 0.38,
+        "joint_mount": [
+          -0.375,
+          -2.53,
+          0.115
+        ],
+        "joint_axis": [
+          0,
+          -1,
+          0
+        ],
+        "steering_mount": [
+          -0.335,
+          -2.41,
+          0.165
+        ],
+        "strut_rod_mount": [
+          -0.012,
+          -0.115,
+          0.0785
+        ],
+        "strut_hub_point": [
+          0.075,
+          0,
+          0.11
+        ],
+        "strut_hub_axis": [
+          1,
+          0,
+          0
+        ],
+        "strut_dim_x": -0.09,
+        "strut_dim_z": 0.465,
+        "wishbone_sign": 1,
+        "steering_sign": 1,
+        "anti_roll_bar_id": 0,
+        "anti_roll_bar_slot": 1,
+        "bump_stop_rebound": 1,
+        "pos_offset": [
+          0.03,
+          0,
+          0
+        ],
+        "top_mount_deform_up_axis": [
+          0,
+          0,
+          1
+        ],
+        "top_mount_deform_side_axis": [
+          1,
+          0,
+          0
+        ],
+        "top_mount_max_deform_side": 0.05,
+        "top_mount_max_deform_up": 0.05,
+        "tire": {
+          "carcass_radius": null,
+          "tread_depth": null,
+          "carcass_width": null,
+          "tread_width": null,
+          "sidewall_height": null,
+          "hub_offset": null,
+          "performance": null
+        },
+        "spring_damper": {
+          "inner_bump_rubber_pos": null,
+          "outer_bump_rubber_pos": null,
+          "damping_bump_rubber": null,
+          "bump_rubber_stiffness": null,
+          "droop_stiffness": null
+        }
+      },
+      "lb": {
+        "inverse_mass": 0.0251,
+        "is_steered": 0,
+        "drive_axle_joint_pos": [
+          0.3,
+          0,
+          0.22
+        ],
+        "steering_axis": [
+          1,
+          0,
+          0
+        ],
+        "wishbone_length": 0.64,
+        "joint_mount": [
+          0.12,
+          0,
+          0.135
+        ],
+        "joint_axis": [
+          0,
+          -1,
+          0
+        ],
+        "steering_mount": [
+          0.12,
+          -0.2,
+          0.135
+        ],
+        "strut_rod_mount": [
+          0,
+          -0.2,
+          0
+        ],
+        "strut_hub_point": [
+          0.065,
+          0,
+          0.11
+        ],
+        "strut_hub_axis": [
+          1,
+          0,
+          0
+        ],
+        "strut_dim_x": -0.13,
+        "strut_dim_z": 0.505,
+        "wishbone_sign": -1,
+        "steering_sign": 1,
+        "anti_roll_bar_id": 1,
+        "anti_roll_bar_slot": 0,
+        "bump_stop_rebound": 1,
+        "pos_offset": [
+          -0.02,
+          0,
+          0
+        ],
+        "top_mount_deform_up_axis": [
+          0,
+          0,
+          1
+        ],
+        "top_mount_deform_side_axis": [
+          -1,
+          0,
+          0
+        ],
+        "top_mount_max_deform_side": 0.05,
+        "top_mount_max_deform_up": 0.05,
+        "tire": {
+          "carcass_radius": null,
+          "tread_depth": null,
+          "carcass_width": null,
+          "tread_width": null,
+          "sidewall_height": null,
+          "hub_offset": null,
+          "performance": null
+        },
+        "spring_damper": {
+          "inner_bump_rubber_pos": null,
+          "outer_bump_rubber_pos": null,
+          "damping_bump_rubber": null,
+          "bump_rubber_stiffness": null,
+          "droop_stiffness": null
+        }
+      },
+      "rb": {
+        "inverse_mass": 0.0251,
+        "is_steered": 0,
+        "drive_axle_joint_pos": [
+          -0.3,
+          0,
+          0.22
+        ],
+        "steering_axis": [
+          1,
+          0,
+          0
+        ],
+        "wishbone_length": 0.64,
+        "joint_mount": [
+          -0.12,
+          0,
+          0.135
+        ],
+        "joint_axis": [
+          0,
+          -1,
+          0
+        ],
+        "steering_mount": [
+          -0.12,
+          -0.2,
+          0.135
+        ],
+        "strut_rod_mount": [
+          0,
+          0.2,
+          0
+        ],
+        "strut_hub_point": [
+          0.065,
+          0,
+          0.11
+        ],
+        "strut_hub_axis": [
+          1,
+          0,
+          0
+        ],
+        "strut_dim_x": -0.13,
+        "strut_dim_z": 0.505,
+        "wishbone_sign": 1,
+        "steering_sign": -1,
+        "anti_roll_bar_id": 1,
+        "anti_roll_bar_slot": 1,
+        "bump_stop_rebound": 1,
+        "pos_offset": [
+          0.02,
+          0,
+          0
+        ],
+        "top_mount_deform_up_axis": [
+          0,
+          0,
+          1
+        ],
+        "top_mount_deform_side_axis": [
+          1,
+          0,
+          0
+        ],
+        "top_mount_max_deform_side": 0.05,
+        "top_mount_max_deform_up": 0.05,
+        "tire": {
+          "carcass_radius": null,
+          "tread_depth": null,
+          "carcass_width": null,
+          "tread_width": null,
+          "sidewall_height": null,
+          "hub_offset": null,
+          "performance": null
+        },
+        "spring_damper": {
+          "inner_bump_rubber_pos": null,
+          "outer_bump_rubber_pos": null,
+          "damping_bump_rubber": null,
+          "bump_rubber_stiffness": null,
+          "droop_stiffness": null
+        }
+      }
+    }
+  },
+  "ffb_sensitivity": 110,
+  "repair_parts": [],
+  "_raw": {
+    "car_id": "Abarth Grande Punto S2000\r\nrevision            1 / 2021-11-03\r\nspecification date  2011\r\n3D model            Fiat Grande Punto ver.2 by Garyson",
+    "common": {
+      "CarBody": {
+        "CAR_BODY": {
+          "vecCenterOfGravity": [
+            0,
+            -1.37,
+            0.355
+          ]
+        }
+      },
+      "Car": {
+        "CAR_ROOT": {
+          "InverseMass": 0.000714,
+          "vecLocalInverseInertiaDiagonal": [
+            0.000468,
+            0.00228,
+            0.000456
+          ],
+          "EffWheelRadius": 0.315,
+          "iCollisionMesh": 1,
+          "MaxSteeringLock": 0.75,
+          "SteeringRackRatio": 0.056,
+          "FrontArea": 2.228,
+          "DragCoefficient": 0.4,
+          "SubTics": 1,
+          "FrontDownforce_NGP": 690,
+          "RearDownforce_NGP": 1035,
+          "ForceFeedbackSensitivity_NGP": 110,
+          "Engine": {
+            "Engine": {
+              "Turbo": 0,
+              "VE00": 0.3,
+              "VE01": 0.3,
+              "VE02": 0.3,
+              "VE03": 0.3,
+              "VE04": 0.3,
+              "VE05": 0.3,
+              "VE06": 0.3,
+              "VE07": 0,
+              "VE08": 0,
+              "VE09": 0,
+              "VE10": 0,
+              "VE11": 0,
+              "VE12": 0,
+              "VE13": 0,
+              "VE14": 0,
+              "VE15": 0,
+              "EngineType_NGP": 10,
+              "Tq_00_RPM_NGP": 0,
+              "Tq_01_RPM_NGP": 1000,
+              "Tq_02_RPM_NGP": 2500,
+              "Tq_03_RPM_NGP": 3800,
+              "Tq_04_RPM_NGP": 5500,
+              "Tq_05_RPM_NGP": 6000,
+              "Tq_06_RPM_NGP": 6500,
+              "Tq_07_RPM_NGP": 7000,
+              "Tq_08_RPM_NGP": 7500,
+              "Tq_09_RPM_NGP": 8250,
+              "Tq_10_RPM_NGP": 8500,
+              "Tq_11_RPM_NGP": 8750,
+              "Tq_12_RPM_NGP": 8800,
+              "Tq_13_RPM_NGP": 8900,
+              "Tq_14_RPM_NGP": 9000,
+              "Tq_15_RPM_NGP": 9375,
+              "Tq_00_NGP": 0.5,
+              "Tq_01_NGP": 0.57,
+              "Tq_02_NGP": 0.7,
+              "Tq_03_NGP": 0.78,
+              "Tq_04_NGP": 0.93,
+              "Tq_05_NGP": 0.965,
+              "Tq_06_NGP": 0.99,
+              "Tq_07_NGP": 1,
+              "Tq_08_NGP": 0.99,
+              "Tq_09_NGP": 0.946,
+              "Tq_10_NGP": 0.917,
+              "Tq_11_NGP": 0,
+              "Tq_12_NGP": 0,
+              "Tq_13_NGP": 0,
+              "Tq_14_NGP": 0,
+              "Tq_15_NGP": 0,
+              "CylinderVolume_NGP": 0.0004995,
+              "DissipatedHeatFraction_NGP": 0.3,
+              "InletPipeArea_NGP": 0.00215,
+              "IdleSpeedThrottle_NGP": 0.12,
+              "EngineHeatTransferCoefficient_NGP": 2500,
+              "EngineCoolantDuctArea_NGP": 0.75,
+              "EngineCoolantHeatStateMassUpperBound_NGP": 2.3,
+              "ThermostatOpeningTemperature_NGP": 353,
+              "WaterPumpMassFlowRate_NGP": 2,
+              "RadiatorCoolantHeatStateMassUpperBound_NGP": 7,
+              "RadiatorCoolantMassLowerBound_NGP": 0.5,
+              "RadiatorCoolantMassUpperBound_NGP": 7,
+              "RadiatorArea_NGP": 2,
+              "BaseAirCooling_NGP": 500,
+              "VelocityAirCooling_NGP": 20,
+              "OilCapacity_NGP": 6,
+              "OilPumpOutput_NGP": 0.0002,
+              "EngineMass_NGP": 40,
+              "TorqueCut_NGP": 0.4
+            }
+          },
+          "Drive": {
+            "Drive": {
+              "DriveType": 0,
+              "EngineInertia": 0.104,
+              "GearBoxInertiaIn": 0.013,
+              "GearBoxInertiaOut": 0.01,
+              "MaxHandbrakePressure": 7300000,
+              "NumberOfGears": 8,
+              "BrakeMass_LF_NGP": 10.023,
+              "BrakeConvFtr_LF_NGP": 22.5,
+              "BrakeLayerMassPct_LF_NGP": 0.1,
+              "BrakeRadiusEff_LF_NGP": 0.125,
+              "BrakeSpecHeat_LF_NGP": 450,
+              "BrakeHeatAbsRatio_LF_NGP": 0.75,
+              "BrakePlateArea_LF_NGP": 0.082861,
+              "BrakeVentArea_LF_NGP": 0.087004,
+              "BrakeIntConvec_LF_NGP": 1200,
+              "BrakePistonArea_LF_NGP": 0.005309,
+              "BrakeMass_RF_NGP": 10.023,
+              "BrakeConvFtr_RF_NGP": 22.5,
+              "BrakeLayerMassPct_RF_NGP": 0.1,
+              "BrakeRadiusEff_RF_NGP": 0.125,
+              "BrakeSpecHeat_RF_NGP": 450,
+              "BrakeHeatAbsRatio_RF_NGP": 0.75,
+              "BrakePlateArea_RF_NGP": 0.082861,
+              "BrakeVentArea_RF_NGP": 0.087004,
+              "BrakeIntConvec_RF_NGP": 1200,
+              "BrakePistonArea_RF_NGP": 0.005309,
+              "BrakeMass_LR_NGP": 10.023,
+              "BrakeConvFtr_LR_NGP": 12.5,
+              "BrakeLayerMassPct_LR_NGP": 0.1,
+              "BrakeRadiusEff_LR_NGP": 0.125,
+              "BrakeSpecHeat_LR_NGP": 450,
+              "BrakeHeatAbsRatio_LR_NGP": 0.75,
+              "BrakePlateArea_LR_NGP": 0.082861,
+              "BrakeVentArea_LR_NGP": 0.087004,
+              "BrakeIntConvec_LR_NGP": 1200,
+              "BrakePistonArea_LR_NGP": 0.005309,
+              "BrakeMass_RR_NGP": 10.023,
+              "BrakeConvFtr_RR_NGP": 12.5,
+              "BrakeLayerMassPct_RR_NGP": 0.1,
+              "BrakeRadiusEff_RR_NGP": 0.125,
+              "BrakeSpecHeat_RR_NGP": 450,
+              "BrakeHeatAbsRatio_RR_NGP": 0.75,
+              "BrakePlateArea_RR_NGP": 0.082861,
+              "BrakeVentArea_RR_NGP": 0.087004,
+              "BrakeIntConvec_RR_NGP": 1200,
+              "BrakePistonArea_RR_NGP": 0.005309,
+              "BrakeTempThresholdLow_NGP": 273150000,
+              "BrakeTempThresholdMid_NGP": 803150000,
+              "BrakeTempThresholdHigh_NGP": 1103150000,
+              "BrakeTempWearThresholdLow_NGP": 523150000,
+              "BrakeWearFactor_NGP": 4e-13,
+              "BrakeForceWearFactor_NGP": 50,
+              "LowBrakeTempCOF_NGP": 0.33,
+              "MidBrakeTempCOF_NGP": 0.51,
+              "HighBrakeTempCOF_NGP": 0.01,
+              "WornBrakeCOF_NGP": 0.1,
+              "BrakeWearLimit_NGP": 1500000000,
+              "GearActuatorEngageTime_NGP": 0.06,
+              "GearActuatorDisengageTime_NGP": 0.03,
+              "ShiftLatency_NGP": 0.11
+            }
+          },
+          "ControlUnit": {
+            "ControlUnit": {
+              "CenterDiffHandbrakeRelease": 0.5,
+              "LeftFootBrakeThreshold": 0,
+              "Gear0Upshift": 0,
+              "Gear0Downshift": 0,
+              "Gear1Upshift": 0,
+              "Gear1Downshift": 0,
+              "Gear2Upshift": 8480,
+              "Gear2Downshift": 0,
+              "Gear3Upshift": 8480,
+              "Gear3Downshift": 6000,
+              "Gear4Upshift": 8480,
+              "Gear4Downshift": 6450,
+              "Gear5Upshift": 8480,
+              "Gear5Downshift": 6690,
+              "Gear6Upshift": 8480,
+              "Gear6Downshift": 6950,
+              "Gear7Upshift": 0,
+              "Gear7Downshift": 7070,
+              "RPMLimit": 8500
+            }
+          }
+        }
+      },
+      "HingedBody": {
+        "CAR_DOOR_L": {
+          "vecHingeAxis_RF": [
+            0,
+            -0.01,
+            0.999
+          ],
+          "vecZeroAxis_RF": [
+            0,
+            1,
+            0
+          ],
+          "vecHingePoint_RF": [
+            0.831,
+            -2.118,
+            0.46
+          ],
+          "vecHingeAxis_BF": [
+            1,
+            0,
+            0
+          ],
+          "vecZeroAxis_BF": [
+            0,
+            1,
+            0
+          ],
+          "vecHingePoint_BF": [
+            0,
+            -0.5,
+            0
+          ],
+          "vecFaceNormal_BF": [
+            0,
+            0,
+            -1
+          ],
+          "HingeMinAngle": -2.1,
+          "HingeMaxAngle": 0.01,
+          "HingeDefaultAngle": 0.01,
+          "InverseMass": 0.05,
+          "vecLocalInverseInertiaDiagonal": [
+            1,
+            1,
+            1
+          ],
+          "InertiaHingeAxis": 5,
+          "Sleepable": 1,
+          "SleepDelay": 0.5,
+          "LinearSleepVelocity": 0.5,
+          "AngularSleepVelocity": 6,
+          "FaceArea": 1,
+          "Spring0Type": 2,
+          "Spring0Pos": -0.75,
+          "Spring0Stiff": 5000,
+          "Spring0Damp": 100,
+          "Spring0MaxDisp": 0.05,
+          "Spring0Span": 0.73,
+          "BodyId": 0
+        },
+        "CAR_DOOR_R": {
+          "vecHingeAxis_RF": [
+            0,
+            0.01,
+            -0.999
+          ],
+          "vecZeroAxis_RF": [
+            0,
+            1,
+            0
+          ],
+          "vecHingePoint_RF": [
+            -0.831,
+            -2.118,
+            0.46
+          ],
+          "vecHingeAxis_BF": [
+            1,
+            0,
+            0
+          ],
+          "vecZeroAxis_BF": [
+            0,
+            1,
+            0
+          ],
+          "vecHingePoint_BF": [
+            0,
+            -0.5,
+            0
+          ],
+          "vecFaceNormal_BF": [
+            0,
+            0,
+            -1
+          ],
+          "HingeMinAngle": -2.1,
+          "HingeMaxAngle": 0.01,
+          "HingeDefaultAngle": 0.01,
+          "InverseMass": 0.05,
+          "vecLocalInverseInertiaDiagonal": [
+            1,
+            1,
+            1
+          ],
+          "InertiaHingeAxis": 5,
+          "Sleepable": 1,
+          "SleepDelay": 0.5,
+          "LinearSleepVelocity": 0.5,
+          "AngularSleepVelocity": 6,
+          "FaceArea": 1,
+          "Spring0Type": 2,
+          "Spring0Pos": -0.75,
+          "Spring0Stiff": 5000,
+          "Spring0Damp": 100,
+          "Spring0MaxDisp": 0.05,
+          "Spring0Span": 0.73,
+          "BodyId": 1
+        },
+        "CAR_BONNET": {
+          "vecHingeAxis_RF": [
+            1,
+            0,
+            0
+          ],
+          "vecZeroAxis_RF": [
+            0,
+            1,
+            0
+          ],
+          "vecHingePoint_RF": [
+            0.711,
+            -2.204,
+            0.746
+          ],
+          "vecHingeAxis_BF": [
+            1,
+            0,
+            0
+          ],
+          "vecZeroAxis_BF": [
+            0,
+            1,
+            0
+          ],
+          "vecHingePoint_BF": [
+            0.35,
+            0.3,
+            -0.015
+          ],
+          "vecFaceNormal_BF": [
+            0,
+            -0.45,
+            -0.839
+          ],
+          "HingeMinAngle": -1.5,
+          "HingeMaxAngle": 0,
+          "HingeDefaultAngle": 0,
+          "InverseMass": 0.2,
+          "vecLocalInverseInertiaDiagonal": [
+            1,
+            1,
+            1
+          ],
+          "InertiaHingeAxis": 1.5,
+          "FaceArea": 2,
+          "Spring0Type": 2,
+          "Spring0Pos": -1.05,
+          "Spring0Stiff": 2000,
+          "Spring0Damp": 20,
+          "Spring0MaxDisp": 0.07,
+          "Spring0Span": 1,
+          "Sleepable": 1,
+          "SleepDelay": 2,
+          "LinearSleepVelocity": 0.5,
+          "AngularSleepVelocity": 1,
+          "BodyId": 2
+        },
+        "CAR_EXHAUSTPIPE": {
+          "vecHingeAxis_RF": [
+            1,
+            0,
+            0
+          ],
+          "vecZeroAxis_RF": [
+            0,
+            1,
+            0
+          ],
+          "vecHingePoint_RF": [
+            0.225,
+            0.387,
+            0.073
+          ],
+          "vecHingeAxis_BF": [
+            1,
+            0,
+            0
+          ],
+          "vecZeroAxis_BF": [
+            0,
+            1,
+            0
+          ],
+          "vecHingePoint_BF": [
+            0,
+            -0.3,
+            0
+          ],
+          "HingeMinAngle": -0.8,
+          "HingeMaxAngle": 0.2,
+          "HingeDefaultAngle": 0.1,
+          "InverseMass": 0.2,
+          "vecLocalInverseInertiaDiagonal": [
+            1,
+            1,
+            1
+          ],
+          "InertiaHingeAxis": 1.5,
+          "Spring0Type": 2,
+          "Spring0Pos": 0.05,
+          "Spring0Stiff": 9000,
+          "Spring0Damp": 150,
+          "Spring0MaxDisp": 0.5,
+          "Spring0Span": 0.03,
+          "Sleepable": 1,
+          "SleepDelay": 2,
+          "LinearSleepVelocity": 0.5,
+          "AngularSleepVelocity": 1,
+          "Unlocked": 1,
+          "BreakChain": 1,
+          "BodyId": 3
+        }
+      },
+      "MountedBody": {
+        "CAR_BUMPER_F": {
+          "vecBasePoint_PRF": [
+            0,
+            -3.063,
+            0.23
+          ],
+          "InverseMass": 0.2,
+          "vecLocalInverseInertiaDiagonal": [
+            1,
+            1,
+            1
+          ],
+          "Sleepable": 1,
+          "SleepDelay": 0.5,
+          "LinearSleepVelocity": 0.5,
+          "AngularSleepVelocity": 6,
+          "BodyId": 0
+        },
+        "CAR_BUMPER_B": {
+          "vecBasePoint_PRF": [
+            0,
+            0.593,
+            0.325
+          ],
+          "InverseMass": 0.2,
+          "vecLocalInverseInertiaDiagonal": [
+            1,
+            1,
+            1
+          ],
+          "Sleepable": 1,
+          "SleepDelay": 0.5,
+          "LinearSleepVelocity": 0.5,
+          "AngularSleepVelocity": 6,
+          "BodyId": 1
+        },
+        "CAR_WING": {
+          "vecBasePoint_PRF": [
+            0,
+            0.673,
+            0.98
+          ],
+          "InverseMass": 0.2,
+          "vecLocalInverseInertiaDiagonal": [
+            1,
+            1,
+            1
+          ],
+          "Sleepable": 1,
+          "SleepDelay": 0.5,
+          "LinearSleepVelocity": 0.5,
+          "AngularSleepVelocity": 6,
+          "BodyId": 2
+        }
+      }
+    },
+    "gravel": {
+      "Car": {
+        "CAR_ROOT": {
+          "SetupSpec": 0,
+          "CarId": 3262641849
+        }
+      },
+      "Wheel": {
+        "CAR_WHEEL_LF": {
+          "InverseMass": 0.021,
+          "DebugId": 1,
+          "IsSteered": 1,
+          "vecDriveAxleJointPos_VF": [
+            0.3,
+            -2.53,
+            0.22
+          ],
+          "DriveAxleMountOffset": -0.05,
+          "vecSteeringAxis_VF": [
+            1,
+            0,
+            0
+          ],
+          "WishboneLength": 0.38,
+          "vecJointMount_VF": [
+            0.375,
+            -2.53,
+            0.115
+          ],
+          "vecJointAxis_VF": [
+            0,
+            -1,
+            0
+          ],
+          "vecSteeringMount_VF": [
+            0.335,
+            -2.41,
+            0.165
+          ],
+          "vecStrutRodMount_SF": [
+            -0.012,
+            0.115,
+            0.076
+          ],
+          "vecStrutHubPoint_SF": [
+            0.075,
+            0,
+            0.11
+          ],
+          "vecStrutHubAxis_SF": [
+            1,
+            0,
+            0
+          ],
+          "StrutDimX": -0.09,
+          "StrutDimZ": 0.465,
+          "WishboneSign": -1,
+          "SteeringSign": -1,
+          "AntiRollBarId": 0,
+          "AntiRollBarSlot": 0,
+          "vecTopMountDeformUpAxis_RF": [
+            0,
+            0,
+            1
+          ],
+          "vecTopMountDeformSideAxis_RF": [
+            -1,
+            0,
+            0
+          ],
+          "TopMountMaxDeformSide": 0.05,
+          "TopMountMaxDeformUp": 0.05,
+          "vecPosOffset_NGP": [
+            -0.033,
+            0,
+            0
+          ],
+          "BumpStopRebound_NGP": 1,
+          "SpringDamper": {
+            "SpringDamper": {
+              "InnerBumpRubberPos": 0.15,
+              "OuterBumpRubberPos": 0.42,
+              "DampingBumpRubber": 20000,
+              "BumpRubberStiffness": 265000,
+              "DroopStiffness": 600000
+            }
+          },
+          "Tyre": {
+            "Tyre": {
+              "DebugId": 0,
+              "Performance_NGP": 1,
+              "CarcassRadius_NGP": 0.305,
+              "TreadDepth_NGP": 0.01,
+              "CarcassWidth_NGP": 0.215,
+              "TreadWidth_NGP": 0.18,
+              "SideWallHeight_NGP": 0.14,
+              "HubOffset_NGP": -0.041
+            }
+          }
+        },
+        "CAR_WHEEL_RF": {
+          "InverseMass": 0.021,
+          "DebugId": 2,
+          "IsSteered": 1,
+          "vecDriveAxleJointPos_VF": [
+            -0.3,
+            -2.53,
+            0.22
+          ],
+          "DriveAxleMountOffset": -0.05,
+          "vecSteeringAxis_VF": [
+            1,
+            0,
+            0
+          ],
+          "WishboneLength": 0.38,
+          "vecJointMount_VF": [
+            -0.375,
+            -2.53,
+            0.115
+          ],
+          "vecJointAxis_VF": [
+            0,
+            -1,
+            0
+          ],
+          "vecSteeringMount_VF": [
+            -0.335,
+            -2.41,
+            0.165
+          ],
+          "vecStrutRodMount_SF": [
+            -0.012,
+            -0.115,
+            0.076
+          ],
+          "vecStrutHubPoint_SF": [
+            0.075,
+            0,
+            0.11
+          ],
+          "vecStrutHubAxis_SF": [
+            1,
+            0,
+            0
+          ],
+          "StrutDimX": -0.09,
+          "StrutDimZ": 0.465,
+          "WishboneSign": 1,
+          "SteeringSign": 1,
+          "AntiRollBarId": 0,
+          "AntiRollBarSlot": 1,
+          "vecTopMountDeformUpAxis_RF": [
+            0,
+            0,
+            1
+          ],
+          "vecTopMountDeformSideAxis_RF": [
+            1,
+            0,
+            0
+          ],
+          "TopMountMaxDeformSide": 0.05,
+          "TopMountMaxDeformUp": 0.05,
+          "vecPosOffset_NGP": [
+            0.03,
+            0,
+            0
+          ],
+          "BumpStopRebound_NGP": 1,
+          "SpringDamper": {
+            "SpringDamper": {
+              "InnerBumpRubberPos": 0.15,
+              "OuterBumpRubberPos": 0.42,
+              "DampingBumpRubber": 20000,
+              "BumpRubberStiffness": 265000,
+              "DroopStiffness": 600000
+            }
+          },
+          "Tyre": {
+            "Tyre": {
+              "DebugId": 1,
+              "Performance_NGP": 1,
+              "CarcassRadius_NGP": 0.305,
+              "TreadDepth_NGP": 0.01,
+              "CarcassWidth_NGP": 0.215,
+              "TreadWidth_NGP": 0.18,
+              "SideWallHeight_NGP": 0.14,
+              "HubOffset_NGP": -0.041
+            }
+          }
+        },
+        "CAR_WHEEL_LB": {
+          "InverseMass": 0.0251,
+          "DebugId": 3,
+          "IsSteered": 0,
+          "vecDriveAxleJointPos_VF": [
+            0.3,
+            0,
+            0.22
+          ],
+          "DriveAxleMountOffset": -0.05,
+          "vecSteeringAxis_VF": [
+            1,
+            0,
+            0
+          ],
+          "WishboneLength": 0.64,
+          "vecJointMount_VF": [
+            0.12,
+            0,
+            0.135
+          ],
+          "vecJointAxis_VF": [
+            0,
+            -1,
+            0
+          ],
+          "vecSteeringMount_VF": [
+            0.12,
+            -0.2,
+            0.135
+          ],
+          "vecStrutRodMount_SF": [
+            0,
+            -0.2,
+            0
+          ],
+          "vecStrutHubPoint_SF": [
+            0.065,
+            0,
+            0.11
+          ],
+          "vecStrutHubAxis_SF": [
+            1,
+            0,
+            0
+          ],
+          "StrutDimX": -0.13,
+          "StrutDimZ": 0.505,
+          "WishboneSign": -1,
+          "SteeringSign": 1,
+          "AntiRollBarId": 1,
+          "AntiRollBarSlot": 0,
+          "vecTopMountDeformUpAxis_RF": [
+            0,
+            0,
+            1
+          ],
+          "vecTopMountDeformSideAxis_RF": [
+            -1,
+            0,
+            0
+          ],
+          "TopMountMaxDeformSide": 0.05,
+          "TopMountMaxDeformUp": 0.05,
+          "vecPosOffset_NGP": [
+            -0.02,
+            0,
+            0
+          ],
+          "BumpStopRebound_NGP": 1,
+          "SpringDamper": {
+            "SpringDamper": {
+              "InnerBumpRubberPos": 0.14,
+              "OuterBumpRubberPos": 0.42,
+              "DampingBumpRubber": 17000,
+              "BumpRubberStiffness": 225000,
+              "DroopStiffness": 600000
+            }
+          },
+          "Tyre": {
+            "Tyre": {
+              "DebugId": 2,
+              "Performance_NGP": 1,
+              "CarcassRadius_NGP": 0.305,
+              "TreadDepth_NGP": 0.01,
+              "CarcassWidth_NGP": 0.215,
+              "TreadWidth_NGP": 0.18,
+              "SideWallHeight_NGP": 0.14,
+              "HubOffset_NGP": -0.041
+            }
+          }
+        },
+        "CAR_WHEEL_RB": {
+          "InverseMass": 0.0251,
+          "DebugId": 4,
+          "IsSteered": 0,
+          "vecDriveAxleJointPos_VF": [
+            -0.3,
+            0,
+            0.22
+          ],
+          "DriveAxleMountOffset": -0.05,
+          "vecSteeringAxis_VF": [
+            1,
+            0,
+            0
+          ],
+          "WishboneLength": 0.64,
+          "vecJointMount_VF": [
+            -0.12,
+            0,
+            0.135
+          ],
+          "vecJointAxis_VF": [
+            0,
+            -1,
+            0
+          ],
+          "vecSteeringMount_VF": [
+            -0.12,
+            -0.2,
+            0.135
+          ],
+          "vecStrutRodMount_SF": [
+            0,
+            0.2,
+            0
+          ],
+          "vecStrutHubPoint_SF": [
+            0.065,
+            0,
+            0.11
+          ],
+          "vecStrutHubAxis_SF": [
+            1,
+            0,
+            0
+          ],
+          "StrutDimX": -0.13,
+          "StrutDimZ": 0.505,
+          "WishboneSign": 1,
+          "SteeringSign": -1,
+          "AntiRollBarId": 1,
+          "AntiRollBarSlot": 1,
+          "vecTopMountDeformUpAxis_RF": [
+            0,
+            0,
+            1
+          ],
+          "vecTopMountDeformSideAxis_RF": [
+            1,
+            0,
+            0
+          ],
+          "TopMountMaxDeformSide": 0.05,
+          "TopMountMaxDeformUp": 0.05,
+          "vecPosOffset_NGP": [
+            0.02,
+            0,
+            0
+          ],
+          "BumpStopRebound_NGP": 1,
+          "SpringDamper": {
+            "SpringDamper": {
+              "InnerBumpRubberPos": 0.14,
+              "OuterBumpRubberPos": 0.42,
+              "DampingBumpRubber": 17000,
+              "BumpRubberStiffness": 225000,
+              "DroopStiffness": 600000
+            }
+          },
+          "Tyre": {
+            "Tyre": {
+              "DebugId": 3,
+              "Performance_NGP": 1,
+              "CarcassRadius_NGP": 0.305,
+              "TreadDepth_NGP": 0.01,
+              "CarcassWidth_NGP": 0.215,
+              "TreadWidth_NGP": 0.18,
+              "SideWallHeight_NGP": 0.14,
+              "HubOffset_NGP": -0.041
+            }
+          }
+        }
+      }
+    },
+    "repair": [],
+    "r_gravel": {
+      "CarOptions": {
+        "MaxSteeringLockRangeMax": 0.751,
+        "MaxSteeringLockRangeMin": 0.749,
+        "MaxSteeringLockRangeStep": 0.01,
+        "FrontRollBarStiffnessMax": 50000,
+        "FrontRollBarStiffnessMin": 0,
+        "FrontRollBarStiffnessStep": 200,
+        "RearRollBarStiffnessMax": 50000,
+        "RearRollBarStiffnessMin": 0,
+        "RearRollBarStiffnessStep": 200,
+        "vecCenterOfGravity": [
+          0,
+          -1.37,
+          0.355
+        ],
+        "InverseMass": 0.000714,
+        "Tq00": 118,
+        "Tq05": 127,
+        "Tq10": 135,
+        "Tq15": 146,
+        "Tq20": 156,
+        "Tq25": 167,
+        "Tq30": 174,
+        "Tq35": 181,
+        "Tq40": 189,
+        "Tq45": 200,
+        "Tq50": 211,
+        "Tq55": 221,
+        "Tq60": 229,
+        "Tq65": 235,
+        "Tq70": 238,
+        "Tq75": 235,
+        "Tq80": 228,
+        "Tq85": 218,
+        "Tq90": 0,
+        "Tq95": 0
+      },
+      "DriveOptions": {
+        "Gears": 8,
+        "DriveTrainLoss_NGP": 12,
+        "FrontBrakeVelSlope_NGP": 0.003,
+        "RearBrakeVelSlope_NGP": 0.003,
+        "FrontBrakePressureMax": 9000000,
+        "FrontBrakePressureMin": 0,
+        "FrontBrakePressureStep": 10000,
+        "RearBrakePressureMax": 9000000,
+        "RearBrakePressureMin": 0,
+        "RearBrakePressureStep": 10000,
+        "FrontBrake0PistonArea": 0.005309,
+        "FrontBrake0RadiusEff": 0.125,
+        "RearBrake0PistonArea": 0.005309,
+        "RearBrake0RadiusEff": 0.125,
+        "CenterDiffTorqueMax": 0,
+        "CenterDiffTorqueMin": 0,
+        "CenterDiffTorqueStep": 0,
+        "FrontDiffTorqueMax": 250,
+        "FrontDiffTorqueMin": 0,
+        "FrontDiffTorqueStep": 10,
+        "RearDiffTorqueMax": 250,
+        "RearDiffTorqueMin": 0,
+        "RearDiffTorqueStep": 10,
+        "GearList00Pinion": 0,
+        "GearList00Gear": 0,
+        "GearList00TorqueMax": 10000,
+        "GearList00TorqueMin": -8000,
+        "GearList01Pinion": 14,
+        "GearList01Gear": -44,
+        "GearList01TorqueMax": 10000,
+        "GearList01TorqueMin": -8000,
+        "GearList02Pinion": 0,
+        "GearList02Gear": 0,
+        "GearList02TorqueMax": 10000,
+        "GearList02TorqueMin": -8000,
+        "GearList03Pinion": 12,
+        "GearList03Gear": 41,
+        "GearList03TorqueMax": 10000,
+        "GearList03TorqueMin": -8000,
+        "GearList04Pinion": 14,
+        "GearList04Gear": 38,
+        "GearList04TorqueMax": 10000,
+        "GearList04TorqueMin": -8000,
+        "GearList05Pinion": 16,
+        "GearList05Gear": 36,
+        "GearList05TorqueMax": 10000,
+        "GearList05TorqueMin": -8000,
+        "GearList06Pinion": 18,
+        "GearList06Gear": 34,
+        "GearList06TorqueMax": 10000,
+        "GearList06TorqueMin": -8000,
+        "GearList07Pinion": 18,
+        "GearList07Gear": 29,
+        "GearList07TorqueMax": 10000,
+        "GearList07TorqueMin": -8000,
+        "GearList08Pinion": 19,
+        "GearList08Gear": 26,
+        "GearList08TorqueMax": 10000,
+        "GearList08TorqueMin": -8000,
+        "GearList09Pinion": 26,
+        "GearList09Gear": 26,
+        "GearList09TorqueMax": 10000,
+        "GearList09TorqueMin": -8000,
+        "GearList10Pinion": 55,
+        "GearList10Gear": 12,
+        "GearList10TorqueMax": 10000,
+        "GearList10TorqueMin": -8000,
+        "GearList11Pinion": 60,
+        "GearList11Gear": 14,
+        "GearList11TorqueMax": 10000,
+        "GearList11TorqueMin": -8000,
+        "GearList12Pinion": 0,
+        "GearList12Gear": 0,
+        "GearList12TorqueMax": 10000,
+        "GearList12TorqueMin": -8000,
+        "FinalDriveOptionsMin": 9,
+        "FinalDriveOptionsMax": 9,
+        "DropGearOptionsMin": 10,
+        "DropGearOptionsMax": 11,
+        "Features_NGP": 17462,
+        "CenterDiffMapLockPctMin_NGP": 0,
+        "CenterDiffMapLockPctMax_NGP": 0,
+        "FrontDiffMapLockPctMin_NGP": 0,
+        "FrontDiffMapLockPctMax_NGP": 75,
+        "RearDiffMapLockPctMin_NGP": 0,
+        "RearDiffMapLockPctMax_NGP": 75,
+        "BumpStopStiffnessMin_NGP": 50000,
+        "BumpStopStiffnessMax_NGP": 750000,
+        "BumpStopStiffnessStep_NGP": 2500,
+        "BumpStopDampingMin_NGP": 5000,
+        "BumpStopDampingMax_NGP": 75000,
+        "BumpStopDampingStep_NGP": 250
+      },
+      "ControlOptions": {
+        "DiffMapLockRangeMax": 0.75,
+        "DiffMapLockRangeMin": 0,
+        "DiffMapLockRangeStep": 0.05,
+        "DiffMapSpeedRangeMax": 70,
+        "DiffMapSpeedRangeMin": 0,
+        "DiffMapSpeedRangeStep": 0.55555556,
+        "CenterDiffHandbrakeReleaseRangeMax": 1,
+        "CenterDiffHandbrakeReleaseRangeMin": 0,
+        "CenterDiffHandbrakeReleaseRangeStep": 0.05,
+        "LeftFootBrakeThresholdRangeMax": 0,
+        "LeftFootBrakeThresholdRangeMin": 0,
+        "LeftFootBrakeThresholdRangeStep": 0
+      },
+      "EngineOptions": {
+        "IdleRPM_NGP": 1000,
+        "MaxTorque_NGP": 270,
+        "BrakeCoefficient_NGP": 30
+      },
+      "SpringDamperOptionsLF": {
+        "SpringLengthMax": 0.5,
+        "SpringLengthMin": 0.01,
+        "SpringLengthStep": 0.005,
+        "SpringStiffnessMax": 100000,
+        "SpringStiffnessMin": 15000,
+        "SpringStiffnessStep": 100,
+        "HelperSpringLengthMax": 0.3,
+        "HelperSpringLengthMin": 0,
+        "HelperSpringLengthStep": 0.005,
+        "HelperSpringStiffnessMax": 100000,
+        "HelperSpringStiffnessMin": 0,
+        "HelperSpringStiffnessStep": 100,
+        "DampBumpMin": 1000,
+        "DampBumpMax": 10000,
+        "DampBumpStep": 10,
+        "DampReboundMin": 1000,
+        "DampReboundMax": 10000,
+        "DampReboundStep": 10,
+        "DampBumpHiSpeedMin": 1000,
+        "DampBumpHiSpeedMax": 10000,
+        "DampBumpHiSpeedStep": 10,
+        "DampSpeedBrakeMin": 0.3,
+        "DampSpeedBrakeMax": 0.3,
+        "DampSpeedBrakeStep": 0
+      },
+      "SpringDamperOptionsRF": {
+        "SpringLengthMax": 0.5,
+        "SpringLengthMin": 0.01,
+        "SpringLengthStep": 0.005,
+        "SpringStiffnessMax": 100000,
+        "SpringStiffnessMin": 15000,
+        "SpringStiffnessStep": 100,
+        "HelperSpringLengthMax": 0.3,
+        "HelperSpringLengthMin": 0,
+        "HelperSpringLengthStep": 0.005,
+        "HelperSpringStiffnessMax": 100000,
+        "HelperSpringStiffnessMin": 0,
+        "HelperSpringStiffnessStep": 100,
+        "DampBumpMin": 1000,
+        "DampBumpMax": 10000,
+        "DampBumpStep": 10,
+        "DampReboundMin": 1000,
+        "DampReboundMax": 10000,
+        "DampReboundStep": 10,
+        "DampBumpHiSpeedMin": 1000,
+        "DampBumpHiSpeedMax": 10000,
+        "DampBumpHiSpeedStep": 10,
+        "DampSpeedBrakeMin": 0.3,
+        "DampSpeedBrakeMax": 0.3,
+        "DampSpeedBrakeStep": 0
+      },
+      "SpringDamperOptionsLB": {
+        "SpringLengthMax": 0.5,
+        "SpringLengthMin": 0.01,
+        "SpringLengthStep": 0.005,
+        "SpringStiffnessMax": 100000,
+        "SpringStiffnessMin": 15000,
+        "SpringStiffnessStep": 100,
+        "HelperSpringLengthMax": 0.3,
+        "HelperSpringLengthMin": 0,
+        "HelperSpringLengthStep": 0.005,
+        "HelperSpringStiffnessMax": 100000,
+        "HelperSpringStiffnessMin": 0,
+        "HelperSpringStiffnessStep": 100,
+        "DampBumpMin": 1000,
+        "DampBumpMax": 10000,
+        "DampBumpStep": 10,
+        "DampReboundMin": 1000,
+        "DampReboundMax": 10000,
+        "DampReboundStep": 10,
+        "DampBumpHiSpeedMin": 1000,
+        "DampBumpHiSpeedMax": 10000,
+        "DampBumpHiSpeedStep": 10,
+        "DampSpeedBrakeMin": 0.3,
+        "DampSpeedBrakeMax": 0.3,
+        "DampSpeedBrakeStep": 0
+      },
+      "SpringDamperOptionsRB": {
+        "SpringLengthMax": 0.5,
+        "SpringLengthMin": 0.01,
+        "SpringLengthStep": 0.005,
+        "SpringStiffnessMax": 100000,
+        "SpringStiffnessMin": 15000,
+        "SpringStiffnessStep": 100,
+        "HelperSpringLengthMax": 0.3,
+        "HelperSpringLengthMin": 0,
+        "HelperSpringLengthStep": 0.005,
+        "HelperSpringStiffnessMax": 100000,
+        "HelperSpringStiffnessMin": 0,
+        "HelperSpringStiffnessStep": 100,
+        "DampBumpMin": 1000,
+        "DampBumpMax": 10000,
+        "DampBumpStep": 10,
+        "DampReboundMin": 1000,
+        "DampReboundMax": 10000,
+        "DampReboundStep": 10,
+        "DampBumpHiSpeedMin": 1000,
+        "DampBumpHiSpeedMax": 10000,
+        "DampBumpHiSpeedStep": 10,
+        "DampSpeedBrakeMin": 0.3,
+        "DampSpeedBrakeMax": 0.3,
+        "DampSpeedBrakeStep": 0
+      },
+      "TyreOptionsLF": {
+        "PressureMax": 350000,
+        "PressureMin": 150000,
+        "PressureStep": 1000
+      },
+      "TyreOptionsRF": {
+        "PressureMax": 350000,
+        "PressureMin": 150000,
+        "PressureStep": 1000
+      },
+      "TyreOptionsLB": {
+        "PressureMax": 350000,
+        "PressureMin": 150000,
+        "PressureStep": 1000
+      },
+      "TyreOptionsRB": {
+        "PressureMax": 350000,
+        "PressureMin": 150000,
+        "PressureStep": 1000
+      },
+      "WheelOptionsLF": {
+        "nTopMountPositions": 7,
+        "vecTopMount00": 0.536,
+        "vecTopMount01": 0.534,
+        "vecTopMount02": 0.532,
+        "vecTopMount03": 0.53,
+        "vecTopMount04": 0.528,
+        "vecTopMount05": 0.526,
+        "vecTopMount06": 0.524,
+        "vecTopMount07": 0.522,
+        "SteeringRodMin": 0.387,
+        "SteeringRodMax": 0.397,
+        "SteeringRodStep": 0.00001,
+        "WheelAxisInclMin": -0.3,
+        "WheelAxisInclMax": 0,
+        "WheelAxisInclStep": 0.000175,
+        "PlatformHeightMin": 0.015,
+        "PlatformHeightMax": 0.05,
+        "PlatformHeightStep": 0.001,
+        "WishboneLength": 0.38,
+        "vecJointMount_VF": [
+          0.375,
+          -2.53,
+          0.115
+        ],
+        "vecJointAxis_VF": [
+          0,
+          -1,
+          0
+        ],
+        "vecSteeringMount_VF": [
+          0.335,
+          -2.41,
+          0.165
+        ],
+        "vecStrutRodMount_SF": [
+          -0.012,
+          0.115,
+          0.076
+        ],
+        "vecStrutHubPoint_SF": [
+          0.075,
+          0,
+          0.11
+        ],
+        "vecStrutHubAxis_SF": [
+          1,
+          0,
+          0
+        ],
+        "StrutDimX": -0.09,
+        "StrutDimZ": 0.465,
+        "WishboneSign": -1,
+        "SteeringSign": -1,
+        "AntiRollBarId": 0,
+        "AntiRollBarSlot": 0,
+        "InnerBumpRubberPos": 0.12,
+        "OuterBumpRubberPos": 0.42
+      },
+      "WheelOptionsRF": {
+        "nTopMountPositions": 7,
+        "vecTopMount00": -0.536,
+        "vecTopMount01": -0.534,
+        "vecTopMount02": -0.532,
+        "vecTopMount03": -0.53,
+        "vecTopMount04": -0.528,
+        "vecTopMount05": -0.526,
+        "vecTopMount06": -0.524,
+        "vecTopMount07": -0.522,
+        "SteeringRodMin": 0.387,
+        "SteeringRodMax": 0.397,
+        "SteeringRodStep": 0.00001,
+        "WheelAxisInclMin": -0.3,
+        "WheelAxisInclMax": 0,
+        "WheelAxisInclStep": 0.000175,
+        "PlatformHeightMin": 0.015,
+        "PlatformHeightMax": 0.05,
+        "PlatformHeightStep": 0.001,
+        "WishboneLength": 0.38,
+        "vecJointMount_VF": [
+          -0.375,
+          -2.53,
+          0.115
+        ],
+        "vecJointAxis_VF": [
+          0,
+          -1,
+          0
+        ],
+        "vecSteeringMount_VF": [
+          -0.335,
+          -2.41,
+          0.165
+        ],
+        "vecStrutRodMount_SF": [
+          -0.012,
+          -0.115,
+          0.076
+        ],
+        "vecStrutHubPoint_SF": [
+          0.075,
+          0,
+          0.11
+        ],
+        "vecStrutHubAxis_SF": [
+          1,
+          0,
+          0
+        ],
+        "StrutDimX": -0.09,
+        "StrutDimZ": 0.465,
+        "WishboneSign": 1,
+        "SteeringSign": 1,
+        "AntiRollBarId": 0,
+        "AntiRollBarSlot": 1,
+        "InnerBumpRubberPos": 0.12,
+        "OuterBumpRubberPos": 0.42
+      },
+      "WheelOptionsLB": {
+        "nTopMountPositions": 0,
+        "vecTopMount00": 0.5,
+        "SteeringRodMin": 0.635,
+        "SteeringRodMax": 0.645,
+        "SteeringRodStep": 0.00005,
+        "WheelAxisInclMin": -0.3,
+        "WheelAxisInclMax": 0.1,
+        "WheelAxisInclStep": 0.000175,
+        "PlatformHeightMin": 0.015,
+        "PlatformHeightMax": 0.05,
+        "PlatformHeightStep": 0.001,
+        "WishboneLength": 0.64,
+        "vecJointMount_VF": [
+          0.12,
+          0,
+          0.135
+        ],
+        "vecJointAxis_VF": [
+          0,
+          -1,
+          0
+        ],
+        "vecSteeringMount_VF": [
+          0.12,
+          -0.2,
+          0.135
+        ],
+        "vecStrutRodMount_SF": [
+          0,
+          -0.2,
+          0
+        ],
+        "vecStrutHubPoint_SF": [
+          0.065,
+          0,
+          0.11
+        ],
+        "vecStrutHubAxis_SF": [
+          1,
+          0,
+          0
+        ],
+        "StrutDimX": -0.13,
+        "StrutDimZ": 0.505,
+        "WishboneSign": -1,
+        "SteeringSign": 1,
+        "AntiRollBarId": 1,
+        "AntiRollBarSlot": 0,
+        "InnerBumpRubberPos": 0.12,
+        "OuterBumpRubberPos": 0.42
+      },
+      "WheelOptionsRB": {
+        "nTopMountPositions": 0,
+        "vecTopMount00": -0.5,
+        "SteeringRodMin": 0.635,
+        "SteeringRodMax": 0.645,
+        "SteeringRodStep": 0.00005,
+        "WheelAxisInclMin": -0.3,
+        "WheelAxisInclMax": 0.1,
+        "WheelAxisInclStep": 0.000175,
+        "PlatformHeightMin": 0.015,
+        "PlatformHeightMax": 0.05,
+        "PlatformHeightStep": 0.001,
+        "WishboneLength": 0.64,
+        "vecJointMount_VF": [
+          -0.12,
+          0,
+          0.135
+        ],
+        "vecJointAxis_VF": [
+          0,
+          -1,
+          0
+        ],
+        "vecSteeringMount_VF": [
+          -0.12,
+          -0.2,
+          0.135
+        ],
+        "vecStrutRodMount_SF": [
+          0,
+          0.2,
+          0
+        ],
+        "vecStrutHubPoint_SF": [
+          0.065,
+          0,
+          0.11
+        ],
+        "vecStrutHubAxis_SF": [
+          1,
+          0,
+          0
+        ],
+        "StrutDimX": -0.13,
+        "StrutDimZ": 0.505,
+        "WishboneSign": 1,
+        "SteeringSign": -1,
+        "AntiRollBarId": 1,
+        "AntiRollBarSlot": 1,
+        "InnerBumpRubberPos": 0.12,
+        "OuterBumpRubberPos": 0.42
+      }
+    },
+    "r_snow": {
+      "CarOptions": {
+        "MaxSteeringLockRangeMax": 0.751,
+        "MaxSteeringLockRangeMin": 0.749,
+        "MaxSteeringLockRangeStep": 0.01,
+        "FrontRollBarStiffnessMax": 50000,
+        "FrontRollBarStiffnessMin": 0,
+        "FrontRollBarStiffnessStep": 200,
+        "RearRollBarStiffnessMax": 50000,
+        "RearRollBarStiffnessMin": 0,
+        "RearRollBarStiffnessStep": 200,
+        "vecCenterOfGravity": [
+          0,
+          -1.37,
+          0.355
+        ],
+        "InverseMass": 0.000714,
+        "Tq00": 118,
+        "Tq05": 127,
+        "Tq10": 135,
+        "Tq15": 146,
+        "Tq20": 156,
+        "Tq25": 167,
+        "Tq30": 174,
+        "Tq35": 181,
+        "Tq40": 189,
+        "Tq45": 200,
+        "Tq50": 211,
+        "Tq55": 221,
+        "Tq60": 229,
+        "Tq65": 235,
+        "Tq70": 238,
+        "Tq75": 235,
+        "Tq80": 228,
+        "Tq85": 218,
+        "Tq90": 0,
+        "Tq95": 0
+      },
+      "DriveOptions": {
+        "Gears": 8,
+        "DriveTrainLoss_NGP": 12,
+        "FrontBrakeVelSlope_NGP": 0.003,
+        "RearBrakeVelSlope_NGP": 0.003,
+        "FrontBrakePressureMax": 9000000,
+        "FrontBrakePressureMin": 0,
+        "FrontBrakePressureStep": 10000,
+        "RearBrakePressureMax": 9000000,
+        "RearBrakePressureMin": 0,
+        "RearBrakePressureStep": 10000,
+        "FrontBrake0PistonArea": 0.005309,
+        "FrontBrake0RadiusEff": 0.125,
+        "RearBrake0PistonArea": 0.005309,
+        "RearBrake0RadiusEff": 0.125,
+        "CenterDiffTorqueMax": 0,
+        "CenterDiffTorqueMin": 0,
+        "CenterDiffTorqueStep": 0,
+        "FrontDiffTorqueMax": 250,
+        "FrontDiffTorqueMin": 0,
+        "FrontDiffTorqueStep": 10,
+        "RearDiffTorqueMax": 250,
+        "RearDiffTorqueMin": 0,
+        "RearDiffTorqueStep": 10,
+        "GearList00Pinion": 0,
+        "GearList00Gear": 0,
+        "GearList00TorqueMax": 10000,
+        "GearList00TorqueMin": -8000,
+        "GearList01Pinion": 14,
+        "GearList01Gear": -44,
+        "GearList01TorqueMax": 10000,
+        "GearList01TorqueMin": -8000,
+        "GearList02Pinion": 0,
+        "GearList02Gear": 0,
+        "GearList02TorqueMax": 10000,
+        "GearList02TorqueMin": -8000,
+        "GearList03Pinion": 12,
+        "GearList03Gear": 41,
+        "GearList03TorqueMax": 10000,
+        "GearList03TorqueMin": -8000,
+        "GearList04Pinion": 14,
+        "GearList04Gear": 38,
+        "GearList04TorqueMax": 10000,
+        "GearList04TorqueMin": -8000,
+        "GearList05Pinion": 16,
+        "GearList05Gear": 36,
+        "GearList05TorqueMax": 10000,
+        "GearList05TorqueMin": -8000,
+        "GearList06Pinion": 18,
+        "GearList06Gear": 34,
+        "GearList06TorqueMax": 10000,
+        "GearList06TorqueMin": -8000,
+        "GearList07Pinion": 18,
+        "GearList07Gear": 29,
+        "GearList07TorqueMax": 10000,
+        "GearList07TorqueMin": -8000,
+        "GearList08Pinion": 19,
+        "GearList08Gear": 26,
+        "GearList08TorqueMax": 10000,
+        "GearList08TorqueMin": -8000,
+        "GearList09Pinion": 26,
+        "GearList09Gear": 26,
+        "GearList09TorqueMax": 10000,
+        "GearList09TorqueMin": -8000,
+        "GearList10Pinion": 55,
+        "GearList10Gear": 12,
+        "GearList10TorqueMax": 10000,
+        "GearList10TorqueMin": -8000,
+        "GearList11Pinion": 60,
+        "GearList11Gear": 14,
+        "GearList11TorqueMax": 10000,
+        "GearList11TorqueMin": -8000,
+        "GearList12Pinion": 0,
+        "GearList12Gear": 0,
+        "GearList12TorqueMax": 10000,
+        "GearList12TorqueMin": -8000,
+        "FinalDriveOptionsMin": 9,
+        "FinalDriveOptionsMax": 9,
+        "DropGearOptionsMin": 10,
+        "DropGearOptionsMax": 11,
+        "Features_NGP": 17462,
+        "CenterDiffMapLockPctMin_NGP": 0,
+        "CenterDiffMapLockPctMax_NGP": 0,
+        "FrontDiffMapLockPctMin_NGP": 0,
+        "FrontDiffMapLockPctMax_NGP": 75,
+        "RearDiffMapLockPctMin_NGP": 0,
+        "RearDiffMapLockPctMax_NGP": 75,
+        "BumpStopStiffnessMin_NGP": 50000,
+        "BumpStopStiffnessMax_NGP": 750000,
+        "BumpStopStiffnessStep_NGP": 2500,
+        "BumpStopDampingMin_NGP": 5000,
+        "BumpStopDampingMax_NGP": 75000,
+        "BumpStopDampingStep_NGP": 250
+      },
+      "ControlOptions": {
+        "DiffMapLockRangeMax": 0.75,
+        "DiffMapLockRangeMin": 0,
+        "DiffMapLockRangeStep": 0.05,
+        "DiffMapSpeedRangeMax": 70,
+        "DiffMapSpeedRangeMin": 0,
+        "DiffMapSpeedRangeStep": 0.55555556,
+        "CenterDiffHandbrakeReleaseRangeMax": 1,
+        "CenterDiffHandbrakeReleaseRangeMin": 0,
+        "CenterDiffHandbrakeReleaseRangeStep": 0.05,
+        "LeftFootBrakeThresholdRangeMax": 0,
+        "LeftFootBrakeThresholdRangeMin": 0,
+        "LeftFootBrakeThresholdRangeStep": 0
+      },
+      "EngineOptions": {
+        "IdleRPM_NGP": 1000,
+        "MaxTorque_NGP": 270,
+        "BrakeCoefficient_NGP": 30
+      },
+      "SpringDamperOptionsLF": {
+        "SpringLengthMax": 0.5,
+        "SpringLengthMin": 0.01,
+        "SpringLengthStep": 0.005,
+        "SpringStiffnessMax": 100000,
+        "SpringStiffnessMin": 15000,
+        "SpringStiffnessStep": 100,
+        "HelperSpringLengthMax": 0.3,
+        "HelperSpringLengthMin": 0,
+        "HelperSpringLengthStep": 0.005,
+        "HelperSpringStiffnessMax": 100000,
+        "HelperSpringStiffnessMin": 0,
+        "HelperSpringStiffnessStep": 100,
+        "DampBumpMin": 1000,
+        "DampBumpMax": 10000,
+        "DampBumpStep": 10,
+        "DampReboundMin": 1000,
+        "DampReboundMax": 10000,
+        "DampReboundStep": 10,
+        "DampBumpHiSpeedMin": 1000,
+        "DampBumpHiSpeedMax": 10000,
+        "DampBumpHiSpeedStep": 10,
+        "DampSpeedBrakeMin": 0.3,
+        "DampSpeedBrakeMax": 0.3,
+        "DampSpeedBrakeStep": 0
+      },
+      "SpringDamperOptionsRF": {
+        "SpringLengthMax": 0.5,
+        "SpringLengthMin": 0.01,
+        "SpringLengthStep": 0.005,
+        "SpringStiffnessMax": 100000,
+        "SpringStiffnessMin": 15000,
+        "SpringStiffnessStep": 100,
+        "HelperSpringLengthMax": 0.3,
+        "HelperSpringLengthMin": 0,
+        "HelperSpringLengthStep": 0.005,
+        "HelperSpringStiffnessMax": 100000,
+        "HelperSpringStiffnessMin": 0,
+        "HelperSpringStiffnessStep": 100,
+        "DampBumpMin": 1000,
+        "DampBumpMax": 10000,
+        "DampBumpStep": 10,
+        "DampReboundMin": 1000,
+        "DampReboundMax": 10000,
+        "DampReboundStep": 10,
+        "DampBumpHiSpeedMin": 1000,
+        "DampBumpHiSpeedMax": 10000,
+        "DampBumpHiSpeedStep": 10,
+        "DampSpeedBrakeMin": 0.3,
+        "DampSpeedBrakeMax": 0.3,
+        "DampSpeedBrakeStep": 0
+      },
+      "SpringDamperOptionsLB": {
+        "SpringLengthMax": 0.5,
+        "SpringLengthMin": 0.01,
+        "SpringLengthStep": 0.005,
+        "SpringStiffnessMax": 100000,
+        "SpringStiffnessMin": 15000,
+        "SpringStiffnessStep": 100,
+        "HelperSpringLengthMax": 0.3,
+        "HelperSpringLengthMin": 0,
+        "HelperSpringLengthStep": 0.005,
+        "HelperSpringStiffnessMax": 100000,
+        "HelperSpringStiffnessMin": 0,
+        "HelperSpringStiffnessStep": 100,
+        "DampBumpMin": 1000,
+        "DampBumpMax": 10000,
+        "DampBumpStep": 10,
+        "DampReboundMin": 1000,
+        "DampReboundMax": 10000,
+        "DampReboundStep": 10,
+        "DampBumpHiSpeedMin": 1000,
+        "DampBumpHiSpeedMax": 10000,
+        "DampBumpHiSpeedStep": 10,
+        "DampSpeedBrakeMin": 0.3,
+        "DampSpeedBrakeMax": 0.3,
+        "DampSpeedBrakeStep": 0
+      },
+      "SpringDamperOptionsRB": {
+        "SpringLengthMax": 0.5,
+        "SpringLengthMin": 0.01,
+        "SpringLengthStep": 0.005,
+        "SpringStiffnessMax": 100000,
+        "SpringStiffnessMin": 15000,
+        "SpringStiffnessStep": 100,
+        "HelperSpringLengthMax": 0.3,
+        "HelperSpringLengthMin": 0,
+        "HelperSpringLengthStep": 0.005,
+        "HelperSpringStiffnessMax": 100000,
+        "HelperSpringStiffnessMin": 0,
+        "HelperSpringStiffnessStep": 100,
+        "DampBumpMin": 1000,
+        "DampBumpMax": 10000,
+        "DampBumpStep": 10,
+        "DampReboundMin": 1000,
+        "DampReboundMax": 10000,
+        "DampReboundStep": 10,
+        "DampBumpHiSpeedMin": 1000,
+        "DampBumpHiSpeedMax": 10000,
+        "DampBumpHiSpeedStep": 10,
+        "DampSpeedBrakeMin": 0.3,
+        "DampSpeedBrakeMax": 0.3,
+        "DampSpeedBrakeStep": 0
+      },
+      "TyreOptionsLF": {
+        "PressureMax": 350000,
+        "PressureMin": 150000,
+        "PressureStep": 1000
+      },
+      "TyreOptionsRF": {
+        "PressureMax": 350000,
+        "PressureMin": 150000,
+        "PressureStep": 1000
+      },
+      "TyreOptionsLB": {
+        "PressureMax": 350000,
+        "PressureMin": 150000,
+        "PressureStep": 1000
+      },
+      "TyreOptionsRB": {
+        "PressureMax": 350000,
+        "PressureMin": 150000,
+        "PressureStep": 1000
+      },
+      "WheelOptionsLF": {
+        "nTopMountPositions": 7,
+        "vecTopMount00": 0.536,
+        "vecTopMount01": 0.534,
+        "vecTopMount02": 0.532,
+        "vecTopMount03": 0.53,
+        "vecTopMount04": 0.528,
+        "vecTopMount05": 0.526,
+        "vecTopMount06": 0.524,
+        "vecTopMount07": 0.522,
+        "SteeringRodMin": 0.387,
+        "SteeringRodMax": 0.397,
+        "SteeringRodStep": 0.00001,
+        "WheelAxisInclMin": -0.3,
+        "WheelAxisInclMax": 0,
+        "WheelAxisInclStep": 0.000175,
+        "PlatformHeightMin": 0.015,
+        "PlatformHeightMax": 0.05,
+        "PlatformHeightStep": 0.001,
+        "WishboneLength": 0.38,
+        "vecJointMount_VF": [
+          0.375,
+          -2.53,
+          0.115
+        ],
+        "vecJointAxis_VF": [
+          0,
+          -1,
+          0
+        ],
+        "vecSteeringMount_VF": [
+          0.335,
+          -2.41,
+          0.165
+        ],
+        "vecStrutRodMount_SF": [
+          -0.012,
+          0.115,
+          0.076
+        ],
+        "vecStrutHubPoint_SF": [
+          0.075,
+          0,
+          0.11
+        ],
+        "vecStrutHubAxis_SF": [
+          1,
+          0,
+          0
+        ],
+        "StrutDimX": -0.09,
+        "StrutDimZ": 0.465,
+        "WishboneSign": -1,
+        "SteeringSign": -1,
+        "AntiRollBarId": 0,
+        "AntiRollBarSlot": 0,
+        "InnerBumpRubberPos": 0.12,
+        "OuterBumpRubberPos": 0.42
+      },
+      "WheelOptionsRF": {
+        "nTopMountPositions": 7,
+        "vecTopMount00": -0.536,
+        "vecTopMount01": -0.534,
+        "vecTopMount02": -0.532,
+        "vecTopMount03": -0.53,
+        "vecTopMount04": -0.528,
+        "vecTopMount05": -0.526,
+        "vecTopMount06": -0.524,
+        "vecTopMount07": -0.522,
+        "SteeringRodMin": 0.387,
+        "SteeringRodMax": 0.397,
+        "SteeringRodStep": 0.00001,
+        "WheelAxisInclMin": -0.3,
+        "WheelAxisInclMax": 0,
+        "WheelAxisInclStep": 0.000175,
+        "PlatformHeightMin": 0.015,
+        "PlatformHeightMax": 0.05,
+        "PlatformHeightStep": 0.001,
+        "WishboneLength": 0.38,
+        "vecJointMount_VF": [
+          -0.375,
+          -2.53,
+          0.115
+        ],
+        "vecJointAxis_VF": [
+          0,
+          -1,
+          0
+        ],
+        "vecSteeringMount_VF": [
+          -0.335,
+          -2.41,
+          0.165
+        ],
+        "vecStrutRodMount_SF": [
+          -0.012,
+          -0.115,
+          0.076
+        ],
+        "vecStrutHubPoint_SF": [
+          0.075,
+          0,
+          0.11
+        ],
+        "vecStrutHubAxis_SF": [
+          1,
+          0,
+          0
+        ],
+        "StrutDimX": -0.09,
+        "StrutDimZ": 0.465,
+        "WishboneSign": 1,
+        "SteeringSign": 1,
+        "AntiRollBarId": 0,
+        "AntiRollBarSlot": 1,
+        "InnerBumpRubberPos": 0.12,
+        "OuterBumpRubberPos": 0.42
+      },
+      "WheelOptionsLB": {
+        "nTopMountPositions": 0,
+        "vecTopMount00": 0.5,
+        "SteeringRodMin": 0.635,
+        "SteeringRodMax": 0.645,
+        "SteeringRodStep": 0.00005,
+        "WheelAxisInclMin": -0.3,
+        "WheelAxisInclMax": 0.1,
+        "WheelAxisInclStep": 0.000175,
+        "PlatformHeightMin": 0.015,
+        "PlatformHeightMax": 0.05,
+        "PlatformHeightStep": 0.001,
+        "WishboneLength": 0.64,
+        "vecJointMount_VF": [
+          0.12,
+          0,
+          0.135
+        ],
+        "vecJointAxis_VF": [
+          0,
+          -1,
+          0
+        ],
+        "vecSteeringMount_VF": [
+          0.12,
+          -0.2,
+          0.135
+        ],
+        "vecStrutRodMount_SF": [
+          0,
+          -0.2,
+          0
+        ],
+        "vecStrutHubPoint_SF": [
+          0.065,
+          0,
+          0.11
+        ],
+        "vecStrutHubAxis_SF": [
+          1,
+          0,
+          0
+        ],
+        "StrutDimX": -0.13,
+        "StrutDimZ": 0.505,
+        "WishboneSign": -1,
+        "SteeringSign": 1,
+        "AntiRollBarId": 1,
+        "AntiRollBarSlot": 0,
+        "InnerBumpRubberPos": 0.12,
+        "OuterBumpRubberPos": 0.42
+      },
+      "WheelOptionsRB": {
+        "nTopMountPositions": 0,
+        "vecTopMount00": -0.5,
+        "SteeringRodMin": 0.635,
+        "SteeringRodMax": 0.645,
+        "SteeringRodStep": 0.00005,
+        "WheelAxisInclMin": -0.3,
+        "WheelAxisInclMax": 0.1,
+        "WheelAxisInclStep": 0.000175,
+        "PlatformHeightMin": 0.015,
+        "PlatformHeightMax": 0.05,
+        "PlatformHeightStep": 0.001,
+        "WishboneLength": 0.64,
+        "vecJointMount_VF": [
+          -0.12,
+          0,
+          0.135
+        ],
+        "vecJointAxis_VF": [
+          0,
+          -1,
+          0
+        ],
+        "vecSteeringMount_VF": [
+          -0.12,
+          -0.2,
+          0.135
+        ],
+        "vecStrutRodMount_SF": [
+          0,
+          0.2,
+          0
+        ],
+        "vecStrutHubPoint_SF": [
+          0.065,
+          0,
+          0.11
+        ],
+        "vecStrutHubAxis_SF": [
+          1,
+          0,
+          0
+        ],
+        "StrutDimX": -0.13,
+        "StrutDimZ": 0.505,
+        "WishboneSign": 1,
+        "SteeringSign": -1,
+        "AntiRollBarId": 1,
+        "AntiRollBarSlot": 1,
+        "InnerBumpRubberPos": 0.12,
+        "OuterBumpRubberPos": 0.42
+      }
+    },
+    "r_tarmac": {
+      "CarOptions": {
+        "MaxSteeringLockRangeMax": 0.751,
+        "MaxSteeringLockRangeMin": 0.749,
+        "MaxSteeringLockRangeStep": 0.01,
+        "FrontRollBarStiffnessMax": 50000,
+        "FrontRollBarStiffnessMin": 0,
+        "FrontRollBarStiffnessStep": 200,
+        "RearRollBarStiffnessMax": 50000,
+        "RearRollBarStiffnessMin": 0,
+        "RearRollBarStiffnessStep": 200,
+        "vecCenterOfGravity": [
+          0,
+          -1.37,
+          0.355
+        ],
+        "InverseMass": 0.000714,
+        "Tq00": 118,
+        "Tq05": 127,
+        "Tq10": 135,
+        "Tq15": 146,
+        "Tq20": 156,
+        "Tq25": 167,
+        "Tq30": 174,
+        "Tq35": 181,
+        "Tq40": 189,
+        "Tq45": 200,
+        "Tq50": 211,
+        "Tq55": 221,
+        "Tq60": 229,
+        "Tq65": 235,
+        "Tq70": 238,
+        "Tq75": 235,
+        "Tq80": 228,
+        "Tq85": 218,
+        "Tq90": 0,
+        "Tq95": 0
+      },
+      "DriveOptions": {
+        "Gears": 8,
+        "DriveTrainLoss_NGP": 12,
+        "FrontBrakeVelSlope_NGP": 0.003,
+        "RearBrakeVelSlope_NGP": 0.003,
+        "FrontBrakePressureMax": 9000000,
+        "FrontBrakePressureMin": 0,
+        "FrontBrakePressureStep": 10000,
+        "RearBrakePressureMax": 9000000,
+        "RearBrakePressureMin": 0,
+        "RearBrakePressureStep": 10000,
+        "FrontBrake0PistonArea": 0.005309,
+        "FrontBrake0RadiusEff": 0.147,
+        "RearBrake0PistonArea": 0.005309,
+        "RearBrake0RadiusEff": 0.125,
+        "CenterDiffTorqueMax": 0,
+        "CenterDiffTorqueMin": 0,
+        "CenterDiffTorqueStep": 0,
+        "FrontDiffTorqueMax": 250,
+        "FrontDiffTorqueMin": 0,
+        "FrontDiffTorqueStep": 10,
+        "RearDiffTorqueMax": 250,
+        "RearDiffTorqueMin": 0,
+        "RearDiffTorqueStep": 10,
+        "GearList00Pinion": 0,
+        "GearList00Gear": 0,
+        "GearList00TorqueMax": 10000,
+        "GearList00TorqueMin": -8000,
+        "GearList01Pinion": 14,
+        "GearList01Gear": -44,
+        "GearList01TorqueMax": 10000,
+        "GearList01TorqueMin": -8000,
+        "GearList02Pinion": 0,
+        "GearList02Gear": 0,
+        "GearList02TorqueMax": 10000,
+        "GearList02TorqueMin": -8000,
+        "GearList03Pinion": 12,
+        "GearList03Gear": 41,
+        "GearList03TorqueMax": 10000,
+        "GearList03TorqueMin": -8000,
+        "GearList04Pinion": 14,
+        "GearList04Gear": 38,
+        "GearList04TorqueMax": 10000,
+        "GearList04TorqueMin": -8000,
+        "GearList05Pinion": 16,
+        "GearList05Gear": 36,
+        "GearList05TorqueMax": 10000,
+        "GearList05TorqueMin": -8000,
+        "GearList06Pinion": 18,
+        "GearList06Gear": 34,
+        "GearList06TorqueMax": 10000,
+        "GearList06TorqueMin": -8000,
+        "GearList07Pinion": 18,
+        "GearList07Gear": 29,
+        "GearList07TorqueMax": 10000,
+        "GearList07TorqueMin": -8000,
+        "GearList08Pinion": 19,
+        "GearList08Gear": 26,
+        "GearList08TorqueMax": 10000,
+        "GearList08TorqueMin": -8000,
+        "GearList09Pinion": 26,
+        "GearList09Gear": 26,
+        "GearList09TorqueMax": 10000,
+        "GearList09TorqueMin": -8000,
+        "GearList10Pinion": 55,
+        "GearList10Gear": 12,
+        "GearList10TorqueMax": 10000,
+        "GearList10TorqueMin": -8000,
+        "GearList11Pinion": 60,
+        "GearList11Gear": 14,
+        "GearList11TorqueMax": 10000,
+        "GearList11TorqueMin": -8000,
+        "GearList12Pinion": 0,
+        "GearList12Gear": 0,
+        "GearList12TorqueMax": 10000,
+        "GearList12TorqueMin": -8000,
+        "FinalDriveOptionsMin": 9,
+        "FinalDriveOptionsMax": 9,
+        "DropGearOptionsMin": 10,
+        "DropGearOptionsMax": 11,
+        "Features_NGP": 17462,
+        "CenterDiffMapLockPctMin_NGP": 0,
+        "CenterDiffMapLockPctMax_NGP": 0,
+        "FrontDiffMapLockPctMin_NGP": 0,
+        "FrontDiffMapLockPctMax_NGP": 75,
+        "RearDiffMapLockPctMin_NGP": 0,
+        "RearDiffMapLockPctMax_NGP": 75,
+        "BumpStopStiffnessMin_NGP": 50000,
+        "BumpStopStiffnessMax_NGP": 750000,
+        "BumpStopStiffnessStep_NGP": 2500,
+        "BumpStopDampingMin_NGP": 5000,
+        "BumpStopDampingMax_NGP": 75000,
+        "BumpStopDampingStep_NGP": 250
+      },
+      "ControlOptions": {
+        "DiffMapLockRangeMax": 0.75,
+        "DiffMapLockRangeMin": 0,
+        "DiffMapLockRangeStep": 0.05,
+        "DiffMapSpeedRangeMax": 70,
+        "DiffMapSpeedRangeMin": 0,
+        "DiffMapSpeedRangeStep": 0.55555556,
+        "CenterDiffHandbrakeReleaseRangeMax": 1,
+        "CenterDiffHandbrakeReleaseRangeMin": 0,
+        "CenterDiffHandbrakeReleaseRangeStep": 0.05,
+        "LeftFootBrakeThresholdRangeMax": 0,
+        "LeftFootBrakeThresholdRangeMin": 0,
+        "LeftFootBrakeThresholdRangeStep": 0
+      },
+      "EngineOptions": {
+        "IdleRPM_NGP": 1000,
+        "MaxTorque_NGP": 270,
+        "BrakeCoefficient_NGP": 30
+      },
+      "SpringDamperOptionsLF": {
+        "SpringLengthMax": 0.5,
+        "SpringLengthMin": 0.01,
+        "SpringLengthStep": 0.005,
+        "SpringStiffnessMax": 100000,
+        "SpringStiffnessMin": 15000,
+        "SpringStiffnessStep": 100,
+        "HelperSpringLengthMax": 0.3,
+        "HelperSpringLengthMin": 0,
+        "HelperSpringLengthStep": 0.005,
+        "HelperSpringStiffnessMax": 100000,
+        "HelperSpringStiffnessMin": 0,
+        "HelperSpringStiffnessStep": 100,
+        "DampBumpMin": 1000,
+        "DampBumpMax": 10000,
+        "DampBumpStep": 10,
+        "DampReboundMin": 1000,
+        "DampReboundMax": 10000,
+        "DampReboundStep": 10,
+        "DampBumpHiSpeedMin": 1000,
+        "DampBumpHiSpeedMax": 10000,
+        "DampBumpHiSpeedStep": 10,
+        "DampSpeedBrakeMin": 0.3,
+        "DampSpeedBrakeMax": 0.3,
+        "DampSpeedBrakeStep": 0
+      },
+      "SpringDamperOptionsRF": {
+        "SpringLengthMax": 0.5,
+        "SpringLengthMin": 0.01,
+        "SpringLengthStep": 0.005,
+        "SpringStiffnessMax": 100000,
+        "SpringStiffnessMin": 15000,
+        "SpringStiffnessStep": 100,
+        "HelperSpringLengthMax": 0.3,
+        "HelperSpringLengthMin": 0,
+        "HelperSpringLengthStep": 0.005,
+        "HelperSpringStiffnessMax": 100000,
+        "HelperSpringStiffnessMin": 0,
+        "HelperSpringStiffnessStep": 100,
+        "DampBumpMin": 1000,
+        "DampBumpMax": 10000,
+        "DampBumpStep": 10,
+        "DampReboundMin": 1000,
+        "DampReboundMax": 10000,
+        "DampReboundStep": 10,
+        "DampBumpHiSpeedMin": 1000,
+        "DampBumpHiSpeedMax": 10000,
+        "DampBumpHiSpeedStep": 10,
+        "DampSpeedBrakeMin": 0.3,
+        "DampSpeedBrakeMax": 0.3,
+        "DampSpeedBrakeStep": 0
+      },
+      "SpringDamperOptionsLB": {
+        "SpringLengthMax": 0.5,
+        "SpringLengthMin": 0.01,
+        "SpringLengthStep": 0.005,
+        "SpringStiffnessMax": 100000,
+        "SpringStiffnessMin": 15000,
+        "SpringStiffnessStep": 100,
+        "HelperSpringLengthMax": 0.3,
+        "HelperSpringLengthMin": 0,
+        "HelperSpringLengthStep": 0.005,
+        "HelperSpringStiffnessMax": 100000,
+        "HelperSpringStiffnessMin": 0,
+        "HelperSpringStiffnessStep": 100,
+        "DampBumpMin": 1000,
+        "DampBumpMax": 10000,
+        "DampBumpStep": 10,
+        "DampReboundMin": 1000,
+        "DampReboundMax": 10000,
+        "DampReboundStep": 10,
+        "DampBumpHiSpeedMin": 1000,
+        "DampBumpHiSpeedMax": 10000,
+        "DampBumpHiSpeedStep": 10,
+        "DampSpeedBrakeMin": 0.3,
+        "DampSpeedBrakeMax": 0.3,
+        "DampSpeedBrakeStep": 0
+      },
+      "SpringDamperOptionsRB": {
+        "SpringLengthMax": 0.5,
+        "SpringLengthMin": 0.01,
+        "SpringLengthStep": 0.005,
+        "SpringStiffnessMax": 100000,
+        "SpringStiffnessMin": 15000,
+        "SpringStiffnessStep": 100,
+        "HelperSpringLengthMax": 0.3,
+        "HelperSpringLengthMin": 0,
+        "HelperSpringLengthStep": 0.005,
+        "HelperSpringStiffnessMax": 100000,
+        "HelperSpringStiffnessMin": 0,
+        "HelperSpringStiffnessStep": 100,
+        "DampBumpMin": 1000,
+        "DampBumpMax": 10000,
+        "DampBumpStep": 10,
+        "DampReboundMin": 1000,
+        "DampReboundMax": 10000,
+        "DampReboundStep": 10,
+        "DampBumpHiSpeedMin": 1000,
+        "DampBumpHiSpeedMax": 10000,
+        "DampBumpHiSpeedStep": 10,
+        "DampSpeedBrakeMin": 0.3,
+        "DampSpeedBrakeMax": 0.3,
+        "DampSpeedBrakeStep": 0
+      },
+      "TyreOptionsLF": {
+        "PressureMax": 350000,
+        "PressureMin": 150000,
+        "PressureStep": 1000
+      },
+      "TyreOptionsRF": {
+        "PressureMax": 350000,
+        "PressureMin": 150000,
+        "PressureStep": 1000
+      },
+      "TyreOptionsLB": {
+        "PressureMax": 350000,
+        "PressureMin": 150000,
+        "PressureStep": 1000
+      },
+      "TyreOptionsRB": {
+        "PressureMax": 350000,
+        "PressureMin": 150000,
+        "PressureStep": 1000
+      },
+      "WheelOptionsLF": {
+        "nTopMountPositions": 7,
+        "vecTopMount00": 0.536,
+        "vecTopMount01": 0.534,
+        "vecTopMount02": 0.532,
+        "vecTopMount03": 0.53,
+        "vecTopMount04": 0.528,
+        "vecTopMount05": 0.526,
+        "vecTopMount06": 0.524,
+        "vecTopMount07": 0.522,
+        "SteeringRodMin": 0.387,
+        "SteeringRodMax": 0.397,
+        "SteeringRodStep": 0.00001,
+        "WheelAxisInclMin": -0.3,
+        "WheelAxisInclMax": 0,
+        "WheelAxisInclStep": 0.000175,
+        "PlatformHeightMin": 0.015,
+        "PlatformHeightMax": 0.05,
+        "PlatformHeightStep": 0.001,
+        "WishboneLength": 0.38,
+        "vecJointMount_VF": [
+          0.375,
+          -2.53,
+          0.115
+        ],
+        "vecJointAxis_VF": [
+          0,
+          -1,
+          0
+        ],
+        "vecSteeringMount_VF": [
+          0.335,
+          -2.41,
+          0.165
+        ],
+        "vecStrutRodMount_SF": [
+          -0.012,
+          0.115,
+          0.0785
+        ],
+        "vecStrutHubPoint_SF": [
+          0.075,
+          0,
+          0.11
+        ],
+        "vecStrutHubAxis_SF": [
+          1,
+          0,
+          0
+        ],
+        "StrutDimX": -0.09,
+        "StrutDimZ": 0.465,
+        "WishboneSign": -1,
+        "SteeringSign": -1,
+        "AntiRollBarId": 0,
+        "AntiRollBarSlot": 0,
+        "InnerBumpRubberPos": 0.12,
+        "OuterBumpRubberPos": 0.32
+      },
+      "WheelOptionsRF": {
+        "nTopMountPositions": 7,
+        "vecTopMount00": -0.536,
+        "vecTopMount01": -0.534,
+        "vecTopMount02": -0.532,
+        "vecTopMount03": -0.53,
+        "vecTopMount04": -0.528,
+        "vecTopMount05": -0.526,
+        "vecTopMount06": -0.524,
+        "vecTopMount07": -0.522,
+        "SteeringRodMin": 0.387,
+        "SteeringRodMax": 0.397,
+        "SteeringRodStep": 0.00001,
+        "WheelAxisInclMin": -0.3,
+        "WheelAxisInclMax": 0,
+        "WheelAxisInclStep": 0.000175,
+        "PlatformHeightMin": 0.015,
+        "PlatformHeightMax": 0.05,
+        "PlatformHeightStep": 0.001,
+        "WishboneLength": 0.38,
+        "vecJointMount_VF": [
+          -0.375,
+          -2.53,
+          0.115
+        ],
+        "vecJointAxis_VF": [
+          0,
+          -1,
+          0
+        ],
+        "vecSteeringMount_VF": [
+          -0.335,
+          -2.41,
+          0.165
+        ],
+        "vecStrutRodMount_SF": [
+          -0.012,
+          -0.115,
+          0.0785
+        ],
+        "vecStrutHubPoint_SF": [
+          0.075,
+          0,
+          0.11
+        ],
+        "vecStrutHubAxis_SF": [
+          1,
+          0,
+          0
+        ],
+        "StrutDimX": -0.09,
+        "StrutDimZ": 0.465,
+        "WishboneSign": 1,
+        "SteeringSign": 1,
+        "AntiRollBarId": 0,
+        "AntiRollBarSlot": 1,
+        "InnerBumpRubberPos": 0.12,
+        "OuterBumpRubberPos": 0.32
+      },
+      "WheelOptionsLB": {
+        "nTopMountPositions": 0,
+        "vecTopMount00": 0.5,
+        "SteeringRodMin": 0.635,
+        "SteeringRodMax": 0.645,
+        "SteeringRodStep": 0.00005,
+        "WheelAxisInclMin": -0.3,
+        "WheelAxisInclMax": 0.1,
+        "WheelAxisInclStep": 0.000175,
+        "PlatformHeightMin": 0.015,
+        "PlatformHeightMax": 0.05,
+        "PlatformHeightStep": 0.001,
+        "WishboneLength": 0.64,
+        "vecJointMount_VF": [
+          0.12,
+          0,
+          0.135
+        ],
+        "vecJointAxis_VF": [
+          0,
+          -1,
+          0
+        ],
+        "vecSteeringMount_VF": [
+          0.12,
+          -0.2,
+          0.135
+        ],
+        "vecStrutRodMount_SF": [
+          0,
+          -0.2,
+          0
+        ],
+        "vecStrutHubPoint_SF": [
+          0.065,
+          0,
+          0.11
+        ],
+        "vecStrutHubAxis_SF": [
+          1,
+          0,
+          0
+        ],
+        "StrutDimX": -0.13,
+        "StrutDimZ": 0.505,
+        "WishboneSign": -1,
+        "SteeringSign": 1,
+        "AntiRollBarId": 1,
+        "AntiRollBarSlot": 0,
+        "InnerBumpRubberPos": 0.12,
+        "OuterBumpRubberPos": 0.32
+      },
+      "WheelOptionsRB": {
+        "nTopMountPositions": 0,
+        "vecTopMount00": -0.5,
+        "SteeringRodMin": 0.635,
+        "SteeringRodMax": 0.645,
+        "SteeringRodStep": 0.00005,
+        "WheelAxisInclMin": -0.3,
+        "WheelAxisInclMax": 0.1,
+        "WheelAxisInclStep": 0.000175,
+        "PlatformHeightMin": 0.015,
+        "PlatformHeightMax": 0.05,
+        "PlatformHeightStep": 0.001,
+        "WishboneLength": 0.64,
+        "vecJointMount_VF": [
+          -0.12,
+          0,
+          0.135
+        ],
+        "vecJointAxis_VF": [
+          0,
+          -1,
+          0
+        ],
+        "vecSteeringMount_VF": [
+          -0.12,
+          -0.2,
+          0.135
+        ],
+        "vecStrutRodMount_SF": [
+          0,
+          0.2,
+          0
+        ],
+        "vecStrutHubPoint_SF": [
+          0.065,
+          0,
+          0.11
+        ],
+        "vecStrutHubAxis_SF": [
+          1,
+          0,
+          0
+        ],
+        "StrutDimX": -0.13,
+        "StrutDimZ": 0.505,
+        "WishboneSign": 1,
+        "SteeringSign": -1,
+        "AntiRollBarId": 1,
+        "AntiRollBarSlot": 1,
+        "InnerBumpRubberPos": 0.12,
+        "OuterBumpRubberPos": 0.32
+      }
+    },
+    "snow": {
+      "Car": {
+        "CAR_ROOT": {
+          "SetupSpec": 2,
+          "CarId": 2904929601
+        }
+      },
+      "Wheel": {
+        "CAR_WHEEL_LF": {
+          "InverseMass": 0.021,
+          "DebugId": 1,
+          "IsSteered": 1,
+          "vecDriveAxleJointPos_VF": [
+            0.3,
+            -2.53,
+            0.22
+          ],
+          "DriveAxleMountOffset": -0.05,
+          "vecSteeringAxis_VF": [
+            1,
+            0,
+            0
+          ],
+          "WishboneLength": 0.38,
+          "vecJointMount_VF": [
+            0.375,
+            -2.53,
+            0.115
+          ],
+          "vecJointAxis_VF": [
+            0,
+            -1,
+            0
+          ],
+          "vecSteeringMount_VF": [
+            0.335,
+            -2.41,
+            0.165
+          ],
+          "vecStrutRodMount_SF": [
+            -0.012,
+            0.115,
+            0.076
+          ],
+          "vecStrutHubPoint_SF": [
+            0.075,
+            0,
+            0.11
+          ],
+          "vecStrutHubAxis_SF": [
+            1,
+            0,
+            0
+          ],
+          "StrutDimX": -0.09,
+          "StrutDimZ": 0.465,
+          "WishboneSign": -1,
+          "SteeringSign": -1,
+          "AntiRollBarId": 0,
+          "AntiRollBarSlot": 0,
+          "vecTopMountDeformUpAxis_RF": [
+            0,
+            0,
+            1
+          ],
+          "vecTopMountDeformSideAxis_RF": [
+            -1,
+            0,
+            0
+          ],
+          "TopMountMaxDeformSide": 0.05,
+          "TopMountMaxDeformUp": 0.05,
+          "vecPosOffset_NGP": [
+            -0.033,
+            0,
+            0
+          ],
+          "BumpStopRebound_NGP": 1,
+          "SpringDamper": {
+            "SpringDamper": {
+              "InnerBumpRubberPos": 0.15,
+              "OuterBumpRubberPos": 0.42,
+              "DampingBumpRubber": 20000,
+              "BumpRubberStiffness": 265000,
+              "DroopStiffness": 600000
+            }
+          },
+          "Tyre": {
+            "Tyre": {
+              "DebugId": 0,
+              "Performance_NGP": 1,
+              "CarcassRadius_NGP": 0.305,
+              "TreadDepth_NGP": 0.01,
+              "CarcassWidth_NGP": 0.165,
+              "TreadWidth_NGP": 0.145,
+              "SideWallHeight_NGP": 0.108,
+              "HubOffset_NGP": -0.038
+            }
+          }
+        },
+        "CAR_WHEEL_RF": {
+          "InverseMass": 0.021,
+          "DebugId": 2,
+          "IsSteered": 1,
+          "vecDriveAxleJointPos_VF": [
+            -0.3,
+            -2.53,
+            0.22
+          ],
+          "DriveAxleMountOffset": -0.05,
+          "vecSteeringAxis_VF": [
+            1,
+            0,
+            0
+          ],
+          "WishboneLength": 0.38,
+          "vecJointMount_VF": [
+            -0.375,
+            -2.53,
+            0.115
+          ],
+          "vecJointAxis_VF": [
+            0,
+            -1,
+            0
+          ],
+          "vecSteeringMount_VF": [
+            -0.335,
+            -2.41,
+            0.165
+          ],
+          "vecStrutRodMount_SF": [
+            -0.012,
+            -0.115,
+            0.076
+          ],
+          "vecStrutHubPoint_SF": [
+            0.075,
+            0,
+            0.11
+          ],
+          "vecStrutHubAxis_SF": [
+            1,
+            0,
+            0
+          ],
+          "StrutDimX": -0.09,
+          "StrutDimZ": 0.465,
+          "WishboneSign": 1,
+          "SteeringSign": 1,
+          "AntiRollBarId": 0,
+          "AntiRollBarSlot": 1,
+          "vecTopMountDeformUpAxis_RF": [
+            0,
+            0,
+            1
+          ],
+          "vecTopMountDeformSideAxis_RF": [
+            1,
+            0,
+            0
+          ],
+          "TopMountMaxDeformSide": 0.05,
+          "TopMountMaxDeformUp": 0.05,
+          "vecPosOffset_NGP": [
+            0.03,
+            0,
+            0
+          ],
+          "BumpStopRebound_NGP": 1,
+          "SpringDamper": {
+            "SpringDamper": {
+              "InnerBumpRubberPos": 0.15,
+              "OuterBumpRubberPos": 0.42,
+              "DampingBumpRubber": 20000,
+              "BumpRubberStiffness": 265000,
+              "DroopStiffness": 600000
+            }
+          },
+          "Tyre": {
+            "Tyre": {
+              "DebugId": 1,
+              "Performance_NGP": 1,
+              "CarcassRadius_NGP": 0.305,
+              "TreadDepth_NGP": 0.01,
+              "CarcassWidth_NGP": 0.165,
+              "TreadWidth_NGP": 0.145,
+              "SideWallHeight_NGP": 0.108,
+              "HubOffset_NGP": -0.038
+            }
+          }
+        },
+        "CAR_WHEEL_LB": {
+          "InverseMass": 0.0251,
+          "DebugId": 3,
+          "IsSteered": 0,
+          "vecDriveAxleJointPos_VF": [
+            0.3,
+            0,
+            0.22
+          ],
+          "DriveAxleMountOffset": -0.05,
+          "vecSteeringAxis_VF": [
+            1,
+            0,
+            0
+          ],
+          "WishboneLength": 0.64,
+          "vecJointMount_VF": [
+            0.12,
+            0,
+            0.135
+          ],
+          "vecJointAxis_VF": [
+            0,
+            -1,
+            0
+          ],
+          "vecSteeringMount_VF": [
+            0.12,
+            -0.2,
+            0.135
+          ],
+          "vecStrutRodMount_SF": [
+            0,
+            -0.2,
+            0
+          ],
+          "vecStrutHubPoint_SF": [
+            0.065,
+            0,
+            0.11
+          ],
+          "vecStrutHubAxis_SF": [
+            1,
+            0,
+            0
+          ],
+          "StrutDimX": -0.13,
+          "StrutDimZ": 0.505,
+          "WishboneSign": -1,
+          "SteeringSign": 1,
+          "AntiRollBarId": 1,
+          "AntiRollBarSlot": 0,
+          "vecTopMountDeformUpAxis_RF": [
+            0,
+            0,
+            1
+          ],
+          "vecTopMountDeformSideAxis_RF": [
+            -1,
+            0,
+            0
+          ],
+          "TopMountMaxDeformSide": 0.05,
+          "TopMountMaxDeformUp": 0.05,
+          "vecPosOffset_NGP": [
+            -0.02,
+            0,
+            0
+          ],
+          "BumpStopRebound_NGP": 1,
+          "SpringDamper": {
+            "SpringDamper": {
+              "InnerBumpRubberPos": 0.14,
+              "OuterBumpRubberPos": 0.42,
+              "DampingBumpRubber": 17000,
+              "BumpRubberStiffness": 225000,
+              "DroopStiffness": 600000
+            }
+          },
+          "Tyre": {
+            "Tyre": {
+              "DebugId": 2,
+              "Performance_NGP": 1,
+              "CarcassRadius_NGP": 0.305,
+              "TreadDepth_NGP": 0.01,
+              "CarcassWidth_NGP": 0.165,
+              "TreadWidth_NGP": 0.145,
+              "SideWallHeight_NGP": 0.108,
+              "HubOffset_NGP": -0.038
+            }
+          }
+        },
+        "CAR_WHEEL_RB": {
+          "InverseMass": 0.0251,
+          "DebugId": 4,
+          "IsSteered": 0,
+          "vecDriveAxleJointPos_VF": [
+            -0.3,
+            0,
+            0.22
+          ],
+          "DriveAxleMountOffset": -0.05,
+          "vecSteeringAxis_VF": [
+            1,
+            0,
+            0
+          ],
+          "WishboneLength": 0.64,
+          "vecJointMount_VF": [
+            -0.12,
+            0,
+            0.135
+          ],
+          "vecJointAxis_VF": [
+            0,
+            -1,
+            0
+          ],
+          "vecSteeringMount_VF": [
+            -0.12,
+            -0.2,
+            0.135
+          ],
+          "vecStrutRodMount_SF": [
+            0,
+            0.2,
+            0
+          ],
+          "vecStrutHubPoint_SF": [
+            0.065,
+            0,
+            0.11
+          ],
+          "vecStrutHubAxis_SF": [
+            1,
+            0,
+            0
+          ],
+          "StrutDimX": -0.13,
+          "StrutDimZ": 0.505,
+          "WishboneSign": 1,
+          "SteeringSign": -1,
+          "AntiRollBarId": 1,
+          "AntiRollBarSlot": 1,
+          "vecTopMountDeformUpAxis_RF": [
+            0,
+            0,
+            1
+          ],
+          "vecTopMountDeformSideAxis_RF": [
+            1,
+            0,
+            0
+          ],
+          "TopMountMaxDeformSide": 0.05,
+          "TopMountMaxDeformUp": 0.05,
+          "vecPosOffset_NGP": [
+            0.02,
+            0,
+            0
+          ],
+          "BumpStopRebound_NGP": 1,
+          "SpringDamper": {
+            "SpringDamper": {
+              "InnerBumpRubberPos": 0.14,
+              "OuterBumpRubberPos": 0.42,
+              "DampingBumpRubber": 17000,
+              "BumpRubberStiffness": 225000,
+              "DroopStiffness": 600000
+            }
+          },
+          "Tyre": {
+            "Tyre": {
+              "DebugId": 3,
+              "Performance_NGP": 1,
+              "CarcassRadius_NGP": 0.305,
+              "TreadDepth_NGP": 0.01,
+              "CarcassWidth_NGP": 0.165,
+              "TreadWidth_NGP": 0.145,
+              "SideWallHeight_NGP": 0.108,
+              "HubOffset_NGP": -0.038
+            }
+          }
+        }
+      }
+    },
+    "tarmac": {
+      "Car": {
+        "CAR_ROOT": {
+          "SetupSpec": 1,
+          "CarId": 3603027124,
+          "Drive": {
+            "Drive": {
+              "BrakeMass_LF_NGP": 16.567,
+              "BrakeRadiusEff_LF_NGP": 0.147,
+              "BrakePlateArea_LF_NGP": 0.119845,
+              "BrakeVentArea_LF_NGP": 0.125838,
+              "BrakeMass_RF_NGP": 16.567,
+              "BrakeRadiusEff_RF_NGP": 0.147,
+              "BrakePlateArea_RF_NGP": 0.119845,
+              "BrakeVentArea_RF_NGP": 0.125838
+            }
+          }
+        }
+      },
+      "Wheel": {
+        "CAR_WHEEL_LF": {
+          "InverseMass": 0.021,
+          "DebugId": 1,
+          "IsSteered": 1,
+          "vecDriveAxleJointPos_VF": [
+            0.3,
+            -2.53,
+            0.22
+          ],
+          "DriveAxleMountOffset": -0.05,
+          "vecSteeringAxis_VF": [
+            1,
+            0,
+            0
+          ],
+          "WishboneLength": 0.38,
+          "vecJointMount_VF": [
+            0.375,
+            -2.53,
+            0.115
+          ],
+          "vecJointAxis_VF": [
+            0,
+            -1,
+            0
+          ],
+          "vecSteeringMount_VF": [
+            0.335,
+            -2.41,
+            0.165
+          ],
+          "vecStrutRodMount_SF": [
+            -0.012,
+            0.115,
+            0.0785
+          ],
+          "vecStrutHubPoint_SF": [
+            0.075,
+            0,
+            0.11
+          ],
+          "vecStrutHubAxis_SF": [
+            1,
+            0,
+            0
+          ],
+          "StrutDimX": -0.09,
+          "StrutDimZ": 0.465,
+          "WishboneSign": -1,
+          "SteeringSign": -1,
+          "AntiRollBarId": 0,
+          "AntiRollBarSlot": 0,
+          "vecTopMountDeformUpAxis_RF": [
+            0,
+            0,
+            1
+          ],
+          "vecTopMountDeformSideAxis_RF": [
+            -1,
+            0,
+            0
+          ],
+          "TopMountMaxDeformSide": 0.05,
+          "TopMountMaxDeformUp": 0.05,
+          "vecPosOffset_NGP": [
+            -0.033,
+            0,
+            0
+          ],
+          "BumpStopRebound_NGP": 1,
+          "SpringDamper": {
+            "SpringDamper": {
+              "InnerBumpRubberPos": 0.15,
+              "OuterBumpRubberPos": 0.32,
+              "DampingBumpRubber": 20000,
+              "BumpRubberStiffness": 265000,
+              "DroopStiffness": 600000
+            }
+          },
+          "Tyre": {
+            "Tyre": {
+              "DebugId": 0,
+              "Performance_NGP": 1,
+              "CarcassRadius_NGP": 0.305,
+              "TreadDepth_NGP": 0.01,
+              "CarcassWidth_NGP": 0.225,
+              "TreadWidth_NGP": 0.2,
+              "SideWallHeight_NGP": 0.09,
+              "HubOffset_NGP": -0.051
+            }
+          }
+        },
+        "CAR_WHEEL_RF": {
+          "InverseMass": 0.021,
+          "DebugId": 2,
+          "IsSteered": 1,
+          "vecDriveAxleJointPos_VF": [
+            -0.3,
+            -2.53,
+            0.22
+          ],
+          "DriveAxleMountOffset": -0.05,
+          "vecSteeringAxis_VF": [
+            1,
+            0,
+            0
+          ],
+          "WishboneLength": 0.38,
+          "vecJointMount_VF": [
+            -0.375,
+            -2.53,
+            0.115
+          ],
+          "vecJointAxis_VF": [
+            0,
+            -1,
+            0
+          ],
+          "vecSteeringMount_VF": [
+            -0.335,
+            -2.41,
+            0.165
+          ],
+          "vecStrutRodMount_SF": [
+            -0.012,
+            -0.115,
+            0.0785
+          ],
+          "vecStrutHubPoint_SF": [
+            0.075,
+            0,
+            0.11
+          ],
+          "vecStrutHubAxis_SF": [
+            1,
+            0,
+            0
+          ],
+          "StrutDimX": -0.09,
+          "StrutDimZ": 0.465,
+          "WishboneSign": 1,
+          "SteeringSign": 1,
+          "AntiRollBarId": 0,
+          "AntiRollBarSlot": 1,
+          "vecTopMountDeformUpAxis_RF": [
+            0,
+            0,
+            1
+          ],
+          "vecTopMountDeformSideAxis_RF": [
+            1,
+            0,
+            0
+          ],
+          "TopMountMaxDeformSide": 0.05,
+          "TopMountMaxDeformUp": 0.05,
+          "vecPosOffset_NGP": [
+            0.03,
+            0,
+            0
+          ],
+          "BumpStopRebound_NGP": 1,
+          "SpringDamper": {
+            "SpringDamper": {
+              "InnerBumpRubberPos": 0.15,
+              "OuterBumpRubberPos": 0.32,
+              "DampingBumpRubber": 20000,
+              "BumpRubberStiffness": 265000,
+              "DroopStiffness": 600000
+            }
+          },
+          "Tyre": {
+            "Tyre": {
+              "DebugId": 1,
+              "Performance_NGP": 1,
+              "CarcassRadius_NGP": 0.305,
+              "TreadDepth_NGP": 0.01,
+              "CarcassWidth_NGP": 0.225,
+              "TreadWidth_NGP": 0.2,
+              "SideWallHeight_NGP": 0.09,
+              "HubOffset_NGP": -0.051
+            }
+          }
+        },
+        "CAR_WHEEL_LB": {
+          "InverseMass": 0.0251,
+          "DebugId": 3,
+          "IsSteered": 0,
+          "vecDriveAxleJointPos_VF": [
+            0.3,
+            0,
+            0.22
+          ],
+          "DriveAxleMountOffset": -0.05,
+          "vecSteeringAxis_VF": [
+            1,
+            0,
+            0
+          ],
+          "WishboneLength": 0.64,
+          "vecJointMount_VF": [
+            0.12,
+            0,
+            0.135
+          ],
+          "vecJointAxis_VF": [
+            0,
+            -1,
+            0
+          ],
+          "vecSteeringMount_VF": [
+            0.12,
+            -0.2,
+            0.135
+          ],
+          "vecStrutRodMount_SF": [
+            0,
+            -0.2,
+            0
+          ],
+          "vecStrutHubPoint_SF": [
+            0.065,
+            0,
+            0.11
+          ],
+          "vecStrutHubAxis_SF": [
+            1,
+            0,
+            0
+          ],
+          "StrutDimX": -0.13,
+          "StrutDimZ": 0.505,
+          "WishboneSign": -1,
+          "SteeringSign": 1,
+          "AntiRollBarId": 1,
+          "AntiRollBarSlot": 0,
+          "vecTopMountDeformUpAxis_RF": [
+            0,
+            0,
+            1
+          ],
+          "vecTopMountDeformSideAxis_RF": [
+            -1,
+            0,
+            0
+          ],
+          "TopMountMaxDeformSide": 0.05,
+          "TopMountMaxDeformUp": 0.05,
+          "vecPosOffset_NGP": [
+            -0.02,
+            0,
+            0
+          ],
+          "BumpStopRebound_NGP": 1,
+          "SpringDamper": {
+            "SpringDamper": {
+              "InnerBumpRubberPos": 0.14,
+              "OuterBumpRubberPos": 0.32,
+              "DampingBumpRubber": 17000,
+              "BumpRubberStiffness": 225000,
+              "DroopStiffness": 600000
+            }
+          },
+          "Tyre": {
+            "Tyre": {
+              "DebugId": 2,
+              "Performance_NGP": 1,
+              "CarcassRadius_NGP": 0.305,
+              "TreadDepth_NGP": 0.01,
+              "CarcassWidth_NGP": 0.225,
+              "TreadWidth_NGP": 0.2,
+              "SideWallHeight_NGP": 0.09,
+              "HubOffset_NGP": -0.051
+            }
+          }
+        },
+        "CAR_WHEEL_RB": {
+          "InverseMass": 0.0251,
+          "DebugId": 4,
+          "IsSteered": 0,
+          "vecDriveAxleJointPos_VF": [
+            -0.3,
+            0,
+            0.22
+          ],
+          "DriveAxleMountOffset": -0.05,
+          "vecSteeringAxis_VF": [
+            1,
+            0,
+            0
+          ],
+          "WishboneLength": 0.64,
+          "vecJointMount_VF": [
+            -0.12,
+            0,
+            0.135
+          ],
+          "vecJointAxis_VF": [
+            0,
+            -1,
+            0
+          ],
+          "vecSteeringMount_VF": [
+            -0.12,
+            -0.2,
+            0.135
+          ],
+          "vecStrutRodMount_SF": [
+            0,
+            0.2,
+            0
+          ],
+          "vecStrutHubPoint_SF": [
+            0.065,
+            0,
+            0.11
+          ],
+          "vecStrutHubAxis_SF": [
+            1,
+            0,
+            0
+          ],
+          "StrutDimX": -0.13,
+          "StrutDimZ": 0.505,
+          "WishboneSign": 1,
+          "SteeringSign": -1,
+          "AntiRollBarId": 1,
+          "AntiRollBarSlot": 1,
+          "vecTopMountDeformUpAxis_RF": [
+            0,
+            0,
+            1
+          ],
+          "vecTopMountDeformSideAxis_RF": [
+            1,
+            0,
+            0
+          ],
+          "TopMountMaxDeformSide": 0.05,
+          "TopMountMaxDeformUp": 0.05,
+          "vecPosOffset_NGP": [
+            0.02,
+            0,
+            0
+          ],
+          "BumpStopRebound_NGP": 1,
+          "SpringDamper": {
+            "SpringDamper": {
+              "InnerBumpRubberPos": 0.14,
+              "OuterBumpRubberPos": 0.32,
+              "DampingBumpRubber": 17000,
+              "BumpRubberStiffness": 225000,
+              "DroopStiffness": 600000
+            }
+          },
+          "Tyre": {
+            "Tyre": {
+              "DebugId": 3,
+              "Performance_NGP": 1,
+              "CarcassRadius_NGP": 0.305,
+              "TreadDepth_NGP": 0.01,
+              "CarcassWidth_NGP": 0.225,
+              "TreadWidth_NGP": 0.2,
+              "SideWallHeight_NGP": 0.09,
+              "HubOffset_NGP": -0.051
+            }
+          }
+        }
+      }
+    },
+    "setups": {
+      "d_gravel": {
+        "Car": {
+          "Car": {
+            "MaxSteeringLock": 0.75,
+            "FrontRollBarStiffness": 16000,
+            "RearRollBarStiffness": 18000
+          }
+        },
+        "Drive": {
+          ":-D": {
+            "FrontDiffMaxTorque": 60,
+            "CenterDiffMaxTorque": 0,
+            "RearDiffMaxTorque": 120,
+            "MaxBrakePressureFront": 4550000,
+            "MaxBrakePressureRear": 2170000,
+            "HandbrakePercentage_NGP": 0.62,
+            "GearId0": 1,
+            "GearId1": 2,
+            "GearId2": 3,
+            "GearId3": 4,
+            "GearId4": 5,
+            "GearId5": 6,
+            "GearId6": 7,
+            "GearId7": 8,
+            "FinalDriveId": 9,
+            "DropGearId": 11,
+            "BumpStopStiffnessFront_NGP": 270000,
+            "BumpStopDampingBumpFront_NGP": 20500,
+            "BumpStopDampingReboundFront_NGP": 20500,
+            "BumpStopStiffnessRear_NGP": 220000,
+            "BumpStopDampingBumpRear_NGP": 17000,
+            "BumpStopDampingReboundRear_NGP": 17000
+          }
+        },
+        "Engine": {
+          ":-D": {
+            "Features_NGP": 0
+          }
+        },
+        "VehicleControlUnit": {
+          ":-D": {
+            "CenterDiffHandbrakeRelease": 0.5,
+            "LeftFootBrakeThreshold": 0,
+            "CenterDiffThrottle_00": 0,
+            "CenterDiffThrottle_01": 0,
+            "CenterDiffThrottle_02": 0,
+            "CenterDiffThrottle_03": 0,
+            "CenterDiffThrottle_04": 0,
+            "CenterDiffThrottle_05": 0,
+            "CenterDiffThrottle_06": 0,
+            "CenterDiffThrottle_07": 0,
+            "CenterDiffThrottle_08": 0,
+            "CenterDiffThrottle_09": 0,
+            "CenterDiffThrottle_10": 0,
+            "CenterDiffBrake_00": 0,
+            "CenterDiffBrake_01": 0,
+            "CenterDiffBrake_02": 0,
+            "CenterDiffBrake_03": 0,
+            "CenterDiffBrake_04": 0,
+            "CenterDiffBrake_05": 0,
+            "CenterDiffBrake_06": 0,
+            "CenterDiffBrake_07": 0,
+            "CenterDiffBrake_08": 0,
+            "CenterDiffBrake_09": 0,
+            "CenterDiffBrake_10": 0,
+            "CenterSpeedMapVelocity_00": 0,
+            "CenterSpeedMapVelocity_01": 5.56,
+            "CenterSpeedMapVelocity_02": 11.1,
+            "CenterSpeedMapVelocity_03": 16.7,
+            "CenterSpeedMapVelocity_04": 22.2,
+            "CenterSpeedMapVelocity_05": 27.8,
+            "CenterSpeedMapVelocity_06": 33.3,
+            "CenterSpeedMapVelocity_07": 38.9,
+            "CenterSpeedMapVelocity_08": 44.4,
+            "CenterSpeedMapVelocity_09": 50,
+            "CenterSpeedMapVelocity_10": 55.6,
+            "CenterSpeedMapFactor_00": 0,
+            "CenterSpeedMapFactor_01": 0,
+            "CenterSpeedMapFactor_02": 0,
+            "CenterSpeedMapFactor_03": 0,
+            "CenterSpeedMapFactor_04": 0,
+            "CenterSpeedMapFactor_05": 0,
+            "CenterSpeedMapFactor_06": 0,
+            "CenterSpeedMapFactor_07": 0,
+            "CenterSpeedMapFactor_08": 0,
+            "CenterSpeedMapFactor_09": 0,
+            "CenterSpeedMapFactor_10": 0,
+            "LFCenterDiffThrottle_00": 0,
+            "LFCenterDiffThrottle_01": 0,
+            "LFCenterDiffThrottle_02": 0,
+            "LFCenterDiffThrottle_03": 0,
+            "LFCenterDiffThrottle_04": 0,
+            "LFCenterDiffThrottle_05": 0,
+            "LFCenterDiffThrottle_06": 0,
+            "LFCenterDiffThrottle_07": 0,
+            "LFCenterDiffThrottle_08": 0,
+            "LFCenterDiffThrottle_09": 0,
+            "LFCenterDiffThrottle_10": 0,
+            "LFCenterDiffBrake_00": 0,
+            "LFCenterDiffBrake_01": 0,
+            "LFCenterDiffBrake_02": 0,
+            "LFCenterDiffBrake_03": 0,
+            "LFCenterDiffBrake_04": 0,
+            "LFCenterDiffBrake_05": 0,
+            "LFCenterDiffBrake_06": 0,
+            "LFCenterDiffBrake_07": 0,
+            "LFCenterDiffBrake_08": 0,
+            "LFCenterDiffBrake_09": 0,
+            "LFCenterDiffBrake_10": 0,
+            "LFCenterSpeedMapVelocity_00": 0,
+            "LFCenterSpeedMapVelocity_01": 5.56,
+            "LFCenterSpeedMapVelocity_02": 11.1,
+            "LFCenterSpeedMapVelocity_03": 16.7,
+            "LFCenterSpeedMapVelocity_04": 22.2,
+            "LFCenterSpeedMapVelocity_05": 27.8,
+            "LFCenterSpeedMapVelocity_06": 33.3,
+            "LFCenterSpeedMapVelocity_07": 38.9,
+            "LFCenterSpeedMapVelocity_08": 44.4,
+            "LFCenterSpeedMapVelocity_09": 50,
+            "LFCenterSpeedMapVelocity_10": 55.6,
+            "LFCenterSpeedMapFactor_00": 0,
+            "LFCenterSpeedMapFactor_01": 0,
+            "LFCenterSpeedMapFactor_02": 0,
+            "LFCenterSpeedMapFactor_03": 0,
+            "LFCenterSpeedMapFactor_04": 0,
+            "LFCenterSpeedMapFactor_05": 0,
+            "LFCenterSpeedMapFactor_06": 0,
+            "LFCenterSpeedMapFactor_07": 0,
+            "LFCenterSpeedMapFactor_08": 0,
+            "LFCenterSpeedMapFactor_09": 0,
+            "LFCenterSpeedMapFactor_10": 0,
+            "FrontDiffThrottle_00": 0.3,
+            "FrontDiffThrottle_01": 0,
+            "FrontDiffThrottle_02": 0,
+            "FrontDiffThrottle_03": 0,
+            "FrontDiffThrottle_04": 0,
+            "FrontDiffThrottle_05": 0,
+            "FrontDiffThrottle_06": 0,
+            "FrontDiffThrottle_07": 0,
+            "FrontDiffThrottle_08": 0,
+            "FrontDiffThrottle_09": 0,
+            "FrontDiffThrottle_10": 0,
+            "FrontDiffBrake_00": 0.2,
+            "FrontDiffBrake_01": 0,
+            "FrontDiffBrake_02": 0,
+            "FrontDiffBrake_03": 0,
+            "FrontDiffBrake_04": 0,
+            "FrontDiffBrake_05": 0,
+            "FrontDiffBrake_06": 0,
+            "FrontDiffBrake_07": 0,
+            "FrontDiffBrake_08": 0,
+            "FrontDiffBrake_09": 0,
+            "FrontDiffBrake_10": 0,
+            "FrontSpeedMapVelocity_00": 0,
+            "FrontSpeedMapVelocity_01": 2.78,
+            "FrontSpeedMapVelocity_02": 5.56,
+            "FrontSpeedMapVelocity_03": 8.33,
+            "FrontSpeedMapVelocity_04": 11.1,
+            "FrontSpeedMapVelocity_05": 13.8,
+            "FrontSpeedMapVelocity_06": 16.7,
+            "FrontSpeedMapVelocity_07": 22.2,
+            "FrontSpeedMapVelocity_08": 27.7,
+            "FrontSpeedMapVelocity_09": 38.9,
+            "FrontSpeedMapVelocity_10": 55.6,
+            "FrontSpeedMapFactor_00": 0,
+            "FrontSpeedMapFactor_01": 0,
+            "FrontSpeedMapFactor_02": 0,
+            "FrontSpeedMapFactor_03": 0,
+            "FrontSpeedMapFactor_04": 0,
+            "FrontSpeedMapFactor_05": 0,
+            "FrontSpeedMapFactor_06": 0,
+            "FrontSpeedMapFactor_07": 0,
+            "FrontSpeedMapFactor_08": 0,
+            "FrontSpeedMapFactor_09": 0,
+            "FrontSpeedMapFactor_10": 0,
+            "RearDiffThrottle_00": 0.5,
+            "RearDiffThrottle_01": 0,
+            "RearDiffThrottle_02": 0,
+            "RearDiffThrottle_03": 0,
+            "RearDiffThrottle_04": 0,
+            "RearDiffThrottle_05": 0,
+            "RearDiffThrottle_06": 0,
+            "RearDiffThrottle_07": 0,
+            "RearDiffThrottle_08": 0,
+            "RearDiffThrottle_09": 0,
+            "RearDiffThrottle_10": 0,
+            "RearDiffBrake_00": 0.45,
+            "RearDiffBrake_01": 0,
+            "RearDiffBrake_02": 0,
+            "RearDiffBrake_03": 0,
+            "RearDiffBrake_04": 0,
+            "RearDiffBrake_05": 0,
+            "RearDiffBrake_06": 0,
+            "RearDiffBrake_07": 0,
+            "RearDiffBrake_08": 0,
+            "RearDiffBrake_09": 0,
+            "RearDiffBrake_10": 0,
+            "RearSpeedMapVelocity_00": 0,
+            "RearSpeedMapVelocity_01": 5.56,
+            "RearSpeedMapVelocity_02": 11.1,
+            "RearSpeedMapVelocity_03": 16.7,
+            "RearSpeedMapVelocity_04": 22.2,
+            "RearSpeedMapVelocity_05": 27.8,
+            "RearSpeedMapVelocity_06": 33.3,
+            "RearSpeedMapVelocity_07": 38.9,
+            "RearSpeedMapVelocity_08": 44.4,
+            "RearSpeedMapVelocity_09": 50,
+            "RearSpeedMapVelocity_10": 55.6,
+            "RearSpeedMapFactor_00": 0,
+            "RearSpeedMapFactor_01": 0,
+            "RearSpeedMapFactor_02": 0,
+            "RearSpeedMapFactor_03": 0,
+            "RearSpeedMapFactor_04": 0,
+            "RearSpeedMapFactor_05": 0,
+            "RearSpeedMapFactor_06": 0,
+            "RearSpeedMapFactor_07": 0,
+            "RearSpeedMapFactor_08": 0,
+            "RearSpeedMapFactor_09": 0,
+            "RearSpeedMapFactor_10": 0
+          }
+        },
+        "WheelLF": {
+          ":-D": {
+            "TopMountSlot": 3,
+            "SteeringRodLength": 0.39325,
+            "StrutPlatformHeight": 0.015,
+            "WheelAxisInclination": -0.150919
+          }
+        },
+        "WheelRF": {
+          ":-D": {
+            "TopMountSlot": 3,
+            "SteeringRodLength": 0.39325,
+            "StrutPlatformHeight": 0.015,
+            "WheelAxisInclination": -0.150919
+          }
+        },
+        "WheelLB": {
+          ":-D": {
+            "TopMountSlot": 0,
+            "SteeringRodLength": 0.63915,
+            "StrutPlatformHeight": 0.015,
+            "WheelAxisInclination": -0.134482
+          }
+        },
+        "WheelRB": {
+          ":-D": {
+            "TopMountSlot": 0,
+            "SteeringRodLength": 0.63915,
+            "StrutPlatformHeight": 0.015,
+            "WheelAxisInclination": -0.134482
+          }
+        },
+        "SpringDamperLF": {
+          ":-D": {
+            "SpringLength": 0.3,
+            "SpringStiffness": 38000,
+            "HelperSpringMinLength": 0.026,
+            "HelperSpringLength": 0.065,
+            "HelperSpringStiffness": 28500,
+            "DampingBump": 4940,
+            "DampingRebound": 4180,
+            "BumpHighSpeedBreak": 0.3,
+            "DampingBumpHighSpeed": 3800
+          }
+        },
+        "SpringDamperRF": {
+          ":-D": {
+            "SpringLength": 0.3,
+            "SpringStiffness": 38000,
+            "HelperSpringMinLength": 0.026,
+            "HelperSpringLength": 0.065,
+            "HelperSpringStiffness": 28500,
+            "DampingBump": 4940,
+            "DampingRebound": 4180,
+            "BumpHighSpeedBreak": 0.3,
+            "DampingBumpHighSpeed": 3800
+          }
+        },
+        "SpringDamperLB": {
+          ":-D": {
+            "SpringLength": 0.3,
+            "SpringStiffness": 31600,
+            "HelperSpringMinLength": 0.028,
+            "HelperSpringLength": 0.07,
+            "HelperSpringStiffness": 23700,
+            "DampingBump": 4120,
+            "DampingRebound": 3480,
+            "BumpHighSpeedBreak": 0.3,
+            "DampingBumpHighSpeed": 3170
+          }
+        },
+        "SpringDamperRB": {
+          ":-D": {
+            "SpringLength": 0.3,
+            "SpringStiffness": 31600,
+            "HelperSpringMinLength": 0.028,
+            "HelperSpringLength": 0.07,
+            "HelperSpringStiffness": 23700,
+            "DampingBump": 4120,
+            "DampingRebound": 3480,
+            "BumpHighSpeedBreak": 0.3,
+            "DampingBumpHighSpeed": 3170
+          }
+        },
+        "TyreLF": {
+          ":-D": {
+            "Pressure": 220000
+          }
+        },
+        "TyreRF": {
+          ":-D": {
+            "Pressure": 220000
+          }
+        },
+        "TyreLB": {
+          ":-D": {
+            "Pressure": 220000
+          }
+        },
+        "TyreRB": {
+          ":-D": {
+            "Pressure": 220000
+          }
+        }
+      },
+      "d_snow": {
+        "Car": {
+          "Car": {
+            "MaxSteeringLock": 0.75,
+            "FrontRollBarStiffness": 16000,
+            "RearRollBarStiffness": 18000
+          }
+        },
+        "Drive": {
+          ":-D": {
+            "FrontDiffMaxTorque": 60,
+            "CenterDiffMaxTorque": 0,
+            "RearDiffMaxTorque": 120,
+            "MaxBrakePressureFront": 5260000,
+            "MaxBrakePressureRear": 2280000,
+            "HandbrakePercentage_NGP": 0.68,
+            "GearId0": 1,
+            "GearId1": 2,
+            "GearId2": 3,
+            "GearId3": 4,
+            "GearId4": 5,
+            "GearId5": 6,
+            "GearId6": 7,
+            "GearId7": 8,
+            "FinalDriveId": 9,
+            "DropGearId": 11,
+            "BumpStopStiffnessFront_NGP": 270000,
+            "BumpStopDampingBumpFront_NGP": 20500,
+            "BumpStopDampingReboundFront_NGP": 20500,
+            "BumpStopStiffnessRear_NGP": 220000,
+            "BumpStopDampingBumpRear_NGP": 17000,
+            "BumpStopDampingReboundRear_NGP": 17000
+          }
+        },
+        "Engine": {
+          ":-D": {
+            "Features_NGP": 0
+          }
+        },
+        "VehicleControlUnit": {
+          ":-D": {
+            "CenterDiffHandbrakeRelease": 0.5,
+            "LeftFootBrakeThreshold": 0,
+            "CenterDiffThrottle_00": 0,
+            "CenterDiffThrottle_01": 0,
+            "CenterDiffThrottle_02": 0,
+            "CenterDiffThrottle_03": 0,
+            "CenterDiffThrottle_04": 0,
+            "CenterDiffThrottle_05": 0,
+            "CenterDiffThrottle_06": 0,
+            "CenterDiffThrottle_07": 0,
+            "CenterDiffThrottle_08": 0,
+            "CenterDiffThrottle_09": 0,
+            "CenterDiffThrottle_10": 0,
+            "CenterDiffBrake_00": 0,
+            "CenterDiffBrake_01": 0,
+            "CenterDiffBrake_02": 0,
+            "CenterDiffBrake_03": 0,
+            "CenterDiffBrake_04": 0,
+            "CenterDiffBrake_05": 0,
+            "CenterDiffBrake_06": 0,
+            "CenterDiffBrake_07": 0,
+            "CenterDiffBrake_08": 0,
+            "CenterDiffBrake_09": 0,
+            "CenterDiffBrake_10": 0,
+            "CenterSpeedMapVelocity_00": 0,
+            "CenterSpeedMapVelocity_01": 5.56,
+            "CenterSpeedMapVelocity_02": 11.1,
+            "CenterSpeedMapVelocity_03": 16.7,
+            "CenterSpeedMapVelocity_04": 22.2,
+            "CenterSpeedMapVelocity_05": 27.8,
+            "CenterSpeedMapVelocity_06": 33.3,
+            "CenterSpeedMapVelocity_07": 38.9,
+            "CenterSpeedMapVelocity_08": 44.4,
+            "CenterSpeedMapVelocity_09": 50,
+            "CenterSpeedMapVelocity_10": 55.6,
+            "CenterSpeedMapFactor_00": 0,
+            "CenterSpeedMapFactor_01": 0,
+            "CenterSpeedMapFactor_02": 0,
+            "CenterSpeedMapFactor_03": 0,
+            "CenterSpeedMapFactor_04": 0,
+            "CenterSpeedMapFactor_05": 0,
+            "CenterSpeedMapFactor_06": 0,
+            "CenterSpeedMapFactor_07": 0,
+            "CenterSpeedMapFactor_08": 0,
+            "CenterSpeedMapFactor_09": 0,
+            "CenterSpeedMapFactor_10": 0,
+            "LFCenterDiffThrottle_00": 0,
+            "LFCenterDiffThrottle_01": 0,
+            "LFCenterDiffThrottle_02": 0,
+            "LFCenterDiffThrottle_03": 0,
+            "LFCenterDiffThrottle_04": 0,
+            "LFCenterDiffThrottle_05": 0,
+            "LFCenterDiffThrottle_06": 0,
+            "LFCenterDiffThrottle_07": 0,
+            "LFCenterDiffThrottle_08": 0,
+            "LFCenterDiffThrottle_09": 0,
+            "LFCenterDiffThrottle_10": 0,
+            "LFCenterDiffBrake_00": 0,
+            "LFCenterDiffBrake_01": 0,
+            "LFCenterDiffBrake_02": 0,
+            "LFCenterDiffBrake_03": 0,
+            "LFCenterDiffBrake_04": 0,
+            "LFCenterDiffBrake_05": 0,
+            "LFCenterDiffBrake_06": 0,
+            "LFCenterDiffBrake_07": 0,
+            "LFCenterDiffBrake_08": 0,
+            "LFCenterDiffBrake_09": 0,
+            "LFCenterDiffBrake_10": 0,
+            "LFCenterSpeedMapVelocity_00": 0,
+            "LFCenterSpeedMapVelocity_01": 5.56,
+            "LFCenterSpeedMapVelocity_02": 11.1,
+            "LFCenterSpeedMapVelocity_03": 16.7,
+            "LFCenterSpeedMapVelocity_04": 22.2,
+            "LFCenterSpeedMapVelocity_05": 27.8,
+            "LFCenterSpeedMapVelocity_06": 33.3,
+            "LFCenterSpeedMapVelocity_07": 38.9,
+            "LFCenterSpeedMapVelocity_08": 44.4,
+            "LFCenterSpeedMapVelocity_09": 50,
+            "LFCenterSpeedMapVelocity_10": 55.6,
+            "LFCenterSpeedMapFactor_00": 0,
+            "LFCenterSpeedMapFactor_01": 0,
+            "LFCenterSpeedMapFactor_02": 0,
+            "LFCenterSpeedMapFactor_03": 0,
+            "LFCenterSpeedMapFactor_04": 0,
+            "LFCenterSpeedMapFactor_05": 0,
+            "LFCenterSpeedMapFactor_06": 0,
+            "LFCenterSpeedMapFactor_07": 0,
+            "LFCenterSpeedMapFactor_08": 0,
+            "LFCenterSpeedMapFactor_09": 0,
+            "LFCenterSpeedMapFactor_10": 0,
+            "FrontDiffThrottle_00": 0.3,
+            "FrontDiffThrottle_01": 0,
+            "FrontDiffThrottle_02": 0,
+            "FrontDiffThrottle_03": 0,
+            "FrontDiffThrottle_04": 0,
+            "FrontDiffThrottle_05": 0,
+            "FrontDiffThrottle_06": 0,
+            "FrontDiffThrottle_07": 0,
+            "FrontDiffThrottle_08": 0,
+            "FrontDiffThrottle_09": 0,
+            "FrontDiffThrottle_10": 0,
+            "FrontDiffBrake_00": 0.2,
+            "FrontDiffBrake_01": 0,
+            "FrontDiffBrake_02": 0,
+            "FrontDiffBrake_03": 0,
+            "FrontDiffBrake_04": 0,
+            "FrontDiffBrake_05": 0,
+            "FrontDiffBrake_06": 0,
+            "FrontDiffBrake_07": 0,
+            "FrontDiffBrake_08": 0,
+            "FrontDiffBrake_09": 0,
+            "FrontDiffBrake_10": 0,
+            "FrontSpeedMapVelocity_00": 0,
+            "FrontSpeedMapVelocity_01": 2.78,
+            "FrontSpeedMapVelocity_02": 5.56,
+            "FrontSpeedMapVelocity_03": 8.33,
+            "FrontSpeedMapVelocity_04": 11.1,
+            "FrontSpeedMapVelocity_05": 13.8,
+            "FrontSpeedMapVelocity_06": 16.7,
+            "FrontSpeedMapVelocity_07": 22.2,
+            "FrontSpeedMapVelocity_08": 27.7,
+            "FrontSpeedMapVelocity_09": 38.9,
+            "FrontSpeedMapVelocity_10": 55.6,
+            "FrontSpeedMapFactor_00": 0,
+            "FrontSpeedMapFactor_01": 0,
+            "FrontSpeedMapFactor_02": 0,
+            "FrontSpeedMapFactor_03": 0,
+            "FrontSpeedMapFactor_04": 0,
+            "FrontSpeedMapFactor_05": 0,
+            "FrontSpeedMapFactor_06": 0,
+            "FrontSpeedMapFactor_07": 0,
+            "FrontSpeedMapFactor_08": 0,
+            "FrontSpeedMapFactor_09": 0,
+            "FrontSpeedMapFactor_10": 0,
+            "RearDiffThrottle_00": 0.5,
+            "RearDiffThrottle_01": 0,
+            "RearDiffThrottle_02": 0,
+            "RearDiffThrottle_03": 0,
+            "RearDiffThrottle_04": 0,
+            "RearDiffThrottle_05": 0,
+            "RearDiffThrottle_06": 0,
+            "RearDiffThrottle_07": 0,
+            "RearDiffThrottle_08": 0,
+            "RearDiffThrottle_09": 0,
+            "RearDiffThrottle_10": 0,
+            "RearDiffBrake_00": 0.45,
+            "RearDiffBrake_01": 0,
+            "RearDiffBrake_02": 0,
+            "RearDiffBrake_03": 0,
+            "RearDiffBrake_04": 0,
+            "RearDiffBrake_05": 0,
+            "RearDiffBrake_06": 0,
+            "RearDiffBrake_07": 0,
+            "RearDiffBrake_08": 0,
+            "RearDiffBrake_09": 0,
+            "RearDiffBrake_10": 0,
+            "RearSpeedMapVelocity_00": 0,
+            "RearSpeedMapVelocity_01": 5.56,
+            "RearSpeedMapVelocity_02": 11.1,
+            "RearSpeedMapVelocity_03": 16.7,
+            "RearSpeedMapVelocity_04": 22.2,
+            "RearSpeedMapVelocity_05": 27.8,
+            "RearSpeedMapVelocity_06": 33.3,
+            "RearSpeedMapVelocity_07": 38.9,
+            "RearSpeedMapVelocity_08": 44.4,
+            "RearSpeedMapVelocity_09": 50,
+            "RearSpeedMapVelocity_10": 55.6,
+            "RearSpeedMapFactor_00": 0,
+            "RearSpeedMapFactor_01": 0,
+            "RearSpeedMapFactor_02": 0,
+            "RearSpeedMapFactor_03": 0,
+            "RearSpeedMapFactor_04": 0,
+            "RearSpeedMapFactor_05": 0,
+            "RearSpeedMapFactor_06": 0,
+            "RearSpeedMapFactor_07": 0,
+            "RearSpeedMapFactor_08": 0,
+            "RearSpeedMapFactor_09": 0,
+            "RearSpeedMapFactor_10": 0
+          }
+        },
+        "WheelLF": {
+          ":-D": {
+            "TopMountSlot": 3,
+            "SteeringRodLength": 0.39325,
+            "StrutPlatformHeight": 0.015,
+            "WheelAxisInclination": -0.150919
+          }
+        },
+        "WheelRF": {
+          ":-D": {
+            "TopMountSlot": 3,
+            "SteeringRodLength": 0.39325,
+            "StrutPlatformHeight": 0.015,
+            "WheelAxisInclination": -0.150919
+          }
+        },
+        "WheelLB": {
+          ":-D": {
+            "TopMountSlot": 0,
+            "SteeringRodLength": 0.63915,
+            "StrutPlatformHeight": 0.015,
+            "WheelAxisInclination": -0.134482
+          }
+        },
+        "WheelRB": {
+          ":-D": {
+            "TopMountSlot": 0,
+            "SteeringRodLength": 0.63915,
+            "StrutPlatformHeight": 0.015,
+            "WheelAxisInclination": -0.134482
+          }
+        },
+        "SpringDamperLF": {
+          ":-D": {
+            "SpringLength": 0.3,
+            "SpringStiffness": 38000,
+            "HelperSpringMinLength": 0.026,
+            "HelperSpringLength": 0.065,
+            "HelperSpringStiffness": 28500,
+            "DampingBump": 4940,
+            "DampingRebound": 4180,
+            "BumpHighSpeedBreak": 0.3,
+            "DampingBumpHighSpeed": 3800
+          }
+        },
+        "SpringDamperRF": {
+          ":-D": {
+            "SpringLength": 0.3,
+            "SpringStiffness": 38000,
+            "HelperSpringMinLength": 0.026,
+            "HelperSpringLength": 0.065,
+            "HelperSpringStiffness": 28500,
+            "DampingBump": 4940,
+            "DampingRebound": 4180,
+            "BumpHighSpeedBreak": 0.3,
+            "DampingBumpHighSpeed": 3800
+          }
+        },
+        "SpringDamperLB": {
+          ":-D": {
+            "SpringLength": 0.3,
+            "SpringStiffness": 31600,
+            "HelperSpringMinLength": 0.028,
+            "HelperSpringLength": 0.07,
+            "HelperSpringStiffness": 23700,
+            "DampingBump": 4120,
+            "DampingRebound": 3480,
+            "BumpHighSpeedBreak": 0.3,
+            "DampingBumpHighSpeed": 3170
+          }
+        },
+        "SpringDamperRB": {
+          ":-D": {
+            "SpringLength": 0.3,
+            "SpringStiffness": 31600,
+            "HelperSpringMinLength": 0.028,
+            "HelperSpringLength": 0.07,
+            "HelperSpringStiffness": 23700,
+            "DampingBump": 4120,
+            "DampingRebound": 3480,
+            "BumpHighSpeedBreak": 0.3,
+            "DampingBumpHighSpeed": 3170
+          }
+        },
+        "TyreLF": {
+          ":-D": {
+            "Pressure": 280000
+          }
+        },
+        "TyreRF": {
+          ":-D": {
+            "Pressure": 280000
+          }
+        },
+        "TyreLB": {
+          ":-D": {
+            "Pressure": 280000
+          }
+        },
+        "TyreRB": {
+          ":-D": {
+            "Pressure": 280000
+          }
+        }
+      },
+      "d_tarmac": {
+        "Car": {
+          "Car": {
+            "MaxSteeringLock": 0.75,
+            "FrontRollBarStiffness": 20000,
+            "RearRollBarStiffness": 22000
+          }
+        },
+        "Drive": {
+          ":-D": {
+            "FrontDiffMaxTorque": 90,
+            "CenterDiffMaxTorque": 0,
+            "RearDiffMaxTorque": 150,
+            "MaxBrakePressureFront": 6920000,
+            "MaxBrakePressureRear": 2710000,
+            "HandbrakePercentage_NGP": 1,
+            "GearId0": 1,
+            "GearId1": 2,
+            "GearId2": 3,
+            "GearId3": 4,
+            "GearId4": 5,
+            "GearId5": 6,
+            "GearId6": 7,
+            "GearId7": 8,
+            "FinalDriveId": 9,
+            "DropGearId": 11,
+            "BumpStopStiffnessFront_NGP": 265000,
+            "BumpStopDampingBumpFront_NGP": 20000,
+            "BumpStopDampingReboundFront_NGP": 20000,
+            "BumpStopStiffnessRear_NGP": 225000,
+            "BumpStopDampingBumpRear_NGP": 17000,
+            "BumpStopDampingReboundRear_NGP": 17000
+          }
+        },
+        "Engine": {
+          ":-D": {
+            "Features_NGP": 0
+          }
+        },
+        "VehicleControlUnit": {
+          ":-D": {
+            "CenterDiffHandbrakeRelease": 0.5,
+            "LeftFootBrakeThreshold": 0,
+            "CenterDiffThrottle_00": 0,
+            "CenterDiffThrottle_01": 0,
+            "CenterDiffThrottle_02": 0,
+            "CenterDiffThrottle_03": 0,
+            "CenterDiffThrottle_04": 0,
+            "CenterDiffThrottle_05": 0,
+            "CenterDiffThrottle_06": 0,
+            "CenterDiffThrottle_07": 0,
+            "CenterDiffThrottle_08": 0,
+            "CenterDiffThrottle_09": 0,
+            "CenterDiffThrottle_10": 0,
+            "CenterDiffBrake_00": 0,
+            "CenterDiffBrake_01": 0,
+            "CenterDiffBrake_02": 0,
+            "CenterDiffBrake_03": 0,
+            "CenterDiffBrake_04": 0,
+            "CenterDiffBrake_05": 0,
+            "CenterDiffBrake_06": 0,
+            "CenterDiffBrake_07": 0,
+            "CenterDiffBrake_08": 0,
+            "CenterDiffBrake_09": 0,
+            "CenterDiffBrake_10": 0,
+            "CenterSpeedMapVelocity_00": 0,
+            "CenterSpeedMapVelocity_01": 5.56,
+            "CenterSpeedMapVelocity_02": 11.1,
+            "CenterSpeedMapVelocity_03": 16.7,
+            "CenterSpeedMapVelocity_04": 22.2,
+            "CenterSpeedMapVelocity_05": 27.8,
+            "CenterSpeedMapVelocity_06": 33.3,
+            "CenterSpeedMapVelocity_07": 38.9,
+            "CenterSpeedMapVelocity_08": 44.4,
+            "CenterSpeedMapVelocity_09": 50,
+            "CenterSpeedMapVelocity_10": 55.6,
+            "CenterSpeedMapFactor_00": 0,
+            "CenterSpeedMapFactor_01": 0,
+            "CenterSpeedMapFactor_02": 0,
+            "CenterSpeedMapFactor_03": 0,
+            "CenterSpeedMapFactor_04": 0,
+            "CenterSpeedMapFactor_05": 0,
+            "CenterSpeedMapFactor_06": 0,
+            "CenterSpeedMapFactor_07": 0,
+            "CenterSpeedMapFactor_08": 0,
+            "CenterSpeedMapFactor_09": 0,
+            "CenterSpeedMapFactor_10": 0,
+            "LFCenterDiffThrottle_00": 0,
+            "LFCenterDiffThrottle_01": 0,
+            "LFCenterDiffThrottle_02": 0,
+            "LFCenterDiffThrottle_03": 0,
+            "LFCenterDiffThrottle_04": 0,
+            "LFCenterDiffThrottle_05": 0,
+            "LFCenterDiffThrottle_06": 0,
+            "LFCenterDiffThrottle_07": 0,
+            "LFCenterDiffThrottle_08": 0,
+            "LFCenterDiffThrottle_09": 0,
+            "LFCenterDiffThrottle_10": 0,
+            "LFCenterDiffBrake_00": 0,
+            "LFCenterDiffBrake_01": 0,
+            "LFCenterDiffBrake_02": 0,
+            "LFCenterDiffBrake_03": 0,
+            "LFCenterDiffBrake_04": 0,
+            "LFCenterDiffBrake_05": 0,
+            "LFCenterDiffBrake_06": 0,
+            "LFCenterDiffBrake_07": 0,
+            "LFCenterDiffBrake_08": 0,
+            "LFCenterDiffBrake_09": 0,
+            "LFCenterDiffBrake_10": 0,
+            "LFCenterSpeedMapVelocity_00": 0,
+            "LFCenterSpeedMapVelocity_01": 5.56,
+            "LFCenterSpeedMapVelocity_02": 11.1,
+            "LFCenterSpeedMapVelocity_03": 16.7,
+            "LFCenterSpeedMapVelocity_04": 22.2,
+            "LFCenterSpeedMapVelocity_05": 27.8,
+            "LFCenterSpeedMapVelocity_06": 33.3,
+            "LFCenterSpeedMapVelocity_07": 38.9,
+            "LFCenterSpeedMapVelocity_08": 44.4,
+            "LFCenterSpeedMapVelocity_09": 50,
+            "LFCenterSpeedMapVelocity_10": 55.6,
+            "LFCenterSpeedMapFactor_00": 0,
+            "LFCenterSpeedMapFactor_01": 0,
+            "LFCenterSpeedMapFactor_02": 0,
+            "LFCenterSpeedMapFactor_03": 0,
+            "LFCenterSpeedMapFactor_04": 0,
+            "LFCenterSpeedMapFactor_05": 0,
+            "LFCenterSpeedMapFactor_06": 0,
+            "LFCenterSpeedMapFactor_07": 0,
+            "LFCenterSpeedMapFactor_08": 0,
+            "LFCenterSpeedMapFactor_09": 0,
+            "LFCenterSpeedMapFactor_10": 0,
+            "FrontDiffThrottle_00": 0.3,
+            "FrontDiffThrottle_01": 0,
+            "FrontDiffThrottle_02": 0,
+            "FrontDiffThrottle_03": 0,
+            "FrontDiffThrottle_04": 0,
+            "FrontDiffThrottle_05": 0,
+            "FrontDiffThrottle_06": 0,
+            "FrontDiffThrottle_07": 0,
+            "FrontDiffThrottle_08": 0,
+            "FrontDiffThrottle_09": 0,
+            "FrontDiffThrottle_10": 0,
+            "FrontDiffBrake_00": 0.2,
+            "FrontDiffBrake_01": 0,
+            "FrontDiffBrake_02": 0,
+            "FrontDiffBrake_03": 0,
+            "FrontDiffBrake_04": 0,
+            "FrontDiffBrake_05": 0,
+            "FrontDiffBrake_06": 0,
+            "FrontDiffBrake_07": 0,
+            "FrontDiffBrake_08": 0,
+            "FrontDiffBrake_09": 0,
+            "FrontDiffBrake_10": 0,
+            "FrontSpeedMapVelocity_00": 0,
+            "FrontSpeedMapVelocity_01": 2.78,
+            "FrontSpeedMapVelocity_02": 5.56,
+            "FrontSpeedMapVelocity_03": 8.33,
+            "FrontSpeedMapVelocity_04": 11.1,
+            "FrontSpeedMapVelocity_05": 13.8,
+            "FrontSpeedMapVelocity_06": 16.7,
+            "FrontSpeedMapVelocity_07": 22.2,
+            "FrontSpeedMapVelocity_08": 27.7,
+            "FrontSpeedMapVelocity_09": 38.9,
+            "FrontSpeedMapVelocity_10": 55.6,
+            "FrontSpeedMapFactor_00": 0,
+            "FrontSpeedMapFactor_01": 0,
+            "FrontSpeedMapFactor_02": 0,
+            "FrontSpeedMapFactor_03": 0,
+            "FrontSpeedMapFactor_04": 0,
+            "FrontSpeedMapFactor_05": 0,
+            "FrontSpeedMapFactor_06": 0,
+            "FrontSpeedMapFactor_07": 0,
+            "FrontSpeedMapFactor_08": 0,
+            "FrontSpeedMapFactor_09": 0,
+            "FrontSpeedMapFactor_10": 0,
+            "RearDiffThrottle_00": 0.6,
+            "RearDiffThrottle_01": 0,
+            "RearDiffThrottle_02": 0,
+            "RearDiffThrottle_03": 0,
+            "RearDiffThrottle_04": 0,
+            "RearDiffThrottle_05": 0,
+            "RearDiffThrottle_06": 0,
+            "RearDiffThrottle_07": 0,
+            "RearDiffThrottle_08": 0,
+            "RearDiffThrottle_09": 0,
+            "RearDiffThrottle_10": 0,
+            "RearDiffBrake_00": 0.55,
+            "RearDiffBrake_01": 0,
+            "RearDiffBrake_02": 0,
+            "RearDiffBrake_03": 0,
+            "RearDiffBrake_04": 0,
+            "RearDiffBrake_05": 0,
+            "RearDiffBrake_06": 0,
+            "RearDiffBrake_07": 0,
+            "RearDiffBrake_08": 0,
+            "RearDiffBrake_09": 0,
+            "RearDiffBrake_10": 0,
+            "RearSpeedMapVelocity_00": 0,
+            "RearSpeedMapVelocity_01": 5.56,
+            "RearSpeedMapVelocity_02": 11.1,
+            "RearSpeedMapVelocity_03": 16.7,
+            "RearSpeedMapVelocity_04": 22.2,
+            "RearSpeedMapVelocity_05": 27.8,
+            "RearSpeedMapVelocity_06": 33.3,
+            "RearSpeedMapVelocity_07": 38.9,
+            "RearSpeedMapVelocity_08": 44.4,
+            "RearSpeedMapVelocity_09": 50,
+            "RearSpeedMapVelocity_10": 55.6,
+            "RearSpeedMapFactor_00": 0,
+            "RearSpeedMapFactor_01": 0,
+            "RearSpeedMapFactor_02": 0,
+            "RearSpeedMapFactor_03": 0,
+            "RearSpeedMapFactor_04": 0,
+            "RearSpeedMapFactor_05": 0,
+            "RearSpeedMapFactor_06": 0,
+            "RearSpeedMapFactor_07": 0,
+            "RearSpeedMapFactor_08": 0,
+            "RearSpeedMapFactor_09": 0,
+            "RearSpeedMapFactor_10": 0
+          }
+        },
+        "WheelLF": {
+          ":-D": {
+            "TopMountSlot": 3,
+            "SteeringRodLength": 0.392,
+            "StrutPlatformHeight": 0.015,
+            "WheelAxisInclination": -0.163519
+          }
+        },
+        "WheelRF": {
+          ":-D": {
+            "TopMountSlot": 3,
+            "SteeringRodLength": 0.392,
+            "StrutPlatformHeight": 0.015,
+            "WheelAxisInclination": -0.163519
+          }
+        },
+        "WheelLB": {
+          ":-D": {
+            "TopMountSlot": 0,
+            "SteeringRodLength": 0.63965,
+            "StrutPlatformHeight": 0.015,
+            "WheelAxisInclination": -0.139194
+          }
+        },
+        "WheelRB": {
+          ":-D": {
+            "TopMountSlot": 0,
+            "SteeringRodLength": 0.63965,
+            "StrutPlatformHeight": 0.015,
+            "WheelAxisInclination": -0.139194
+          }
+        },
+        "SpringDamperLF": {
+          ":-D": {
+            "SpringLength": 0.215,
+            "SpringStiffness": 55200,
+            "HelperSpringMinLength": 0.032,
+            "HelperSpringLength": 0.08,
+            "HelperSpringStiffness": 41400,
+            "DampingBump": 5970,
+            "DampingRebound": 5060,
+            "BumpHighSpeedBreak": 0.3,
+            "DampingBumpHighSpeed": 4600
+          }
+        },
+        "SpringDamperRF": {
+          ":-D": {
+            "SpringLength": 0.215,
+            "SpringStiffness": 55200,
+            "HelperSpringMinLength": 0.032,
+            "HelperSpringLength": 0.08,
+            "HelperSpringStiffness": 41400,
+            "DampingBump": 5970,
+            "DampingRebound": 5060,
+            "BumpHighSpeedBreak": 0.3,
+            "DampingBumpHighSpeed": 4600
+          }
+        },
+        "SpringDamperLB": {
+          ":-D": {
+            "SpringLength": 0.215,
+            "SpringStiffness": 46000,
+            "HelperSpringMinLength": 0.032,
+            "HelperSpringLength": 0.08,
+            "HelperSpringStiffness": 34500,
+            "DampingBump": 4980,
+            "DampingRebound": 4220,
+            "BumpHighSpeedBreak": 0.3,
+            "DampingBumpHighSpeed": 3830
+          }
+        },
+        "SpringDamperRB": {
+          ":-D": {
+            "SpringLength": 0.215,
+            "SpringStiffness": 46000,
+            "HelperSpringMinLength": 0.032,
+            "HelperSpringLength": 0.08,
+            "HelperSpringStiffness": 34500,
+            "DampingBump": 4980,
+            "DampingRebound": 4220,
+            "BumpHighSpeedBreak": 0.3,
+            "DampingBumpHighSpeed": 3830
+          }
+        },
+        "TyreLF": {
+          ":-D": {
+            "Pressure": 200000
+          }
+        },
+        "TyreRF": {
+          ":-D": {
+            "Pressure": 200000
+          }
+        },
+        "TyreLB": {
+          ":-D": {
+            "Pressure": 200000
+          }
+        },
+        "TyreRB": {
+          ":-D": {
+            "Pressure": 200000
+          }
+        }
+      }
+    }
+  }
+}

@@ -9,7 +9,7 @@ namespace CedarRally.EditorTools
     {
         const string CarName = "Subaru Impreza GC8 555 GrpA";
         const string MatDir = "Assets/Generated/Car";
-        const string ModelDir = "Assets/Impreza555";      // not in the public repo: without it you get the placeholder box car
+        const string ModelDir = "Assets/Impreza555";      // without it you get the placeholder box car
 
         const float CarSpacing = 80;
 
@@ -98,7 +98,7 @@ namespace CedarRally.EditorTools
             return car.GetComponent<RallyCar>();
         }
 
-        // A copy of the body texture with its blues turned into another color. It stays next to the original, out of the public repo
+        // A copy of the body texture with its blues turned into another color. It is kept next to the original
         static Material Repaint(string name, float hue)
         {
             string path = $"{ModelDir}/Impreza555_Body_{name}.png";

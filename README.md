@@ -19,11 +19,9 @@ To build it yourself: in Unity, **Alliant Tower > Build Windows Game** writes `B
 | Driving: WASD, Space, Shift, X/Z, R | Drive, brake, handbrake, shift up/down by hand, flip the car upright. Hit a wall at about 25 km/h or more to go through it |
 | Flying: hold right mouse, WASD, Q/E, Shift, R | Look, move, down/up, faster, restart the city |
 
-## Not in this repository
-- `Assets/CarPhysics`: the car's handling data, from a third-party mod. Without it the car will not move.
-- `Assets/Impreza555`: the rally car model, which carries real sponsor logos. Without it the cars in the scene are invisible.
-
-The city and the destruction work without them. The finished game in `Release/` has both built in.
+## The cars
+- `Assets/CarPhysics`: the cars' handling data, taken from the NGP physics mod for Richard Burns Rally.
+- `Assets/Impreza555`: the rally car model and its six paint jobs.
 
 Large files use Git LFS: install it before cloning.
 
