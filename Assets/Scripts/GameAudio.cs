@@ -99,8 +99,8 @@ namespace AlliantTower
             var listener = FindAnyObjectByType<AudioListener>();
             ears = listener ? listener.transform : null;
             if (listener && !listener.GetComponent<AudioLimiter>()) listener.gameObject.AddComponent<AudioLimiter>();
-            var car = FindAnyObjectByType<CedarRally.RallyCar>();
-            if (car && !car.GetComponent<CedarRally.CarAudio>()) car.gameObject.AddComponent<CedarRally.CarAudio>();
+            foreach (var car in FindObjectsByType<CedarRally.RallyCar>())
+                if (!car.GetComponent<CedarRally.CarAudio>()) car.gameObject.AddComponent<CedarRally.CarAudio>();
         }
 
         void Update()

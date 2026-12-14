@@ -9,7 +9,11 @@ namespace AlliantTower
         public static bool Open { get; private set; }
 
         /// <summary>Makes on-screen text the same size on every monitor.</summary>
-        public static void ScaleGUI() => GUI.matrix = Matrix4x4.Scale(Vector3.one * Scale);
+        public static float ScaleGUI()
+        {
+            GUI.matrix = Matrix4x4.Scale(Vector3.one * Scale);
+            return Scale;
+        }
         static float Scale => Mathf.Max(1, Screen.height / 900f);
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]

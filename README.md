@@ -2,7 +2,7 @@
 
 Downtown Cedar Rapids in Unity, with buildings you can blow up. It started as a demo of one breakable building, the Alliant Tower.
 
-**Version: Alpha .01.** You can drive a rally car through downtown and blow up the buildings. Explosions, collapses, rubble and the car have sound, and the car can smash through walls, but the download below was built before both.
+**Version: Alpha .01.** You can walk around downtown, get in and out of six rally cars, and blow up the buildings. The download below is older: it has one car, no person to play as, no sound, and the car cannot smash through walls.
 
 ## Play without Unity
 Download [`Release/CRBoom-Alpha-.01.zip`](Release/CRBoom-Alpha-.01.zip) (103 MB, Windows), unzip all of it, and run `CRBoom.exe`. Windows may warn that the app is from an unknown publisher.
@@ -11,15 +11,17 @@ To build it yourself: in Unity, **Alliant Tower > Build Windows Game** writes `B
 
 | Input | Does |
 |---|---|
-| Tab | Switch between driving and flying |
-| Left click, then F | Stick charges on buildings, then set them off |
+| On foot: mouse, WASD, Shift, Space | Look, walk, run, jump |
+| E | Get in the car next to you, or out of it. Getting out at speed throws you |
+| Tab | Switch to the flying camera and back |
+| Left click, then F | Stick charges on buildings (at the crosshair when on foot), then set them off. Stand back |
 | Esc | Menu: resume, restart, quit, volume |
-| Driving: WASD, Space, Shift, R | Drive, brake, handbrake, flip the car upright. Hit a wall at about 25 km/h or more to go through it |
+| Driving: WASD, Space, Shift, X/Z, R | Drive, brake, handbrake, shift up/down by hand, flip the car upright. Hit a wall at about 25 km/h or more to go through it |
 | Flying: hold right mouse, WASD, Q/E, Shift, R | Look, move, down/up, faster, restart the city |
 
 ## Not in this repository
 - `Assets/CarPhysics`: the car's handling data, from a third-party mod. Without it the car will not move.
-- `Assets/Impreza555`: the rally car model, which carries real sponsor logos. Without it the car in the scene is invisible.
+- `Assets/Impreza555`: the rally car model, which carries real sponsor logos. Without it the cars in the scene are invisible.
 
 The city and the destruction work without them. The finished game in `Release/` has both built in.
 
@@ -52,6 +54,12 @@ One charge between columns only makes a hole. Two on the river face, about 14 m 
 ## Sound
 `GameAudio` starts itself and plays clips from `Assets/Resources/Sounds`; a missing clip is silent. Farther sounds are quieter, duller and later. `CarAudio` handles the car. All recordings are CC0: see [the credits](Assets/Resources/Sounds/CREDITS.md).
 
+## The player
+- `Player` decides whether he is on foot, in a car or knocked down, and which camera runs. `PlayerWalk` moves and animates him, `PlayerCamera` looks over his shoulder, `PlayerRagdoll` handles falling.
+- Blasts, cars, fast rubble and falls of about 4 m make him go limp. Once he lies still he stands up at the nearest clear spot. He cannot die.
+- The man is Male_Adult_20 from the [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) library, with its animations: [MIT license](Assets/Player/LICENSE.md).
+- Handy fields: `walkSpeed`, `runSpeed` and `jumpSpeed` on `PlayerWalk`; `distance`, `shoulder` and `lookSpeed` on `PlayerCamera`.
+
 ## Smashing through walls
 `CarRam` (added by `RallyCar`) splits a building as the car heads for it, then breaks what is in the way just before contact. Walls give way from 22 km/h straight on and cost some speed; a column takes about 52 km/h, or several hits. Raised floors stop the car.
 
@@ -71,7 +79,7 @@ The outline, the heights and the two brick cores come from the lidar-based model
 ## Downtown scene
 Open `Assets/DowntownWalk/DowntownWalk.unity` and press Play. Same controls. The Alliant Tower, all 473 plain buildings the 22 skywalks and the 16 detailed landmarks (Quaker Oats, Veterans Memorial, the courthouse and so on) break. River bridges, streets and trees do not.
 
-A car is parked on the street. Tab switches between driving and flying. **Build Downtown Scene** removes it; put it back with **Tools > Cedar Rally > Add Car To Scene**. That menu item needs `Assets/CarPhysics`. It uses the Impreza model if the project has it, and a plain box car if not.
+You start on foot by one of six parked cars. **Build Downtown Scene** removes the player and the cars; put them back with **Tools > Cedar Rally > Add Cars And Player**. Without `Assets/CarPhysics` it adds only the player. It uses the Impreza model if the project has it, and plain box cars if not.
 
 ### Breakable city buildings
 - A building stays one solid model until a charge is placed on or near it. `BuildingCutter` then splits it into walls, slabs and columns on a background thread, and `BreakableBuilding` swaps the pieces in.

@@ -11,40 +11,118 @@ namespace CedarRally.EditorTools
         const string MatDir = "Assets/Generated/Car";
         const string ModelDir = "Assets/Impreza555";      // not in the public repo: without it you get the placeholder box car
 
-        [MenuItem("Tools/Cedar Rally/Add Car To Scene")]
-        public static void AddCar()
+        const float CarSpacing = 80;
+
+        // The other cars get the same paint job in another color. White has no hue, so it is marked by -1
+        static readonly (string name, float hue)[] Paints = { ("Blue", 0), ("Red", 0), ("White", -1), ("Green", .37f), ("Orange", .07f), ("Purple", .78f) };
+
+        [MenuItem("Tools/Cedar Rally/Add Cars And Player")]
+        public static void AddCarsAndPlayer()
         {
             var scene = EditorSceneManager.OpenScene(AlliantTower.EditorTools.DowntownSceneBuilder.ScenePath);
             foreach (var old in Object.FindObjectsByType<RallyCar>(FindObjectsInactive.Include)) Object.DestroyImmediate(old.gameObject);
             foreach (var old in Object.FindObjectsByType<CarChaseCamera>(FindObjectsInactive.Include)) Object.DestroyImmediate(old.gameObject);
-
-            var data = AssetDatabase.LoadAssetAtPath<CarPhysicsData>($"Assets/CarPhysics/Resources/{CarName}.asset");
-            if (data == null) { CarPhysicsImporter.ImportAll(); data = AssetDatabase.LoadAssetAtPath<CarPhysicsData>($"Assets/CarPhysics/Resources/{CarName}.asset"); }
-            if (data == null) throw new System.Exception("No car physics asset for " + CarName);
+            foreach (var old in Object.FindObjectsByType<Player>(FindObjectsInactive.Include)) Object.DestroyImmediate(old.gameObject);
 
             var fly = Object.FindAnyObjectByType<AlliantTower.FlyCamera>();
-            var model = LoadModel();
-            var car = model != null ? RallyCarSpawner.BuildFromModel(data, model) : RallyCarSpawner.Build(data,
-                Mat("Body", new Color(.10f, .22f, .62f), .6f), Mat("Glass", new Color(.07f, .09f, .11f), .8f), Mat("Tyre", new Color(.04f, .04f, .04f), .1f));
-
-            // Start on a flat, clear stretch of road near where the walk-through starts
             Physics.SyncTransforms();
             Vector3 start = fly.transform.position;
-            var rallyCar = car.GetComponent<RallyCar>();
-            typeof(RallyCar).GetMethod("Start", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(rallyCar, null);
-            if (!FindRoad(start, rallyCar, out Vector3 pos, out float yaw)) throw new System.Exception("No drivable road found near " + start);
-            car.transform.position = pos + Vector3.up * (RallyCarSpawner.RideHeight + 0.15f);
-            car.transform.rotation = Quaternion.Euler(0, yaw, 0);
-            Debug.Log($"Road spot found at {pos}, yaw {yaw}");
+            float yaw = fly.transform.eulerAngles.y;
+
+            var data = LoadData();
+            if (data != null)
+            {
+                var first = AddCar(data, 0);
+                typeof(RallyCar).GetMethod("Start", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(first, null);
+                var spots = FindRoad(start, first, Paints.Length);
+                if (spots.Count == 0) throw new System.Exception("No drivable road found near " + start);
+                for (int i = 0; i < spots.Count; i++)
+                {
+                    var car = i == 0 ? first : AddCar(data, i);
+                    car.transform.SetPositionAndRotation(spots[i].pos + Vector3.up * (RallyCarSpawner.RideHeight + 0.15f), Quaternion.Euler(0, spots[i].yaw, 0));
+                    Debug.Log($"{car.name} at {spots[i].pos}, yaw {spots[i].yaw}");
+                }
+                // By the driver's door of the nearest one
+                yaw = spots[0].yaw;
+                start = spots[0].pos + Vector3.up * 1.7f;
+            }
+            else Debug.LogWarning("No car data in Assets/CarPhysics, so there are no cars: only the player was added.");
 
             var mode = new GameObject("Drive Mode").AddComponent<CarChaseCamera>();
-            mode.car = car.GetComponent<RallyCar>();
             mode.fly = fly;
+            mode.enabled = false;
+
+            var player = PlayerSetup.Build();
+            Physics.SyncTransforms();
+            Vector3 feet = default;
+            bool room = false;
+            foreach (var offset in new[] { new Vector3(-2.2f, 0, -1.2f), new Vector3(-2.2f, 0, 0), new Vector3(-2.8f, 0, -.6f), new Vector3(2.2f, 0, -1.2f), new Vector3(0, 0, -4) })
+                if (room = Player.Ground(start + Quaternion.Euler(0, yaw, 0) * offset, 4, out feet) && Player.Clear(feet)) break;
+            if (!room) throw new System.Exception("No room for the player near " + start);
+            player.transform.SetPositionAndRotation(feet + Vector3.up * .05f, Quaternion.Euler(0, yaw, 0));
+            player.fly = fly;
+            player.chase = mode;
 
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene);
             AssetDatabase.SaveAssets();
-            Debug.Log("Car added to " + scene.path + " at " + car.transform.position);
+            Debug.Log("Player added to " + scene.path + " at " + player.transform.position);
+        }
+
+        static CarPhysicsData LoadData()
+        {
+            string path = $"Assets/CarPhysics/Resources/{CarName}.asset";
+            var data = AssetDatabase.LoadAssetAtPath<CarPhysicsData>(path);
+            if (data == null && Directory.Exists("Assets/CarPhysics")) { CarPhysicsImporter.ImportAll(); data = AssetDatabase.LoadAssetAtPath<CarPhysicsData>(path); }
+            return data;
+        }
+
+        static RallyCar AddCar(CarPhysicsData data, int paint)
+        {
+            var (name, hue) = Paints[paint];
+            var model = LoadModel();
+            GameObject car;
+            if (model != null)
+            {
+                if (paint > 0)
+                {
+                    var body = Repaint(name, hue);
+                    foreach (var r in model.GetComponentsInChildren<MeshRenderer>())
+                        r.sharedMaterials = System.Array.ConvertAll(r.sharedMaterials, m => m && m.name == "Body" ? body : m);
+                }
+                car = RallyCarSpawner.BuildFromModel(data, model);
+            }
+            else car = RallyCarSpawner.Build(data, Mat(paint == 0 ? "Body" : "Body" + name, paint == 0 ? new Color(.10f, .22f, .62f) : hue < 0 ? new Color(.85f, .85f, .85f) : Color.HSVToRGB(hue, .85f, .6f), .6f),
+                Mat("Glass", new Color(.07f, .09f, .11f), .8f), Mat("Tyre", new Color(.04f, .04f, .04f), .1f));
+            car.name = "Rally Car " + name;
+            return car.GetComponent<RallyCar>();
+        }
+
+        // A copy of the body texture with its blues turned into another color. It stays next to the original, out of the public repo
+        static Material Repaint(string name, float hue)
+        {
+            string path = $"{ModelDir}/Impreza555_Body_{name}.png";
+            if (!File.Exists(path))
+            {
+                var t = new Texture2D(2, 2);
+                t.LoadImage(File.ReadAllBytes(ModelDir + "/Impreza555_Body.png"));
+                var px = t.GetPixels();
+                for (int i = 0; i < px.Length; i++)
+                {
+                    Color.RGBToHSV(px[i], out float h, out float s, out float v);
+                    float blue = Mathf.InverseLerp(.44f, .5f, h) * Mathf.InverseLerp(.76f, .7f, h) * Mathf.InverseLerp(.2f, .45f, s);
+                    if (blue <= 0) continue;
+                    var to = hue < 0 ? Color.HSVToRGB(h, s * .06f, Mathf.Pow(v, .45f)) : Color.HSVToRGB(Mathf.Repeat(hue + (h - .6f) * .25f, 1), s, v);
+                    px[i] = Color.Lerp(px[i], to, blue);
+                }
+                t.SetPixels(px);
+                File.WriteAllBytes(path, t.EncodeToPNG());
+                Object.DestroyImmediate(t);
+                AssetDatabase.ImportAsset(path);
+            }
+            var m = Mat("Body" + name, Color.white, .62f, ModelDir);
+            m.mainTexture = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+            return m;
         }
 
         // A loose copy of the car model with its materials on, or null if the model is not in the project
@@ -68,16 +146,16 @@ namespace CedarRally.EditorTools
             return Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(path));
         }
 
-        // Collect flat road spots with a clear run ahead, nearest first, then keep the first one the car can really drive away from
-        static bool FindRoad(Vector3 around, RallyCar car, out Vector3 best, out float bestYaw)
+        // Collect flat road spots with a clear run ahead, nearest first, then keep the ones the car can really drive away from, spaced apart
+        static System.Collections.Generic.List<(Vector3 pos, float yaw)> FindRoad(Vector3 around, RallyCar car, int wanted)
         {
-            best = default; bestYaw = 0;
+            var found = new System.Collections.Generic.List<(Vector3 pos, float yaw)>();
             var cands = new System.Collections.Generic.List<(float d, Vector3 pos, float yaw)>();
-            for (float dx = -250; dx <= 250; dx += 4)
-            for (float dz = -250; dz <= 250; dz += 4)
-            for (int k = 0; k < 4; k++)
+            for (float dx = -400; dx <= 400; dx += 4)
+            for (float dz = -400; dz <= 400; dz += 4)
+            for (int k = 0; k < 24; k++)
             {
-                float yaw = k * 90f;
+                float yaw = k * 15f;
                 var p = around + new Vector3(dx, 0, dz);
                 if (!Ground(p + Vector3.up * 80, out var h0) || !h0.collider.name.Contains("Road")) continue;
                 var rot = Quaternion.Euler(0, yaw, 0);
@@ -98,13 +176,17 @@ namespace CedarRally.EditorTools
             }
             cands.Sort((x, y) => x.d.CompareTo(y.d));
             Debug.Log(cands.Count + " road candidates");
-            for (int i = 0; i < cands.Count && i < 40; i++)
+            int tries = 0;
+            foreach (var (_, pos, yaw) in cands)
             {
-                float moved = Trial(car, cands[i].pos, cands[i].yaw);
-                Debug.Log($"candidate {i} at {cands[i].pos} yaw {cands[i].yaw}: drove {moved:F1} m in 3 s");
-                if (moved > 20f) { best = cands[i].pos; bestYaw = cands[i].yaw; return true; }
+                if (found.Count == wanted || tries == 150) break;
+                if (found.Exists(f => Vector3.Distance(f.pos, pos) < CarSpacing)) continue;
+                tries++;
+                float moved = Trial(car, pos, yaw);
+                Debug.Log($"candidate {tries} at {pos} yaw {yaw}: drove {moved:F1} m in 3 s");
+                if (moved > 20f) found.Add((pos, yaw));
             }
-            return false;
+            return found;
         }
 
         // Put the car at a spot, drive flat out for 3 s with the physics stepped by hand, report distance covered
@@ -151,7 +233,7 @@ namespace CedarRally.EditorTools
         // For batchmode: Unity -executeMethod CedarRally.EditorTools.CarSceneSetup.Batch
         public static void Batch()
         {
-            try { CarPhysicsImporter.ImportAll(); AddCar(); }
+            try { AddCarsAndPlayer(); }
             catch (System.Exception e) { Debug.LogException(e); EditorApplication.Exit(1); return; }
             EditorApplication.Exit(0);
         }

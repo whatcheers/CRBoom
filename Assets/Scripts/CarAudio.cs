@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace CedarRally
 {
-    /// <summary>Engine, tyre and bump sounds. GameAudio adds it to the car. It only reads what RallyCar reports.</summary>
+    /// <summary>Engine, tyre and bump sounds. GameAudio adds it to the car. It only reads what RallyCar reports. An empty car is silent and gives up its sound channels.</summary>
     [RequireComponent(typeof(RallyCar))]
     public class CarAudio : MonoBehaviour
     {
@@ -20,7 +20,8 @@ namespace CedarRally
         AudioClip[] bumps;
         RallyCar car;
         Rigidbody body;
-        float rpm, load, slip, nextBump;
+        float rpm, load, slip, nextBump, on;
+        bool playing;
 
         void Awake()
         {
@@ -47,16 +48,23 @@ namespace CedarRally
             s.volume = 0;
             s.minDistance = fullWithin;
             s.priority = 0;                                                       // never dropped for rubble
-            s.Play();
             return s;
         }
 
         void Update()
         {
+            on = Mathf.MoveTowards(on, car.occupied ? 1 : 0, 3 * Time.deltaTime);
+            if (playing != on > 0)
+            {
+                playing = !playing;
+                foreach (var e in engine) Run(e.source);
+                if (squeal) Run(squeal);
+            }
+            if (!playing) return;
             float quick = 1 - Mathf.Exp(-10 * Time.deltaTime);
             rpm = Mathf.Lerp(rpm, Mathf.Max(car.engineRpm, 700), quick);          // the simulated engine jumps between gears; a real one takes a moment
             load = Mathf.Lerp(load, car.throttle, quick);
-            float loud = EngineVolume * Mathf.Lerp(.5f, 1f, load) * Mathf.Lerp(.7f, 1f, rpm / 6000);
+            float loud = on * EngineVolume * Mathf.Lerp(.5f, 1f, load) * Mathf.Lerp(.7f, 1f, rpm / 6000);
             for (int i = 0; i < engine.Count; i++)
             {
                 engine[i].source.pitch = Mathf.Clamp(rpm / engine[i].rpm, .3f, 3f);
@@ -65,9 +73,11 @@ namespace CedarRally
 
             if (!squeal) return;
             slip = Mathf.Lerp(slip, Slip(), quick);
-            squeal.volume = SquealVolume * slip;
+            squeal.volume = on * SquealVolume * slip;
             squeal.pitch = Mathf.Lerp(.9f, 1.08f, slip);
         }
+
+        void Run(AudioSource s) { if (playing) s.Play(); else s.Stop(); }
 
         // How much of the engine sound this loop makes up. Each has faded into the next one up by half way there, before it has to be pitched too far
         float Share(int i)

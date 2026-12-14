@@ -3,23 +3,21 @@ using UnityEngine;
 namespace CedarRally
 {
     /// <summary>
-    /// Drive mode: the walk-through camera chases the rally car. Tab switches between driving and the free-fly camera. R resets the car upright.
+    /// Drive mode: the walk-through camera chases the car the player is in. Player switches it on and off. R resets the car upright.
     /// </summary>
     public class CarChaseCamera : MonoBehaviour
     {
         public RallyCar car;
         public AlliantTower.FlyCamera fly;
-        public bool driving = true;
         public float distance = 7.5f, height = 2.6f, follow = 5f;
 
         Vector3 lookAt;
 
-        void Start() { Apply(); }
+        void OnEnable() { lookAt = Vector3.zero; }
 
         void Update()
         {
-            if (Input.GetKeyDown(KeyCode.Tab)) { driving = !driving; Apply(); }
-            if (driving && Input.GetKeyDown(KeyCode.R) && car != null)
+            if (Input.GetKeyDown(KeyCode.R) && car != null)
             {
                 var t = car.transform;
                 t.SetPositionAndRotation(t.position + Vector3.up * 1.5f, Quaternion.Euler(0, t.eulerAngles.y, 0));
@@ -29,20 +27,9 @@ namespace CedarRally
             }
         }
 
-        void Apply()
-        {
-            if (car != null) { car.playerControl = driving; if (!driving) { car.throttle = 0; car.steer = 0; car.brake = 1; car.handbrake = 0; car.reverse = false; } }
-            if (fly != null)
-            {
-                bool was = fly.enabled;
-                fly.enabled = !driving;
-                if (!driving && !was) fly.SendMessage("Start");     // re-read yaw/pitch from where the chase camera left it
-            }
-        }
-
         void LateUpdate()
         {
-            if (!driving || car == null || fly == null) return;
+            if (car == null || fly == null) return;
             var t = car.transform;
             var rb = car.GetComponent<Rigidbody>();
             // Swing behind the direction of travel when moving fast, behind the nose when slow

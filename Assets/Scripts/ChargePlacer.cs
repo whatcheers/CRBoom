@@ -5,7 +5,7 @@ using UnityEngine.SceneManagement;
 
 namespace AlliantTower
 {
-    /// <summary>Left click sticks a charge on the building, F sets them off in the order placed. Space does too, and R starts over, unless driving: the car uses those.</summary>
+    /// <summary>Left click sticks a charge on the building, F sets them off in the order placed. On foot it goes where the crosshair points. While flying, Space sets them off too, and R starts over.</summary>
     public class ChargePlacer : MonoBehaviour
     {
         public Camera cam;
@@ -13,8 +13,9 @@ namespace AlliantTower
         public Material chargeMaterial;
         public float secondsBetweenBlasts = .06f;
 
-        FlyCamera fly;                                                            // switched off while driving
-        bool Driving => fly && !fly.enabled;
+        FlyCamera fly;                                                            // switched off while walking or driving
+        bool Flying => !fly || fly.enabled;
+        static CedarRally.Player Walker => CedarRally.Player.Instance && CedarRally.Player.Instance.Now != CedarRally.Player.State.InCar ? CedarRally.Player.Instance : null;
 
         readonly List<Explosive> charges = new List<Explosive>();
 
@@ -30,17 +31,24 @@ namespace AlliantTower
             if (GameMenu.Open) return;
             charges.RemoveAll(c => !c);                                           // gone along with the debris it was stuck to
             if (Input.GetMouseButtonDown(0) && !Input.GetMouseButton(1)) Place();
-            if ((Input.GetKeyDown(KeyCode.F) || !Driving && Input.GetKeyDown(KeyCode.Space)) && charges.Count > 0)
+            if ((Input.GetKeyDown(KeyCode.F) || Flying && Input.GetKeyDown(KeyCode.Space)) && charges.Count > 0)
             {
                 StartCoroutine(Blast(charges.ToArray()));
                 charges.Clear();
             }
-            if (!Driving && Input.GetKeyDown(KeyCode.R)) SceneManager.LoadScene(SceneManager.GetActiveScene().name);
+            if (Flying && Input.GetKeyDown(KeyCode.R)) SceneManager.LoadScene(SceneManager.GetActiveScene().name);
         }
 
         void Place()
         {
-            if (!Physics.Raycast(cam.ScreenPointToRay(Input.mousePosition), out var hit, 1500f)) return;
+            Ray aim = cam.ScreenPointToRay(Input.mousePosition);
+            if (!Flying && Walker)
+            {
+                if (!Walker.Aiming) return;
+                aim = cam.ViewportPointToRay(new Vector3(.5f, .5f));
+                aim.origin += aim.direction * Walker.GetComponent<CedarRally.PlayerCamera>().Reach;
+            }
+            if (!Physics.Raycast(aim, out var hit, 1500f)) return;
             if (hit.collider.TryGetComponent(out Piece piece)) { if (piece.Structure) structure = piece.Structure; }
             else if (!hit.collider.GetComponent<BreakableBuilding>() && !hit.collider.GetComponent<Skywalk>()) return;
             var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -72,8 +80,9 @@ namespace AlliantTower
             GameMenu.ScaleGUI();
             GUI.Box(new Rect(10, 10, 450, 88), GUIContent.none);
             GUI.Label(new Rect(20, 16, 435, 80),
-                "Left click: place charge     F: detonate     Tab: drive / fly     Esc: menu\n" +
-                (Driving ? "WASD: drive     Space: brake     Shift: handbrake     R: flip car upright\n\n"
+                "Left click: place charge     F: detonate     Tab: fly / back     Esc: menu\n" +
+                (!Flying ? Walker ? "WASD: walk     Shift: run     Space: jump     E: get in a car\n\n"
+                                  : "WASD: drive     Space: brake     Shift: handbrake     R: flip     E: get out\n\n"
                          : "Hold right mouse: look     WASD, Q/E: fly     Shift: fast     R: restart city\n\n") +
                 $"Charges {charges.Count}     Standing {structure.Standing}/{structure.pieces.Length}     Debris {debris}");
         }

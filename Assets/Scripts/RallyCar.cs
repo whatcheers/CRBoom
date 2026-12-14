@@ -21,13 +21,15 @@ namespace CedarRally
 
         [Header("Input")]
         public bool playerControl = true;
+        [Tooltip("Someone is in it. An empty car has its engine off, rolls to a stop and holds the brake.")]
+        public bool occupied = true;
         [Range(0f, 1f)] public float throttle;
         [Range(-1f, 1f)] public float steer;
         [Range(0f, 1f)] public float brake;
         [Range(0f, 1f)] public float handbrake;
         public bool shiftUp;
         public bool shiftDown;
-        [Tooltip("Shift gears automatically. E/Q still shift by hand.")]
+        [Tooltip("Shift gears automatically. X/Z still shift by hand.")]
         public bool autoGears = true;
         public bool reverse;
 
@@ -137,8 +139,8 @@ namespace CedarRally
             steer = Input.GetAxis("Horizontal");
             handbrake = Input.GetKey(KeyCode.LeftShift) ? 1f : 0f;
 
-            if (Input.GetKeyDown(KeyCode.E)) shiftUp = true;
-            if (Input.GetKeyDown(KeyCode.Q)) shiftDown = true;
+            if (Input.GetKeyDown(KeyCode.X)) shiftUp = true;
+            if (Input.GetKeyDown(KeyCode.Z)) shiftDown = true;
         }
 
         void FixedUpdate()
@@ -148,6 +150,12 @@ namespace CedarRally
 
             // Steering
             float kmh = rb.linearVelocity.magnitude * 3.6f;
+            if (!occupied)
+            {
+                throttle = steer = handbrake = 0;
+                reverse = false;
+                brake = kmh < 5 ? 1 : .06f;
+            }
             float steerAngle = steer * physics.MaxSteeringDeg * Mathf.Lerp(1f, 0.12f, Mathf.Clamp01(kmh / 140f)); // less lock at speed
             for (int i = 0; i < 2 && i < wheels.Length; i++)
             {

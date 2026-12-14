@@ -12,3 +12,4 @@ Every clip is a real recording released under [CC0](https://creativecommons.org/
 | tyre-squeal.wav | [Chrysler LHS tire squeal 04](https://freesound.org/s/71739/) | audible-edge |
 | metal-1.wav | [Metal Hit 2](https://freesound.org/s/321482/) | dslrguide |
 | metal-2.wav, metal-3.wav, metal-4.wav | [Metal foley for car crash](https://freesound.org/s/675475/) | craigsmith |
+| step-1.wav to step-6.wav | [Footsteps stone + sneaker](https://freesound.org/s/677069/) | xkeril |
