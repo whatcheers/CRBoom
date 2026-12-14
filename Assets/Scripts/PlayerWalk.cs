@@ -20,6 +20,7 @@ namespace CedarRally
 
         [NonSerialized] public Vector2 move;                                      // right and forward as the camera sees it
         [NonSerialized] public bool run, jump;
+        [NonSerialized] public float? aimYaw;                                     // set: he keeps facing about this way, and steps sideways and backwards
 
         public bool Grounded => body.enabled && body.isGrounded;
         public Vector3 Velocity => velocity;
@@ -32,6 +33,8 @@ namespace CedarRally
         Renderer river;
         Vector3 velocity;
         float pace, phase, air, nextSafe;
+        bool backwards, shuffling;
+        const float MostTwist = 60f;                                              // degrees between his legs and where he aims
 
         const float FootUp = .16f, FootDown = .125f;                              // ankle heights in metres; it is .1 up when standing
         Transform[] feet;
@@ -144,7 +147,9 @@ namespace CedarRally
             jump = false;
             fall += Physics.gravity.y * dt;
             velocity = new Vector3(flat.x, fall, flat.z);
-            if (go.sqrMagnitude > .01f) Turn(go, dt);
+            bool moving = go.sqrMagnitude > .01f;
+            if (aimYaw.HasValue) TurnToAim(moving, go, aimYaw.Value, dt);
+            else { backwards = false; if (moving) Turn(go, dt); }
 
             Vector3 before = transform.position;
             if ((body.Move(velocity * dt) & CollisionFlags.Above) != 0) velocity.y = Mathf.Min(velocity.y, 0);
@@ -159,6 +164,23 @@ namespace CedarRally
 
         void Turn(Vector3 toward, float dt) =>
             transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(new Vector3(toward.x, 0, toward.z)), 1 - Mathf.Exp(-turnSpeed * dt));
+
+        void TurnToAim(bool moving, Vector3 go, float aim, float dt)
+        {
+            if (!moving)                                                          // standing: the body turns first, the feet once it has turned far
+            {
+                float off = Mathf.Abs(Mathf.DeltaAngle(transform.eulerAngles.y, aim));
+                if (off > 45) shuffling = true; else if (off < 4) shuffling = false;
+                backwards = false;
+                if (shuffling) Turn(Quaternion.Euler(0, aim, 0) * Vector3.forward, dt);
+                return;
+            }
+            shuffling = false;
+            float side = Mathf.DeltaAngle(aim, Quaternion.LookRotation(go).eulerAngles.y);
+            backwards = Mathf.Abs(side) > (backwards ? 85 : 100);
+            if (backwards) side = Mathf.DeltaAngle(180, side);
+            Turn(Quaternion.Euler(0, aim + Mathf.Clamp(side, -MostTwist, MostTwist), 0) * Vector3.forward, dt);
+        }
 
         void Remember()
         {
@@ -185,7 +207,7 @@ namespace CedarRally
             running.weight = Mathf.Lerp(running.weight, toRun, ease);
             idle.weight = Mathf.Max(0, 1 - walk.weight - running.weight);
             if (flying) phase = Mathf.MoveTowards(phase, .25f, dt * .8f);         // no jump clip: hold him in mid-stride
-            else phase = Mathf.Repeat(phase + speed * dt / Mathf.Lerp(walkStride, runStride, toRun), 1);
+            else phase = Mathf.Repeat(phase + (backwards ? -speed : speed) * dt / Mathf.Lerp(walkStride, runStride, toRun), 1);
             walk.normalizedTime = running.normalizedTime = phase;
         }
 

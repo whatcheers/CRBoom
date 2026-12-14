@@ -1,0 +1,67 @@
+using AlliantTower;
+using UnityEngine;
+
+namespace CedarRally
+{
+    /// <summary>Flies straight, faster and faster, and goes off on whatever it meets.</summary>
+    public class Rocket : MonoBehaviour
+    {
+        public float startSpeed = 40f, topSpeed = 120f, secondsToTop = .5f;
+        public float radius = 7f, damage = 480f, pushSpeed = 13f;
+
+        public const float Nose = .58f;                                           // m from the model's middle to its tip
+        const float Tail = .47f, Thickness = .06f, Range = 1500f, SpinPerSecond = 500f;
+        public const float StandOff = .2f;                                               // goes off this far in front of the surface
+
+        /// <summary>It goes off after this many metres at the latest. Trim on a building that is being split can stop being solid while the rocket is on its way.</summary>
+        public float Fuse { get; set; } = Range;
+
+        float age, flown;
+
+        void Start()
+        {
+            var hiss = GameAudio.Source(gameObject);
+            hiss.clip = GameAudio.Clip("rocket-flight");
+            hiss.loop = true;
+            hiss.minDistance = 10;
+            hiss.volume = .6f;
+            if (hiss.clip) hiss.Play();
+        }
+
+        void Update()
+        {
+            float dt = Time.deltaTime;
+            if (dt <= 0) return;
+            age += dt;
+            float step = Mathf.Lerp(startSpeed, topSpeed, age / secondsToTop) * dt;
+            Vector3 way = transform.forward, nose = transform.position + way * Nose;
+            if (Physics.SphereCast(nose - way * Thickness, Thickness, way, out var hit, step + Thickness, Player.World, QueryTriggerInteraction.Ignore))
+            {
+                Explode(hit.point + hit.normal * StandOff);
+                return;
+            }
+            if (flown + step >= Fuse && Fuse < Range)
+            {
+                Explode(nose + way * (Fuse - flown - StandOff));
+                return;
+            }
+            Vector3 tail = transform.position - way * Tail;
+            transform.position += way * step;
+            transform.Rotate(0, 0, SpinPerSecond * dt, Space.Self);
+            if (DustEmitter.Instance) DustEmitter.Instance.Trail(tail, tail + way * step);
+            flown += step;
+            if (flown > Range) Destroy(gameObject);
+        }
+
+        public void Explode(Vector3 at)
+        {
+            var blast = new GameObject("Rocket blast").AddComponent<Explosive>();
+            blast.transform.position = at;
+            blast.radius = radius;
+            blast.damage = damage;
+            blast.pushSpeed = pushSpeed;
+            blast.Detonate();
+            Destroy(gameObject);
+        }
+    }
+}

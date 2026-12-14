@@ -16,6 +16,16 @@ namespace CedarRally
         /// <summary>How far in front of the camera he is: a charge never sticks to something behind his back.</summary>
         public float Reach { get; private set; }
 
+        public float zoomDistance = 1.5f, zoomView = .55f;                        // while aiming: m behind him, and the share of the usual field of view
+        /// <summary>Weapons sets this while he takes aim.</summary>
+        public bool Zoomed { get; set; }
+        /// <summary>Where the view is from and which way it points, without the shaking.</summary>
+        public Vector3 Eye => player.fly.transform.position;
+        public Vector3 Look => player.fly.transform.forward;
+
+        Camera lens;
+        float usualView, zoom;
+
         Player player;
         Vector3 pivot;
 
@@ -25,6 +35,14 @@ namespace CedarRally
             Yaw = transform.eulerAngles.y;
             pivot = transform.position + Vector3.up * height;
             Reach = distance;
+            lens = player.fly.GetComponentInChildren<Camera>();
+            usualView = lens.fieldOfView;
+        }
+
+        void OnDisable()
+        {
+            zoom = 0;
+            if (lens) lens.fieldOfView = usualView;
         }
 
         public void Face(float yaw)
@@ -37,13 +55,16 @@ namespace CedarRally
         void Update()
         {
             if (GameMenu.Open || !player.keyboard) return;
-            Yaw += Input.GetAxisRaw("Mouse X") * lookSpeed;
-            Pitch = Mathf.Clamp(Pitch - Input.GetAxisRaw("Mouse Y") * lookSpeed, -70, 75);
+            float turn = lookSpeed * Mathf.Lerp(1, zoomView, zoom);
+            Yaw += Input.GetAxisRaw("Mouse X") * turn;
+            Pitch = Mathf.Clamp(Pitch - Input.GetAxisRaw("Mouse Y") * turn, -70, 75);
         }
 
         void LateUpdate()
         {
             bool down = player.Now == Player.State.Down;
+            zoom = Mathf.MoveTowards(zoom, Zoomed && !down ? 1 : 0, Time.deltaTime * 6);
+            lens.fieldOfView = usualView * Mathf.Lerp(1, zoomView, zoom);
             Vector3 at = player.Position + Vector3.up * (down ? .7f : height);
             // Sideways at once, up and down softly: kerbs and rubble should not jolt the view
             float soft = 1 - Mathf.Exp(-14 * Time.deltaTime);
@@ -52,7 +73,7 @@ namespace CedarRally
 
             var turn = Quaternion.Euler(Pitch, Yaw, 0);
             Vector3 side = pivot + turn * Vector3.right * Free(pivot, turn * Vector3.right, shoulder);
-            float room = Free(side, turn * Vector3.back, distance);
+            float room = Free(side, turn * Vector3.back, Mathf.Lerp(distance, zoomDistance, zoom));
             Reach = room < Reach ? room : Mathf.Lerp(Reach, room, 1 - Mathf.Exp(-5 * Time.deltaTime));   // in at once, out slowly
             player.fly.transform.SetPositionAndRotation(side + turn * Vector3.back * Reach, turn);
         }

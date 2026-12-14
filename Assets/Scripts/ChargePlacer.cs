@@ -30,7 +30,7 @@ namespace AlliantTower
         {
             if (GameMenu.Open) return;
             charges.RemoveAll(c => !c);                                           // gone along with the debris it was stuck to
-            if (Input.GetMouseButtonDown(0) && !Input.GetMouseButton(1)) Place();
+            if (Input.GetMouseButtonDown(0) && !Input.GetMouseButton(1) && CedarRally.Weapons.UsingCharges) Place();
             if ((Input.GetKeyDown(KeyCode.F) || Flying && Input.GetKeyDown(KeyCode.Space)) && charges.Count > 0)
             {
                 StartCoroutine(Blast(charges.ToArray()));
@@ -78,13 +78,13 @@ namespace AlliantTower
         {
             int debris = DebrisManager.Instance ? DebrisManager.Instance.Count : 0;
             GameMenu.ScaleGUI();
-            GUI.Box(new Rect(10, 10, 450, 88), GUIContent.none);
-            GUI.Label(new Rect(20, 16, 435, 80),
-                "Left click: place charge     F: detonate     Tab: fly / back     Esc: menu\n" +
-                (!Flying ? Walker ? "WASD: walk     Shift: run     Space: jump     E: get in a car\n\n"
+            GUI.Box(new Rect(10, 10, 500, 88), GUIContent.none);
+            GUI.Label(new Rect(20, 16, 485, 80),
+                $"Left click: {(CedarRally.Weapons.UsingCharges ? "place charge     F: detonate" : "fire rocket")}     1/2: weapon     Tab: fly / back     Esc: menu\n" +
+                (!Flying ? Walker ? "WASD: walk     Shift: run     Space: jump     E: get in a car     Right mouse: aim\n\n"
                                   : "WASD: drive     Space: brake     Shift: handbrake     R: flip     E: get out\n\n"
                          : "Hold right mouse: look     WASD, Q/E: fly     Shift: fast     R: restart city\n\n") +
-                $"Charges {charges.Count}     Standing {structure.Standing}/{structure.pieces.Length}     Debris {debris}");
+                $"{CedarRally.Weapons.Label}     Charges {charges.Count}     Standing {structure.Standing}/{structure.pieces.Length}     Debris {debris}");
         }
     }
 }

@@ -14,7 +14,10 @@ To build it yourself: in Unity, **Alliant Tower > Build Windows Game** writes `B
 | On foot: mouse, WASD, Shift, Space | Look, walk, run, jump |
 | E | Get in the car next to you, or out of it. Getting out at speed throws you |
 | Tab | Switch to the flying camera and back |
-| Left click, then F | Stick charges on buildings (at the crosshair when on foot), then set them off. Stand back |
+| 1, 2 or mouse wheel | Rocket launcher, sticky charges |
+| Left click | Fire a rocket at the crosshair (at the mouse while flying), or stick a charge on a building |
+| Hold right mouse, on foot | Take aim with the launcher |
+| F | Set off the charges. Stand back |
 | Esc | Menu: resume, restart, quit, volume |
 | Driving: WASD, Space, Shift, X/Z, R | Drive, brake, handbrake, shift up/down by hand, flip the car upright. Hit a wall at about 25 km/h or more to go through it |
 | Flying: hold right mouse, WASD, Q/E, Shift, R | Look, move, down/up, faster, restart the city |
@@ -58,13 +61,22 @@ One charge between columns only makes a hole. Two on the river face, about 14 m 
 - The man is Male_Adult_20 from the [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) library, with its animations: [MIT license](Assets/Player/LICENSE.md).
 - Handy fields: `walkSpeed`, `runSpeed` and `jumpSpeed` on `PlayerWalk`; `distance`, `shoulder` and `lookSpeed` on `PlayerCamera`.
 
+## Weapons
+- `Weapons` adds itself to the player and handles choosing, aiming, firing and reloading. `LauncherPose` puts the launcher on his shoulder and his hands on the grips, on top of the walk animation.
+- `Rocket` flies straight and sets off an `Explosive` where it hits. A building starts splitting when a rocket is fired at it, or once you take aim at it with the right mouse button. The largest landmarks take up to about 7 seconds to split, and the hole appears when that is done.
+- Blasts throw cars, from charges too.
+- **Tools > Cedar Rally > Set Up Weapons** makes the prefabs in `Assets/Resources/Weapons` from the model: see [the credits](Assets/Resources/Weapons/CREDITS.md).
+
 ## Smashing through walls
 `CarRam` (added by `RallyCar`) splits a building as the car heads for it, then breaks what is in the way just before contact. Walls give way from 22 km/h straight on and cost some speed; a column takes about 52 km/h, or several hits. Raised floors stop the car.
 
 ## Things to tune
 | Where | Field | Effect |
 |---|---|---|
-| Explosive.cs | `radius`, `damage`, `pushSpeed` | Blast size, strength, throw |
+| Explosive.cs | `radius`, `damage`, `pushSpeed` | Blast size, strength, throw of a charge |
+| Rocket prefab | `radius`, `damage`, `pushSpeed`, `startSpeed`, `topSpeed` | The same for rockets, and how fast they fly |
+| Weapons.cs | `reloadSeconds` | Time between rockets |
+| Explosive.cs | `CarPush` | How hard blasts throw cars |
 | Alliant Tower object | `delayPerFloor` | Speed of the collapse wave. Near 0, a full collapse hits the debris cap at once and pieces vanish in mid-air |
 | Debris Manager object | `maxDebris`, `maxFragments` | Debris caps |
 | BreakableWall.cs | `FragmentHealth` | Higher means smaller holes |

@@ -1,0 +1,156 @@
+using AlliantTower;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace CedarRally
+{
+    public enum Weapon { Rockets, Charges }
+
+    /// <summary>
+    /// What the player fights buildings with. It adds itself to the player, so no scene needs it.
+    /// 1, 2 or the mouse wheel switch. Rockets work on foot and from the flying camera; ChargePlacer looks after the charges.
+    /// </summary>
+    [DefaultExecutionOrder(60)]                                                   // after the camera has moved
+    public class Weapons : MonoBehaviour
+    {
+        public static Weapons Instance { get; private set; }
+        static readonly string[] Names = { "Rocket launcher", "Charges" };
+
+        public float reloadSeconds = 1.6f;
+
+        Weapon selected;
+        /// <summary>The weapon in use. Someone in a car can only use charges.</summary>
+        public Weapon Now => player.Now == Player.State.InCar && !player.Flying ? Weapon.Charges : selected;
+        public static bool UsingCharges => !Instance || Instance.Now == Weapon.Charges;
+        public static string Label => Instance ? Names[(int)Instance.Now] : Names[1];
+        public bool Loaded => Time.time >= ready;
+        /// <summary>What the crosshair, or the mouse while flying, points at.</summary>
+        public Vector3 Target { get; private set; }
+
+        Player player;
+        PlayerCamera view;
+        LauncherPose launcher;
+        Camera cam;
+        Rocket rocket;
+        AudioClip launch;
+        float ready;
+        bool fire;
+        BreakableBuilding watched, solid;                                         // solid: what he points at, if it is a building still in one piece
+        float watchedSince;
+        const float SplitAfter = .25f;                                            // s of taking aim at a building before it is split, ready for the hit
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void Create()
+        {
+            SceneManager.sceneLoaded -= OnSceneLoaded;
+            SceneManager.sceneLoaded += OnSceneLoaded;
+            Arm();
+        }
+
+        static void OnSceneLoaded(Scene scene, LoadSceneMode mode) => Arm();
+
+        static void Arm()
+        {
+            var p = FindAnyObjectByType<Player>();
+            if (p && !p.GetComponent<Weapons>()) p.gameObject.AddComponent<Weapons>();
+        }
+
+        void Awake()
+        {
+            Instance = this;
+            player = GetComponent<Player>();
+            view = GetComponent<PlayerCamera>();
+            cam = player.fly.GetComponentInChildren<Camera>();
+            rocket = Resources.Load<Rocket>("Weapons/Rocket");
+            launch = GameAudio.Clip("rocket-launch");
+            launcher = gameObject.AddComponent<LauncherPose>();
+            Target = transform.position + transform.forward * 50;
+        }
+
+        public void Select(Weapon weapon) => selected = weapon;
+
+        void Update()
+        {
+            if (GameMenu.Open || !player.keyboard) return;
+            if (Now == Weapon.Rockets && Input.GetMouseButtonDown(0)) fire = true;
+            view.Zoomed = Now == Weapon.Rockets && player.Aiming && Input.GetMouseButton(1);
+            if (player.Now == Player.State.InCar && !player.Flying) return;
+            if (Input.GetKeyDown(KeyCode.Alpha1)) Select(Weapon.Rockets);
+            if (Input.GetKeyDown(KeyCode.Alpha2)) Select(Weapon.Charges);
+            if (Input.mouseScrollDelta.y != 0) Select((Weapon)(1 - (int)selected));
+        }
+
+        void LateUpdate()
+        {
+            bool onFoot = !player.Flying && player.Now == Player.State.OnFoot;
+            launcher.Held = selected == Weapon.Rockets && player.Now != Player.State.InCar;
+            launcher.RocketIn = Loaded;
+            if (onFoot || player.Flying) Aim(onFoot);
+            if (fire) Fire();
+            fire = false;
+        }
+
+        bool Aim(bool onFoot)
+        {
+            Ray ray = onFoot ? new Ray(view.Eye + view.Look * view.Reach, view.Look)   // where the view points, shaking aside
+                             : cam.ScreenPointToRay(Input.mousePosition);
+            bool found = Physics.Raycast(ray, out var hit, 1500f, Player.World, QueryTriggerInteraction.Ignore);
+            Target = found ? hit.point : ray.GetPoint(1500);
+            solid = null;
+            if (found) hit.collider.TryGetComponent(out solid);
+            var building = onFoot && view.Zoomed ? solid : null;
+            if (building != watched) { watched = building; watchedSince = Time.time; }
+            if (watched && Time.time > watchedSince + SplitAfter) watched.Prepare();
+            return found;
+        }
+
+        /// <summary>Sends a rocket at what the crosshair points at. Returns null if there is none to send, or if it went off at once.</summary>
+        public Rocket Fire()
+        {
+            bool onFoot = player.Aiming && launcher.Ready;
+            if (!Loaded || Now != Weapon.Rockets || !onFoot && !player.Flying) return null;
+            ready = Time.time + reloadSeconds;
+            if (Aim(onFoot))
+                foreach (var near in Physics.OverlapSphere(Target, rocket.radius))
+                    if (near.enabled && near.TryGetComponent(out BreakableBuilding building)) building.Prepare();   // so it is in pieces sooner
+            bool fused = solid;
+
+            Vector3 from = onFoot ? launcher.Nose : view.Eye + view.Look * 1.5f - player.fly.transform.up * .3f;
+            Vector3 way = (Target - from).normalized, ray = (Target - view.Eye).normalized;
+            if (onFoot) launcher.Kick();
+            if (GameAudio.Instance) GameAudio.Instance.Play(launch, from, 1, Random.Range(.96f, 1.04f), 25);
+            if (CameraShake.Instance) CameraShake.Instance.Shake(.45f, from);
+            if (onFoot && DustEmitter.Instance) DustEmitter.Instance.Backblast(launcher.Back, -launcher.Forward);
+
+            // The tube can poke through a wall, or past what he points at: then it goes off right there
+            var shot = Instantiate(rocket, from - way * Rocket.Nose, Quaternion.LookRotation(way));
+            shot.name = "Rocket";
+            if (fused) shot.Fuse = Vector3.Distance(from, Target);
+            Vector3 chest = onFoot ? transform.position + Vector3.up * 1.4f : view.Eye;
+            if (Physics.Linecast(chest, from, out var wall, Player.World, QueryTriggerInteraction.Ignore)) shot.Explode(wall.point + wall.normal * Rocket.StandOff);
+            else if (Vector3.Dot(Target - from, ray) < .1f) shot.Explode(Target - ray * Rocket.StandOff);
+            else return shot;
+            return null;
+        }
+
+        void OnGUI()
+        {
+            if (GameMenu.Open || !player.Aiming || Now != Weapon.Rockets) return;
+            float scale = GameMenu.ScaleGUI(), x = Screen.width / scale / 2, y = Screen.height / scale / 2;
+            GUI.color = new Color(1, 1, 1, .85f);
+            foreach (int side in new[] { -1, 1 })
+            {
+                GUI.DrawTexture(new Rect(x + side * 17 - 6, y - 1, 12, 2), Texture2D.whiteTexture);
+                GUI.DrawTexture(new Rect(x - 1, y + side * 17 - 6, 2, 12), Texture2D.whiteTexture);
+            }
+            if (!Loaded)
+            {
+                GUI.color = new Color(0, 0, 0, .5f);
+                GUI.DrawTexture(new Rect(x - 25, y + 34, 50, 4), Texture2D.whiteTexture);
+                GUI.color = new Color(1, .75f, .3f, .95f);
+                GUI.DrawTexture(new Rect(x - 25, y + 34, 50 * (1 - (ready - Time.time) / reloadSeconds), 4), Texture2D.whiteTexture);
+            }
+            GUI.color = Color.white;
+        }
+    }
+}
