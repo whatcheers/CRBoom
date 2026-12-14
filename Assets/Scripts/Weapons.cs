@@ -24,6 +24,11 @@ namespace CedarRally
         public static bool UsingCharges => !Instance || Instance.Now == Weapon.Charges;
         public static string Label => Instance ? Names[(int)Instance.Now] : Names[1];
         public bool Loaded => Time.time >= ready;
+        public float ReloadProgress => Loaded ? 1f : Mathf.Clamp01(1f - (ready - Time.time) / Mathf.Max(reloadSeconds, 0.01f));
+        public bool IsZoomed => view && view.Zoomed;
+        public bool AimedDestructible { get; private set; }
+        public string AimedTargetName { get; private set; }
+        public StructureGraph AimedStructure { get; private set; }
         /// <summary>What the crosshair, or the mouse while flying, points at.</summary>
         public Vector3 Target { get; private set; }
 
@@ -71,7 +76,7 @@ namespace CedarRally
 
         void Update()
         {
-            if (GameMenu.Open || !player.keyboard) return;
+            if (GameMenu.Open || GameHUD.BlocksGameplay || !player.keyboard) return;
             if (Now == Weapon.Rockets && Input.GetMouseButtonDown(0)) fire = true;
             view.Zoomed = Now == Weapon.Rockets && player.Aiming && Input.GetMouseButton(1);
             if (player.Now == Player.State.InCar && !player.Flying) return;
@@ -97,7 +102,29 @@ namespace CedarRally
             bool found = Physics.Raycast(ray, out var hit, 1500f, Player.World, QueryTriggerInteraction.Ignore);
             Target = found ? hit.point : ray.GetPoint(1500);
             solid = null;
-            if (found) hit.collider.TryGetComponent(out solid);
+            AimedDestructible = false;
+            AimedTargetName = null;
+            AimedStructure = null;
+            if (found)
+            {
+                if (hit.collider.TryGetComponent(out solid))
+                {
+                    AimedDestructible = true;
+                    AimedTargetName = solid.name;
+                    AimedStructure = solid.Graph;
+                }
+                else if (hit.collider.TryGetComponent(out Piece piece))
+                {
+                    AimedDestructible = true;
+                    AimedStructure = piece.Structure;
+                    AimedTargetName = piece.Structure ? piece.Structure.name.Replace(" (pieces)", "").Replace(" (breakable)", "") : piece.name;
+                }
+                else if (hit.collider.TryGetComponent(out Skywalk sky))
+                {
+                    AimedDestructible = true;
+                    AimedTargetName = sky.name;
+                }
+            }
             var building = onFoot && view.Zoomed ? solid : null;
             if (building != watched) { watched = building; watchedSince = Time.time; }
             if (watched && Time.time > watchedSince + SplitAfter) watched.Prepare();
@@ -131,26 +158,6 @@ namespace CedarRally
             else if (Vector3.Dot(Target - from, ray) < .1f) shot.Explode(Target - ray * Rocket.StandOff);
             else return shot;
             return null;
-        }
-
-        void OnGUI()
-        {
-            if (GameMenu.Open || !player.Aiming || Now != Weapon.Rockets) return;
-            float scale = GameMenu.ScaleGUI(), x = Screen.width / scale / 2, y = Screen.height / scale / 2;
-            GUI.color = new Color(1, 1, 1, .85f);
-            foreach (int side in new[] { -1, 1 })
-            {
-                GUI.DrawTexture(new Rect(x + side * 17 - 6, y - 1, 12, 2), Texture2D.whiteTexture);
-                GUI.DrawTexture(new Rect(x - 1, y + side * 17 - 6, 2, 12), Texture2D.whiteTexture);
-            }
-            if (!Loaded)
-            {
-                GUI.color = new Color(0, 0, 0, .5f);
-                GUI.DrawTexture(new Rect(x - 25, y + 34, 50, 4), Texture2D.whiteTexture);
-                GUI.color = new Color(1, .75f, .3f, .95f);
-                GUI.DrawTexture(new Rect(x - 25, y + 34, 50 * (1 - (ready - Time.time) / reloadSeconds), 4), Texture2D.whiteTexture);
-            }
-            GUI.color = Color.white;
         }
     }
 }

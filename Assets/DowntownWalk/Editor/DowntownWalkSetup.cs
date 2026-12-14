@@ -22,6 +22,25 @@ public class DowntownWalkImport : AssetPostprocessor
 
     void OnPreprocessTexture()
     {
+        if (assetPath.Replace('\\', '/').Contains("/Resources/UI/"))
+        {
+            var ui = (TextureImporter)assetImporter;
+            ui.npotScale = TextureImporterNPOTScale.None;
+            ui.wrapMode = TextureWrapMode.Clamp;
+            ui.mipmapEnabled = false;
+            ui.maxTextureSize = 2048;
+            return;
+        }
+        if (assetPath.Replace('\\', '/').Contains("/Resources/CityLife/"))
+        {
+            var cl = (TextureImporter)assetImporter;
+            cl.npotScale = TextureImporterNPOTScale.None;
+            cl.wrapMode = TextureWrapMode.Clamp;
+            cl.mipmapEnabled = true;
+            cl.anisoLevel = 8;
+            cl.maxTextureSize = 1024;
+            return;
+        }
         if (!InDowntownFolder(assetPath, out _)) return;
         var ti = (TextureImporter)assetImporter;
         string n = Path.GetFileNameWithoutExtension(assetPath);
@@ -36,6 +55,7 @@ public class DowntownWalkImport : AssetPostprocessor
             ti.textureCompression = TextureImporterCompression.Uncompressed;
         }
         if (n.StartsWith("Detail_")) { ti.wrapMode = TextureWrapMode.Repeat; ti.anisoLevel = 8; }
+        if (n.StartsWith("Ground_")) { ti.wrapMode = TextureWrapMode.Repeat; ti.anisoLevel = 8; }
         if (n.StartsWith("Facade_") && !n.EndsWith("_MetallicSmoothness"))
         {
             ti.alphaSource = TextureImporterAlphaSource.FromInput;   // alpha = detail mask, not transparency
@@ -100,9 +120,9 @@ public static class DowntownWalkSetup
             int n = 0;
             foreach (var s in list.materials)
             {
-                // Reuse shared root materials (Ground_*, Tree_*) if we are in a child tile folder
+                // Reuse shared root materials (Ground_*, Prop_*) if we are in a child tile folder
                 Material m = null;
-                if (dir != "Assets/DowntownWalk" && (s.name.StartsWith("Ground_") || s.name.StartsWith("Tree_")))
+                if (dir != "Assets/DowntownWalk" && (s.name.StartsWith("Ground_") || s.name.StartsWith("Prop_")))
                     m = AssetDatabase.LoadAssetAtPath<Material>("Assets/DowntownWalk/Materials/" + s.name + ".mat");
                 if (m == null) m = Build(s, dir, pipe, matDir + "/" + s.name + ".mat");
                 importer.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), s.name), m);

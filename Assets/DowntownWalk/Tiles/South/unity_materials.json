@@ -78,6 +78,61 @@
    "emission_strength": 0.0
   },
   {
+   "name": "Facade_South_Siding_7",
+   "albedo": "Facade_South_Siding_7",
+   "msmap": "Facade_South_Siding_7_MetallicSmoothness",
+   "detail": "Detail_Siding",
+   "detail_mask": true,
+   "metallic": 0.0,
+   "smoothness": 1.0,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Facade_South_Siding_8",
+   "albedo": "Facade_South_Siding_8",
+   "msmap": "Facade_South_Siding_8_MetallicSmoothness",
+   "detail": "Detail_Siding",
+   "detail_mask": true,
+   "metallic": 0.0,
+   "smoothness": 1.0,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Facade_South_Siding_9",
+   "albedo": "Facade_South_Siding_9",
+   "msmap": "Facade_South_Siding_9_MetallicSmoothness",
+   "detail": "Detail_Siding",
+   "detail_mask": true,
+   "metallic": 0.0,
+   "smoothness": 1.0,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Facade_South_Siding_10",
+   "albedo": "Facade_South_Siding_10",
+   "msmap": "Facade_South_Siding_10_MetallicSmoothness",
+   "detail": "Detail_Siding",
+   "detail_mask": true,
+   "metallic": 0.0,
+   "smoothness": 1.0,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Facade_South_Siding_11",
+   "albedo": "Facade_South_Siding_11",
+   "msmap": "Facade_South_Siding_11_MetallicSmoothness",
+   "detail": "Detail_Siding",
+   "detail_mask": true,
+   "metallic": 0.0,
+   "smoothness": 1.0,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
    "name": "Facade_South_Ribbed_1",
    "albedo": "Facade_South_Ribbed_1",
    "msmap": "Facade_South_Ribbed_1_MetallicSmoothness",
@@ -109,6 +164,39 @@
    "smoothness": 0.05,
    "emission": "",
    "emission_strength": 0.0
+  },
+  {
+   "name": "Detailed_Facade_South",
+   "albedo": "Palette_Facades_South",
+   "msmap": "",
+   "detail": "Detail_Brick",
+   "detail_mask": false,
+   "metallic": 0.0,
+   "smoothness": 0.05,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Detailed_Glass_South",
+   "albedo": "Palette_Glass_South",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.35,
+   "smoothness": 0.88,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Street_signs_South",
+   "albedo": "Street_signs_South",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.0,
+   "smoothness": 0.5,
+   "emission": "Street_signs_South",
+   "emission_strength": 0.25
   },
   {
    "name": "Ground_Riverbed",
@@ -276,19 +364,19 @@
    "emission_strength": 0.0
   },
   {
-   "name": "Tree_Trunk",
-   "albedo": "Tree_Trunk",
+   "name": "Prop_Metal",
+   "albedo": "Prop_Metal",
    "msmap": "",
    "detail": "",
    "detail_mask": false,
    "metallic": 0.0,
-   "smoothness": 0.05,
+   "smoothness": 0.4,
    "emission": "",
    "emission_strength": 0.0
   },
   {
-   "name": "Tree_Canopy",
-   "albedo": "Tree_Canopy",
+   "name": "Prop_Wood",
+   "albedo": "Prop_Wood",
    "msmap": "",
    "detail": "",
    "detail_mask": false,

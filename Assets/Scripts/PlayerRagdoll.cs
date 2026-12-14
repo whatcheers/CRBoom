@@ -172,11 +172,20 @@ namespace CedarRally
             stillSince = Time.time;
         }
 
+        /// <summary>Cancels ragdoll immediately when teleporting out of fly mode.</summary>
+        public void ResetStanding()
+        {
+            gettingUp = -1;
+            GoLimp(false);
+            for (int i = 0; i < bones.Length; i++) bones[i].localPosition = rest[i];
+            clips.enabled = true;
+        }
+
         void FixedUpdate()
         {
             if (player.Now == Player.State.OnFoot) LookForHits();
             if (player.Now != Player.State.Down) return;
-            if (Pelvis.position.y < walk.Safe.y - 15 || walk.InRiver(Pelvis.position)) { GetUp(walk.Safe); return; }
+            if (walk.FellOutOfWorld(Pelvis.position) || walk.InRiver(Pelvis.position)) { GetUp(walk.Safe); return; }
             if (parts[0].linearVelocity.magnitude > StillSpeed) stillSince = Time.time;
             float down = Time.time - downSince;
             if (down > AtLeast && (Time.time - stillSince > StillFor || down > AtMost)) GetUp(StandingRoom(Pelvis.position));

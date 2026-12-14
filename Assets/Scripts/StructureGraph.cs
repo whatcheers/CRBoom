@@ -29,13 +29,25 @@ namespace AlliantTower
         struct Fall { public float time; public Piece piece; public Vector3 lean; }
         class Storey { public Vector3 middle, lostAt; public float reach; public int columns, walls, columnsLost, wallsLost; public bool failed; }
 
+        public static int TotalBrokenPieces { get; private set; }
+        public static int DamagedBuildings { get; private set; }
+        public static StructureGraph LastDamaged { get; private set; }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() { TotalBrokenPieces = 0; DamagedBuildings = 0; LastDamaged = null; }
+
+        static StructureGraph()
+        {
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded += (_, __) => { TotalBrokenPieces = 0; DamagedBuildings = 0; LastDamaged = null; };
+        }
+
         SupportSolver solver;
         readonly List<int> unsupported = new List<int>();
         readonly List<Fall> falling = new List<Fall>();
         readonly SortedDictionary<int, Storey> storeys = new SortedDictionary<int, Storey>();
-        bool dirty;
+        bool dirty, everDamaged;
 
-        public int Standing => solver.IntactCount;
+        public int Standing => solver != null ? solver.IntactCount : pieces.Length;
 
         void Awake() { if (pieces.Length > 0) Init(pieces); }
 
@@ -65,6 +77,9 @@ namespace AlliantTower
         {
             if (!solver.Remove(p.Index)) return;                                  // it was already on its way down
             dirty = true;
+            TotalBrokenPieces++;
+            if (!everDamaged) { everDamaged = true; DamagedBuildings++; }
+            LastDamaged = this;
             if (p.kind == PieceKind.Column)
             {
                 storeys[p.floor].columnsLost++;

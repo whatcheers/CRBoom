@@ -7,6 +7,16 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Detailed_Facade_South
+    second: {fileID: 2100000, guid: f2d68ca38db07d545b86cc1d465bafc4, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Detailed_Glass_South
+    second: {fileID: 2100000, guid: a3d6f35e31e402e4faea8be3ea2485bc, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Facade_South_Brick_1
     second: {fileID: 2100000, guid: 156370d0b92cffc4e9d58ae596cd954d, type: 2}
   - first:
@@ -17,6 +27,11 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Facade_South_Panels_2
+    second: {fileID: 2100000, guid: d2a4a7fc468b7de4f8d22973472c4da9, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Facade_South_Ribbed_1
     second: {fileID: 2100000, guid: 9e42380426b42ee42a81e3d0c607abf5, type: 2}
   - first:
@@ -24,6 +39,16 @@ ModelImporter:
       assembly: UnityEngine.CoreModule
       name: Facade_South_Siding_1
     second: {fileID: 2100000, guid: b105136432e0c534c89b22bc59ee1825, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Facade_South_Siding_10
+    second: {fileID: 2100000, guid: 355d9d85ee5f3ab4bbee89ea68f4e0cf, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Facade_South_Siding_11
+    second: {fileID: 2100000, guid: 07b1820e4d8bde4419a0fa12780a9609, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
@@ -49,6 +74,21 @@ ModelImporter:
       assembly: UnityEngine.CoreModule
       name: Facade_South_Siding_6
     second: {fileID: 2100000, guid: c3ff0e8377ae4a046993a583b559e5a0, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Facade_South_Siding_7
+    second: {fileID: 2100000, guid: d0290d70ca574ef4ba3568a29142ee5f, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Facade_South_Siding_8
+    second: {fileID: 2100000, guid: 42e89d090f61fd14798fae04bba56def, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Facade_South_Siding_9
+    second: {fileID: 2100000, guid: e93fb516e5df00f49b91bee5e6cd1d2a, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
@@ -127,8 +167,23 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Prop_Metal
+    second: {fileID: 2100000, guid: ad9bf11c7adb4a147a71c4157123617e, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Prop_Wood
+    second: {fileID: 2100000, guid: b7abd0c07a8eae245b45bb5bd166b10b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Roofs_South
     second: {fileID: 2100000, guid: 2b4765410d97c7140be2180c7c967536, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Street_signs_South
+    second: {fileID: 2100000, guid: 9501e882cd4944b4189bcc3a74807099, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule

@@ -7,6 +7,16 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Detailed_Facade_Southeast
+    second: {fileID: 2100000, guid: 63cdd797f336bb94b84f7677c202a32b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Detailed_Glass_Southeast
+    second: {fileID: 2100000, guid: 594e4b0ba8deaf941b3ce718fa158b6b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Facade_Southeast_Brick_1
     second: {fileID: 2100000, guid: 004abf441b9584743b668790e196788c, type: 2}
   - first:
@@ -107,8 +117,23 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Prop_Metal
+    second: {fileID: 2100000, guid: ad9bf11c7adb4a147a71c4157123617e, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Prop_Wood
+    second: {fileID: 2100000, guid: b7abd0c07a8eae245b45bb5bd166b10b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Roofs_Southeast
     second: {fileID: 2100000, guid: c4b3d9065c2a68f4c950f82f3829af1b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Street_signs_Southeast
+    second: {fileID: 2100000, guid: 421e1ee147aef4f418c7af9272c401c7, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule

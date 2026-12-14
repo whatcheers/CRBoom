@@ -54,7 +54,7 @@ namespace CedarRally
 
         void Update()
         {
-            if (GameMenu.Open || !player.keyboard) return;
+            if (GameMenu.Open || GameHUD.BlocksGameplay || !player.keyboard) return;
             float turn = lookSpeed * Mathf.Lerp(1, zoomView, zoom);
             Yaw += Input.GetAxisRaw("Mouse X") * turn;
             Pitch = Mathf.Clamp(Pitch - Input.GetAxisRaw("Mouse Y") * turn, -70, 75);

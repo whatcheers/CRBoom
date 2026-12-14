@@ -16,7 +16,7 @@ namespace AlliantTower
 
         void Update()
         {
-            if (GameMenu.Open) return;
+            if (GameMenu.Open || GameHUD.BlocksGameplay) return;
             if (Input.GetMouseButton(1))
             {
                 yaw += Input.GetAxisRaw("Mouse X") * lookSpeed;

@@ -8,10 +8,13 @@ namespace AlliantTower
     /// <summary>Left click sticks a charge on the building, F sets them off in the order placed. On foot it goes where the crosshair points. While flying, Space sets them off too, and R starts over.</summary>
     public class ChargePlacer : MonoBehaviour
     {
+        public static ChargePlacer Instance { get; private set; }
         public Camera cam;
         public StructureGraph structure;
         public Material chargeMaterial;
         public float secondsBetweenBlasts = .06f;
+
+        public int ArmedCount => charges.Count;
 
         FlyCamera fly;                                                            // switched off while walking or driving
         bool Flying => !fly || fly.enabled;
@@ -21,6 +24,7 @@ namespace AlliantTower
 
         void Awake()
         {
+            Instance = this;
             fly = cam.GetComponentInParent<FlyCamera>();
             QualitySettings.shadowDistance = 500f;
             Time.maximumDeltaTime = .1f;                                          // slow down instead of spiralling when physics gets heavy
@@ -28,7 +32,7 @@ namespace AlliantTower
 
         void Update()
         {
-            if (GameMenu.Open) return;
+            if (GameMenu.Open || GameHUD.BlocksGameplay) return;
             charges.RemoveAll(c => !c);                                           // gone along with the debris it was stuck to
             if (Input.GetMouseButtonDown(0) && !Input.GetMouseButton(1) && CedarRally.Weapons.UsingCharges) Place();
             if ((Input.GetKeyDown(KeyCode.F) || Flying && Input.GetKeyDown(KeyCode.Space)) && charges.Count > 0)
@@ -72,19 +76,6 @@ namespace AlliantTower
                 e.Detonate();
                 yield return new WaitForSeconds(secondsBetweenBlasts);
             }
-        }
-
-        void OnGUI()
-        {
-            int debris = DebrisManager.Instance ? DebrisManager.Instance.Count : 0;
-            GameMenu.ScaleGUI();
-            GUI.Box(new Rect(10, 10, 500, 88), GUIContent.none);
-            GUI.Label(new Rect(20, 16, 485, 80),
-                $"Left click: {(CedarRally.Weapons.UsingCharges ? "place charge     F: detonate" : "fire rocket")}     1/2: weapon     Tab: fly / back     Esc: menu\n" +
-                (!Flying ? Walker ? "WASD: walk     Shift: run     Space: jump     E: get in a car     Right mouse: aim\n\n"
-                                  : "WASD: drive     Space: brake     Shift: handbrake     R: flip     E: get out\n\n"
-                         : "Hold right mouse: look     WASD, Q/E: fly     Shift: fast     R: restart city\n\n") +
-                $"{CedarRally.Weapons.Label}     Charges {charges.Count}     Standing {structure.Standing}/{structure.pieces.Length}     Debris {debris}");
         }
     }
 }

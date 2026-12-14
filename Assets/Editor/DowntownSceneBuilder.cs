@@ -46,6 +46,7 @@ namespace AlliantTower.EditorTools
             city.transform.rotation = Quaternion.Euler(0, 180, 0);                // the FBX comes in facing south; this makes +Z north
             foreach (var r in city.GetComponentsInChildren<MeshRenderer>())
             {
+                if (r.name.StartsWith("Trees")) { r.gameObject.SetActive(false); continue; }
                 if (r.name != "River" && !NoCollider.Any(n => r.name.StartsWith(n))) r.gameObject.AddComponent<MeshCollider>();
             }
             var extraTiles = InstantiateTiles(scene);
@@ -156,7 +157,10 @@ namespace AlliantTower.EditorTools
                 tile.name = TilePrefix + System.IO.Path.GetFileNameWithoutExtension(fbx);
                 tile.transform.SetPositionAndRotation(Vector3.zero, Quaternion.Euler(0, 180, 0));
                 foreach (var r in tile.GetComponentsInChildren<MeshRenderer>())
+                {
+                    if (r.name.StartsWith("Trees")) { r.gameObject.SetActive(false); continue; }
                     if (r.name != "River" && !NoCollider.Any(n => r.name.StartsWith(n))) r.gameObject.AddComponent<MeshCollider>();
+                }
                 list.Add(tile);
             }
             return list;
@@ -182,7 +186,7 @@ namespace AlliantTower.EditorTools
                 if (hasBounds) bounds.Add(tileBounds);
 
                 var blds = tile.GetComponentsInChildren<MeshRenderer>()
-                    .Where(r => r.sharedMaterials.Any(m => m && m.name.StartsWith("Facade_")))
+                    .Where(r => r.sharedMaterials.Any(m => m && (m.name.StartsWith("Facade_") || m.name.StartsWith("Detailed_Facade_"))))
                     .Select(r =>
                     {
                         var b = r.gameObject.AddComponent<BreakableBuilding>();
@@ -199,7 +203,7 @@ namespace AlliantTower.EditorTools
             Debug.Log($"Downtown Walk: loaded {tiles.Count} extra tile(s) with {totalBld} breakable buildings.");
         }
 
-        // Lowers Far terrain vertices under any loaded extra tile so the coarse 40 m grid never pokes through detailed streets
+        // Removes Far terrain triangles overlapping any loaded extra tile so the coarse 40 m grid never pokes through streets or edges
         static void CutFarTerrain(Transform city, List<Bounds> tileBounds, MeshStore store)
         {
             if (!city || tileBounds.Count == 0) return;
@@ -210,27 +214,42 @@ namespace AlliantTower.EditorTools
             var src = mf.sharedMesh;
             var mesh = Object.Instantiate(src);
             var verts = mesh.vertices;
-            int lowered = 0;
-            for (int i = 0; i < verts.Length; i++)
+            var worldVerts = new Vector3[verts.Length];
+            for (int i = 0; i < verts.Length; i++) worldVerts[i] = farTr.TransformPoint(verts[i]);
+
+            bool Inside(Vector3 wp, float inset)
             {
-                Vector3 wp = farTr.TransformPoint(verts[i]);
                 foreach (var b in tileBounds)
-                {
-                    if (wp.x >= b.min.x + 2f && wp.x <= b.max.x - 2f && wp.z >= b.min.z + 2f && wp.z <= b.max.z - 2f)
-                    {
-                        wp.y -= 12f;
-                        verts[i] = farTr.InverseTransformPoint(wp);
-                        lowered++;
-                        break;
-                    }
-                }
+                    if (wp.x >= b.min.x + inset && wp.x <= b.max.x - inset && wp.z >= b.min.z + inset && wp.z <= b.max.z - inset)
+                        return true;
+                return false;
             }
-            mesh.vertices = verts;
+
+            int removed = 0;
+            for (int s = 0; s < mesh.subMeshCount; s++)
+            {
+                var tris = mesh.GetTriangles(s);
+                var kept = new List<int>(tris.Length);
+                for (int i = 0; i < tris.Length; i += 3)
+                {
+                    Vector3 a = worldVerts[tris[i]], b = worldVerts[tris[i + 1]], c = worldVerts[tris[i + 2]];
+                    Vector3 mid = (a + b + c) * (1f / 3f);
+                    if (Inside(mid, 0f) || Inside(a, 1f) || Inside(b, 1f) || Inside(c, 1f))
+                    {
+                        removed++;
+                        continue;
+                    }
+                    kept.Add(tris[i]);
+                    kept.Add(tris[i + 1]);
+                    kept.Add(tris[i + 2]);
+                }
+                mesh.SetTriangles(kept, s);
+            }
             mesh.RecalculateBounds();
             mf.sharedMesh = store ? Save(mesh, "Far terrain (cut)", store) : mesh;
             var mc = farTr.GetComponent<MeshCollider>();
             if (mc) mc.sharedMesh = mf.sharedMesh;
-            Debug.Log($"CutFarTerrain: lowered {lowered} Far terrain vertices under {tileBounds.Count} extra tile(s).");
+            Debug.Log($"CutFarTerrain: removed {removed} Far terrain triangles under {tileBounds.Count} extra tile(s).");
         }
 
         [MenuItem("Alliant Tower/Refresh City Tiles In Open Scene")]
@@ -245,6 +264,14 @@ namespace AlliantTower.EditorTools
                 else if (root.name.StartsWith("downtown_cedar_rapids")) city = root.transform;
             }
             var store = AssetDatabase.LoadAssetAtPath<MeshStore>(MeshPath);
+            if (city)
+            {
+                foreach (var mf in city.GetComponentsInChildren<MeshFilter>())
+                {
+                    var mc = mf.GetComponent<MeshCollider>();
+                    if (mc && mf.sharedMesh) mc.sharedMesh = mf.sharedMesh;
+                }
+            }
             var extraTiles = InstantiateTiles(scene);
             Physics.SyncTransforms();
             SetupExtraTiles(extraTiles, city, store);

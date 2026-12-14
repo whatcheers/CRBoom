@@ -31,6 +31,8 @@ namespace CedarRally
         public State Now { get; private set; }
         public bool Flying { get; private set; }
         public RallyCar Car { get; private set; }
+        public RallyCar NearCar => near;
+        public RallyCar[] AllCars => cars;
         public bool Aiming => Now == State.OnFoot && !Flying;
         public Vector3 Position => Now == State.InCar && Car ? Car.transform.position : Now == State.Down ? ragdoll.Pelvis.position : transform.position;
 
@@ -66,10 +68,15 @@ namespace CedarRally
 
         void Update()
         {
-            bool locked = keyboard && !GameMenu.Open && !Flying && Now != State.InCar;
+            bool blocked = GameMenu.Open || GameHUD.BlocksGameplay;
+            bool locked = keyboard && !blocked && !Flying && Now != State.InCar;
             Cursor.lockState = locked ? CursorLockMode.Locked : CursorLockMode.None;
             Cursor.visible = !locked;
-            if (GameMenu.Open) return;
+            if (blocked)
+            {
+                walk.ReadKeyboard(false);
+                return;
+            }
 
             if (Now != State.GettingIn) near = Now == State.OnFoot ? NearestCar() : null;
             if (!keyboard) return;
@@ -81,7 +88,33 @@ namespace CedarRally
         public void ToggleFly()
         {
             Flying = !Flying;
+            if (!Flying) DropAtFly();
             Apply();
+        }
+
+        void DropAtFly()
+        {
+            if (!fly) return;
+            Vector3 spot = fly.transform.position;
+            float yaw = fly.transform.eulerAngles.y;
+
+            // If flying just above a floor/roof, make sure feet don't clip into the surface
+            if (Physics.Raycast(spot + Vector3.up * .5f, Vector3.down, out var nearHit, .75f, World, QueryTriggerInteraction.Ignore))
+                spot.y = Mathf.Max(spot.y, nearHit.point.y + .05f);
+
+            if (Now == State.InCar && Car)
+            {
+                Car.occupied = Car.playerControl = false;
+                Car = null;
+                Show(true);
+            }
+            if (Now == State.Down || ragdoll.Rising) ragdoll.ResetStanding();
+            if (Now == State.GettingIn) walk.Stop();
+
+            Now = State.OnFoot;
+            transform.rotation = Quaternion.Euler(0, yaw, 0);
+            walk.Place(spot, Vector3.zero);
+            shoulder.Face(yaw);
         }
 
         /// <summary>Gets in the nearest car, or out of this one.</summary>
@@ -206,12 +239,33 @@ namespace CedarRally
         public static bool Clear(Vector3 feet) => !Physics.CheckCapsule(feet + Vector3.up * (PlayerWalk.Radius + .15f),
             feet + Vector3.up * (PlayerWalk.Height - PlayerWalk.Radius), PlayerWalk.Radius, World, QueryTriggerInteraction.Ignore);
 
-        void OnGUI()
+        /// <summary>Teleports the player (or active car / fly camera) to a Cedar Rapids world XZ coordinate.</summary>
+        public void TeleportTo(Vector3 targetXZ, float yaw = 0f)
         {
-            if (GameMenu.Open || !Aiming) return;
-            float scale = GameMenu.ScaleGUI(), x = Screen.width / scale / 2, y = Screen.height / scale / 2;
-            GUI.DrawTexture(new Rect(x - 2, y - 2, 4, 4), Texture2D.whiteTexture);
-            if (near) GUI.Box(new Rect(x - 70, y + 90, 140, 26), "E: get in");
+            Vector3 probe = new Vector3(targetXZ.x, 220f, targetXZ.z);
+            Vector3 ground = new Vector3(targetXZ.x, 5f, targetXZ.z);
+            if (Physics.Raycast(probe, Vector3.down, out var hit, 320f, World, QueryTriggerInteraction.Ignore))
+                ground = hit.point;
+
+            if (Flying && fly)
+            {
+                fly.transform.SetPositionAndRotation(ground + Vector3.up * 32f, Quaternion.Euler(22f, yaw, 0f));
+                fly.SendMessage("Start");
+                return;
+            }
+            if (Now == State.InCar && Car)
+            {
+                var rb = Car.GetComponent<Rigidbody>();
+                if (rb) { rb.linearVelocity = Vector3.zero; rb.angularVelocity = Vector3.zero; }
+                Car.transform.SetPositionAndRotation(ground + Vector3.up * (RallyCarSpawner.RideHeight + 0.45f), Quaternion.Euler(0f, yaw, 0f));
+                return;
+            }
+            if (Now == State.Down || ragdoll.Rising) ragdoll.ResetStanding();
+            if (Now == State.GettingIn) walk.Stop();
+            Now = State.OnFoot;
+            transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+            walk.Place(ground + Vector3.up * 0.15f, Vector3.zero, ground + Vector3.up * 0.15f);
+            shoulder.Face(yaw);
         }
     }
 }

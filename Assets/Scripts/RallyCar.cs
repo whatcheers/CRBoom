@@ -130,6 +130,12 @@ namespace CedarRally
         void Update()
         {
             if (!playerControl) return;
+            if (AlliantTower.GameMenu.Open || AlliantTower.GameHUD.BlocksGameplay)
+            {
+                throttle = steer = handbrake = 0f;
+                brake = 0.5f;
+                return;
+            }
 
             float v = Input.GetAxis("Vertical");
             float fwdSpeed = rb != null ? Vector3.Dot(rb.linearVelocity, transform.forward) : 0f;

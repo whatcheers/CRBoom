@@ -11,7 +11,7 @@ namespace CedarRally
     {
         public const float Height = 1.8f, Radius = .3f;
         const float HardLanding = 8.8f;                                           // m/s, a fall of about 4 m
-        const float LostBelow = 15f;                                              // this far under the last safe spot, he has left the city
+        const float VoidY = -50f;                                                 // below any ground or riverbed in the city
 
         public float walkSpeed = 1.8f, runSpeed = 5.5f, jumpSpeed = 4.3f, turnSpeed = 12f;
         [Tooltip("Metres covered by one loop of the clip.")]
@@ -30,7 +30,7 @@ namespace CedarRally
         AnimationState idle, walk, running;
         Player player;
         PlayerCamera view;
-        Renderer river;
+        Renderer[] rivers;
         Vector3 velocity;
         float pace, phase, air, nextSafe;
         bool backwards, shuffling;
@@ -59,8 +59,7 @@ namespace CedarRally
             Safe = transform.position;
             feet = GetComponentsInChildren<Transform>().Where(t => t.name == "Bip01 L Foot" || t.name == "Bip01 R Foot").ToArray();
             steps = GameAudio.Clips("step");
-            var r = GameObject.Find("River");
-            if (r) river = r.GetComponent<Renderer>();
+            rivers = FindObjectsByType<Renderer>(FindObjectsInactive.Exclude).Where(r => r.name == "River").ToArray();
         }
 
         AnimationState Use(string name, float weight)
@@ -81,13 +80,18 @@ namespace CedarRally
             if (active && Input.GetKeyDown(KeyCode.Space)) jump = true;
         }
 
-        public void Place(Vector3 at, Vector3 speed)
+        public void Place(Vector3 at, Vector3 speed, Vector3? newSafe = null)
         {
             body.enabled = false;
             transform.position = at;
             body.enabled = true;
             velocity = speed;
             air = 0;
+            if (newSafe.HasValue)
+            {
+                Safe = newSafe.Value;
+                nextSafe = Time.time + .5f;
+            }
         }
 
         public void Stop()
@@ -159,7 +163,7 @@ namespace CedarRally
             if (!body.isGrounded) air += dt;
             else if (-fall > HardLanding) { player.Knock(new Vector3(flat.x, -2, flat.z)); return; }
             else { air = 0; velocity.y = -3; Remember(); }
-            if (transform.position.y < Safe.y - LostBelow || InRiver(transform.position)) Place(Safe, Vector3.zero);
+            if (FellOutOfWorld(transform.position) || InRiver(transform.position)) Place(Safe, Vector3.zero);
         }
 
         void Turn(Vector3 toward, float dt) =>
@@ -190,11 +194,21 @@ namespace CedarRally
                 && !hit.rigidbody && !hit.collider.GetComponent<Piece>() && !hit.collider.GetComponent<BreakableBuilding>()) Safe = transform.position;
         }
 
+        public bool FellOutOfWorld(Vector3 at) =>
+            at.y < VoidY && !Physics.Raycast(at + Vector3.up, Vector3.down, 500f, Player.World, QueryTriggerInteraction.Ignore);
+
         public bool InRiver(Vector3 at)
         {
-            if (!river) return false;
-            Bounds b = river.bounds;
-            return at.y < b.max.y - 1.2f && at.x > b.min.x && at.x < b.max.x && at.z > b.min.z && at.z < b.max.z;
+            if (rivers == null || rivers.Length == 0) return false;
+            for (int i = 0; i < rivers.Length; i++)
+            {
+                var r = rivers[i];
+                if (!r) continue;
+                Bounds b = r.bounds;
+                if (at.y < b.max.y - 1.2f && at.x > b.min.x && at.x < b.max.x && at.z > b.min.z && at.z < b.max.z)
+                    return true;
+            }
+            return false;
         }
 
         void Animate(float dt)
