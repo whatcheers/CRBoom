@@ -7,6 +7,7 @@ namespace CedarRally
     /// The person you play as. Decides whether he is walking, driving or knocked down, and what the camera follows.
     /// E gets in and out of cars, Tab switches to the free-fly camera and back.
     /// </summary>
+    [DefaultExecutionOrder(-10)]
     [RequireComponent(typeof(PlayerWalk), typeof(PlayerRagdoll), typeof(PlayerCamera))]
     public class Player : MonoBehaviour
     {

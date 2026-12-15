@@ -271,20 +271,15 @@ namespace AlliantTower
                 wasInWater[car] = inW;
             }
 
-            // Player on foot: gentle water wade / buoyancy & splash
+            // Player on foot: splash on entering Cedar River (wading/buoyancy handled in PlayerWalk.Walk)
             var player = Player.Instance;
-            if (player && player.gameObject.activeInHierarchy)
+            if (player && player.gameObject.activeInHierarchy && player.Now == Player.State.OnFoot)
             {
-                var cc = player.GetComponent<CharacterController>();
                 Vector3 pos = player.transform.position;
                 bool inW = SampleWaterY(pos, out float wy) && pos.y < wy + 0.1f;
                 wasInWater.TryGetValue(player, out bool prevP);
-                if (inW)
-                {
-                    if (!prevP) Splash(new Vector3(pos.x, wy, pos.z), 0.9f);
-                    if (cc && pos.y < wy - 0.85f)
-                        cc.Move(Vector3.up * ((wy - 0.85f - pos.y) * 6f * Time.fixedDeltaTime));
-                }
+                if (inW && !prevP)
+                    Splash(new Vector3(pos.x, wy, pos.z), 0.9f);
                 wasInWater[player] = inW;
             }
         }

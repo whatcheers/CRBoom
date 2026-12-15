@@ -30,7 +30,6 @@ namespace CedarRally
         AnimationState idle, walk, running;
         Player player;
         PlayerCamera view;
-        Renderer[] rivers;
         Vector3 velocity;
         float pace, phase, air, nextSafe;
         bool backwards, shuffling;
@@ -59,7 +58,6 @@ namespace CedarRally
             Safe = transform.position;
             feet = GetComponentsInChildren<Transform>().Where(t => t.name == "Bip01 L Foot" || t.name == "Bip01 R Foot").ToArray();
             steps = GameAudio.Clips("step");
-            rivers = FindObjectsByType<Renderer>(FindObjectsInactive.Exclude).Where(r => r.name == "River").ToArray();
         }
 
         AnimationState Use(string name, float weight)
@@ -140,8 +138,10 @@ namespace CedarRally
 
         void Walk(float dt)
         {
+            bool wading = InWater(transform.position, out float waterY);
             Vector2 want = Vector2.ClampMagnitude(move, 1);
-            Vector3 go = Quaternion.Euler(0, view.Yaw, 0) * new Vector3(want.x, 0, want.y) * (run ? runSpeed : walkSpeed);
+            float maxSpeed = (run ? runSpeed : walkSpeed) * (wading ? 0.65f : 1f);
+            Vector3 go = Quaternion.Euler(0, view.Yaw, 0) * new Vector3(want.x, 0, want.y) * maxSpeed;
             bool ground = body.isGrounded;
             Vector3 flat = Vector3.MoveTowards(new Vector3(velocity.x, 0, velocity.z), go, (ground ? 22 : 5) * dt);
             float fall = velocity.y;
@@ -150,6 +150,11 @@ namespace CedarRally
             else if (fall == -3) fall = 0;                                        // stepped off an edge
             jump = false;
             fall += Physics.gravity.y * dt;
+            if (wading && transform.position.y < waterY - 0.85f)
+            {
+                float targetVy = (waterY - 0.85f - transform.position.y) * 6f;
+                fall = Mathf.Max(fall, targetVy);
+            }
             velocity = new Vector3(flat.x, fall, flat.z);
             bool moving = go.sqrMagnitude > .01f;
             if (aimYaw.HasValue) TurnToAim(moving, go, aimYaw.Value, dt);
@@ -190,6 +195,7 @@ namespace CedarRally
         {
             if (Time.time < nextSafe) return;
             nextSafe = Time.time + .5f;
+            if (InWater(transform.position, out _)) return;
             if (Physics.Raycast(transform.position + Vector3.up, Vector3.down, out var hit, 1.5f, Player.World)
                 && !hit.rigidbody && !hit.collider.GetComponent<Piece>() && !hit.collider.GetComponent<BreakableBuilding>()) Safe = transform.position;
         }
@@ -199,15 +205,16 @@ namespace CedarRally
 
         public bool InRiver(Vector3 at)
         {
-            if (rivers == null || rivers.Length == 0) return false;
-            for (int i = 0; i < rivers.Length; i++)
-            {
-                var r = rivers[i];
-                if (!r) continue;
-                Bounds b = r.bounds;
-                if (at.y < b.max.y - 1.2f && at.x > b.min.x && at.x < b.max.x && at.z > b.min.z && at.z < b.max.z)
-                    return true;
-            }
+            var rp = RiverPhysics.Instance;
+            return rp != null && rp.SampleWaterY(at, out float wy) && at.y < wy - 1.2f;
+        }
+
+        bool InWater(Vector3 at, out float waterY)
+        {
+            var rp = RiverPhysics.Instance;
+            if (rp != null && rp.SampleWaterY(at, out waterY) && at.y < waterY + 0.1f)
+                return true;
+            waterY = 0f;
             return false;
         }
 
