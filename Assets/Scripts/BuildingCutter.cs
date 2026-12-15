@@ -556,7 +556,11 @@ namespace AlliantTower
             foreach (var (a, b) in new[] { (i, k), (i + 1, k), (i, k + 1), (i + 1, k + 1) })
                 if (columns[a, b] >= 0) p.restsOn.Add(columns[a, b]);
             if (p.restsOn.Count == 0) p.restsOn.Add(Nearest(f, PieceKind.Column, p.center));
-            if (p.restsOn[0] < 0) p.restsOn[0] = Column(f, Middle(cell), f == 1 ? null : new[] { NearestSlab(f - 1, p.center) });
+            if (p.restsOn[0] < 0)
+            {
+                int below = f == 1 ? -1 : NearestSlab(f - 1, p.center);
+                p.restsOn[0] = Column(f, Middle(cell), below < 0 ? null : new[] { below });
+            }
             p.minSupport = p.restsOn.Count >= 3 ? 2 : 1;                          // a full bay stays up on two of its four columns
             Pieces.Add(p);
             cell.slab = Pieces.Count - 1;
@@ -780,6 +784,8 @@ namespace AlliantTower
                     float d = Mathf.Sqrt(dx * dx + dz * dz) + Mathf.Abs(Levels[level.Key] - mid.y) * .4f;
                     if (d < bestD) { bestD = d; best = c.slab; }
                 }
+            if (best < 0) best = NearestAnyPiece(mid);
+            if (best < 0) return;
             var p = Pieces[best];
             var toLocal = Quaternion.Euler(0, -p.yaw, 0);
             p.mesh.Face(t.v.Select(c => { c.p = toLocal * (c.p - p.center); c.n = toLocal * c.n; return c; }).ToList(), toLocal * t.normal, t.material);
@@ -877,19 +883,54 @@ namespace AlliantTower
 
         void AttachUnderside(CutPolygon u)
         {
+            if (Pieces.Count == 0) return;
             float y = u.v.Average(c => c.p.y);
             int f = 1;
             while (f < Levels.Length - 1 && Levels[f] < y - .5f) f++;
-            var p = Pieces[NearestSlab(f, u.v[0].p)];
+            int idx = NearestSlab(f, u.v[0].p);
+            if (idx < 0) idx = NearestSlabAnyFloor(u.v[0].p);
+            if (idx < 0) idx = NearestAnyPiece(u.v[0].p);
+            if (idx < 0) return;
+            var p = Pieces[idx];
             var toLocal = Quaternion.Euler(0, -p.yaw, 0);
             p.mesh.Face(u.v.Select(c => { c.p = toLocal * (c.p - p.center); return c; }).ToList(), toLocal * u.normal, u.material);
         }
 
-        int NearestSlab(int f, Vector3 at)
+        int NearestSlabAnyFloor(Vector3 at)
         {
             int best = -1; float bestD = float.MaxValue;
             float x = Vector3.Dot(at, ax), z = Vector3.Dot(at, az);
-            foreach (var c in slabs[f])
+            foreach (var kv in slabs)
+            {
+                if (kv.Value == null) continue;
+                foreach (var c in kv.Value)
+                {
+                    if (c == null || c.slab < 0) continue;
+                    float dx = Mathf.Max(0, Mathf.Max(c.rect.xMin - x, x - c.rect.xMax)), dz = Mathf.Max(0, Mathf.Max(c.rect.yMin - z, z - c.rect.yMax));
+                    float d = dx * dx + dz * dz + Mathf.Abs(Levels[kv.Key] - at.y) * .25f;
+                    if (d < bestD) { bestD = d; best = c.slab; }
+                }
+            }
+            return best;
+        }
+
+        int NearestAnyPiece(Vector3 at)
+        {
+            int best = -1; float bestD = float.MaxValue;
+            for (int i = 0; i < Pieces.Count; i++)
+            {
+                float d = (Pieces[i].center - at).sqrMagnitude;
+                if (d < bestD) { bestD = d; best = i; }
+            }
+            return best;
+        }
+
+        int NearestSlab(int f, Vector3 at)
+        {
+            if (!slabs.TryGetValue(f, out var grid) || grid == null) return -1;
+            int best = -1; float bestD = float.MaxValue;
+            float x = Vector3.Dot(at, ax), z = Vector3.Dot(at, az);
+            foreach (var c in grid)
             {
                 if (c == null || c.slab < 0) continue;
                 float dx = Mathf.Max(0, Mathf.Max(c.rect.xMin - x, x - c.rect.xMax)), dz = Mathf.Max(0, Mathf.Max(c.rect.yMin - z, z - c.rect.yMax));

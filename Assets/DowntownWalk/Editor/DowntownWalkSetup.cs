@@ -187,7 +187,8 @@ public static class DowntownWalkSetup
         }
         else
         {
-            m.SetTexture("_MainTex", albedo); m.SetColor("_Color", Color.white);
+            m.SetTexture("_MainTex", albedo);
+            m.SetColor("_Color", s.name == "Ground_Ground_base" ? new Color(0.68f, 0.79f, 0.58f, 1f) : Color.white);
             m.SetFloat("_Metallic", s.metallic); m.SetFloat("_Glossiness", s.smoothness);
             if (ms != null)
             {

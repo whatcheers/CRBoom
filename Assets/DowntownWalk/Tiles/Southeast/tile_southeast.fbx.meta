@@ -117,6 +117,16 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Hero_FlatRoof_Light
+    second: {fileID: 2100000, guid: a71db6920ac1c274abfa9689b349aa17, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_SE_Apartments
+    second: {fileID: 2100000, guid: b49ce26ee06dbc842902d8d04b6eec8d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Prop_Metal
     second: {fileID: 2100000, guid: ad9bf11c7adb4a147a71c4157123617e, type: 2}
   - first:

@@ -135,6 +135,7 @@ namespace AlliantTower
             }
             if (Input.GetKeyDown(KeyCode.Escape))
             {
+                if (DevWheel.Open) { DevWheel.Cancel(); return; }
                 if (GameHUD.MapOpen) { GameHUD.MapOpen = false; return; }
                 if (Open && displayPage) { displayPage = false; return; }
                 Show(!Open);
@@ -145,7 +146,7 @@ namespace AlliantTower
         public static void Show(bool open)
         {
             Open = open;
-            if (open) GameHUD.MapOpen = false;
+            if (open) { GameHUD.MapOpen = false; DevWheel.Cancel(); }
             Time.timeScale = open ? 0 : 1;
             AudioListener.pause = open;
         }

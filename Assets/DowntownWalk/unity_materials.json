@@ -406,6 +406,127 @@
    "smoothness": 0.050000000000000044,
    "emission": "",
    "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_Goldfinch_Wall",
+   "albedo": "Hero_Goldfinch_Wall",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.05,
+   "smoothness": 0.28,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_Goldfinch_BrickRed",
+   "albedo": "Hero_Goldfinch_BrickRed",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.04,
+   "smoothness": 0.24,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_Goldfinch_Sage",
+   "albedo": "Hero_Goldfinch_Sage",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.04,
+   "smoothness": 0.22,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_Cherry_Brick",
+   "albedo": "Hero_Cherry_Brick",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.04,
+   "smoothness": 0.22,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_Cherry_Sawtooth",
+   "albedo": "Hero_Cherry_Sawtooth",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.15,
+   "smoothness": 0.45,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_Police_Concrete",
+   "albedo": "Hero_Police_Concrete",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.08,
+   "smoothness": 0.34,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_Police_Roof",
+   "albedo": "Hero_Police_Roof",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.25,
+   "smoothness": 0.48,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_501_Apartments",
+   "albedo": "Hero_501_Apartments",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.06,
+   "smoothness": 0.28,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_FlatRoof_Light",
+   "albedo": "Hero_FlatRoof_Light",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.02,
+   "smoothness": 0.14,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_PicklePalace",
+   "albedo": "Hero_PicklePalace",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.06,
+   "smoothness": 0.28,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_BigGrove",
+   "albedo": "Hero_BigGrove",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.14,
+   "smoothness": 0.34,
+   "emission": "",
+   "emission_strength": 0.0
   }
  ]
 }

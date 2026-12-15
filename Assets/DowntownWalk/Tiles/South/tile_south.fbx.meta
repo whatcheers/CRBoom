@@ -167,6 +167,36 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Hero_Czech_ClockTower
+    second: {fileID: 2100000, guid: cfcd3b1b4b8a8f148b2801938ff883c8, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_Czech_TileRoof
+    second: {fileID: 2100000, guid: 246e6433f85981c47b0f11610912d491, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_FlyingWienie_Plane
+    second: {fileID: 2100000, guid: 0ba5bf97a3d4275429890dfb7434b89d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_FlyingWienie_Red
+    second: {fileID: 2100000, guid: a6babbbef25472b4a988425d423a1fb2, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_Ingredion_Industrial
+    second: {fileID: 2100000, guid: 356d6d38fecea5f4ebbd94444f056b8e, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_LinnRecorder
+    second: {fileID: 2100000, guid: 233339f8eea5b9547aac5d3fe776eb9d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Prop_Metal
     second: {fileID: 2100000, guid: ad9bf11c7adb4a147a71c4157123617e, type: 2}
   - first:

@@ -24,6 +24,8 @@ namespace AlliantTower.EditorTools
         const string BridgePath = "Assets/DowntownWalk/landmark_bridges.json";    // Quaker Oats conveyors, from Tools~/landmark_bridges.py
         const string RawPath = "Library/LandmarkGeometry.bin";
         const string InnerPath = "Assets/Generated/BrokenWall.mat";
+        const string SkywalkMatPath = "Assets/Generated/SkywalkGlass.mat";
+        const string SkywalkTexPath = "Assets/Generated/SkywalkGlass.png";
         public const string ScenePath = "Assets/DowntownWalk/DowntownWalk.unity";
 
         // The breakable tower's origin is the middle of its slab; the model's is the podium corner it was measured from
@@ -31,6 +33,14 @@ namespace AlliantTower.EditorTools
         static readonly string[] NoCollider = { "Lane markings", "Trees", "Street", "Sign poles", "Traffic signals", "Benches", "Bollards" };
         static readonly string[] Duplicates = { "River View Condos" };            // also modelled as part of the Ground Transportation Center
         static readonly string[] Ground = { "Ground base", "Sidewalks", "Roads", "Parking lots", "Plazas", "Grass", "Kerbs", "Scrub", "Railway", "Riverbed" };
+        static readonly string[] NonBuildingExact = { "River", "Far terrain", "Skywalks", "Bridge decks", "Bridge parapets", "Detailed", "Alliant Tower", "McGrath Amphitheatre" };
+
+        static bool IsNonBuilding(string name) =>
+            Ground.Contains(name) ||
+            NonBuildingExact.Contains(name) ||
+            Duplicates.Contains(name) ||
+            NoCollider.Any(n => name.StartsWith(n, System.StringComparison.OrdinalIgnoreCase)) ||
+            name.StartsWith("Skywalk ", System.StringComparison.OrdinalIgnoreCase);
 
         [MenuItem("Alliant Tower/Build Downtown Scene")]
         public static void Build()
@@ -106,7 +116,14 @@ namespace AlliantTower.EditorTools
             foreach (string name in Duplicates) city.Find(name).gameObject.SetActive(false);
 
             // Plain buildings are the ones with a facade material; the detailed ones are lumped together and get sorted out below
-            var buildings = city.GetComponentsInChildren<MeshRenderer>().Where(r => r.sharedMaterials.Any(m => m && m.name.StartsWith("Facade_"))).Select(r =>
+            var buildings = city.GetComponentsInChildren<MeshRenderer>()
+                .Where(r => r.gameObject.activeInHierarchy &&
+                            !IsNonBuilding(r.name) &&
+                            (r.transform.parent == null || r.transform.parent.name != "Alliant Tower") &&
+                            (r.sharedMaterials.Any(m => m && m.name.StartsWith("Facade_")) ||
+                             r.sharedMaterials.Any(m => m && m.name.StartsWith("Hero_")) ||
+                             r.sharedMaterials.Any(m => m && m.name.StartsWith("Roofs"))))
+                .Select(r =>
             {
                 var b = r.gameObject.AddComponent<BreakableBuilding>();
                 b.padMaterial = pad;
@@ -136,8 +153,27 @@ namespace AlliantTower.EditorTools
             return inner;
         }
 
+        // downtown-walk/data/world_manifest.json: the one list of world areas (see downtown-walk/SYNC.md)
+        [System.Serializable] class ManifestArea { public string name; public string status; public string unity_fbx; }
+        [System.Serializable] class Manifest { public ManifestArea[] areas; }
+        static readonly string ManifestPath = System.IO.Path.GetFullPath(System.IO.Path.Combine(
+            Application.dataPath, "..", "..", "..", "downtown-walk", "data", "world_manifest.json"));
+
         static string[] FindTileFbxs()
         {
+            if (System.IO.File.Exists(ManifestPath))
+            {
+                var m = JsonUtility.FromJson<Manifest>(System.IO.File.ReadAllText(ManifestPath));
+                var listed = new List<string>();
+                foreach (var a in m.areas ?? System.Array.Empty<ManifestArea>())
+                {
+                    if (a.status != "built" || string.IsNullOrEmpty(a.unity_fbx)) continue;
+                    if (AssetDatabase.LoadAssetAtPath<GameObject>(a.unity_fbx) == null) { Debug.LogWarning($"World manifest lists {a.name} at {a.unity_fbx}, but there is no model there."); continue; }
+                    listed.Add(a.unity_fbx);
+                }
+                return listed.OrderBy(p => p).ToArray();
+            }
+            Debug.LogWarning($"No world manifest at {ManifestPath}: importing every model under {TilesRoot}.");
             if (!AssetDatabase.IsValidFolder(TilesRoot)) return System.Array.Empty<string>();
             return AssetDatabase.FindAssets("t:Model", new[] { TilesRoot })
                 .Select(AssetDatabase.GUIDToAssetPath)
@@ -186,7 +222,11 @@ namespace AlliantTower.EditorTools
                 if (hasBounds) bounds.Add(tileBounds);
 
                 var blds = tile.GetComponentsInChildren<MeshRenderer>()
-                    .Where(r => r.sharedMaterials.Any(m => m && (m.name.StartsWith("Facade_") || m.name.StartsWith("Detailed_Facade_"))))
+                    .Where(r => r.gameObject.activeInHierarchy &&
+                                !IsNonBuilding(r.name) &&
+                                !r.GetComponent<BreakableBuilding>() &&
+                                !r.GetComponent<Skywalk>() &&
+                                r.GetComponent<MeshCollider>() != null)
                     .Select(r =>
                     {
                         var b = r.gameObject.AddComponent<BreakableBuilding>();
@@ -623,12 +663,16 @@ namespace AlliantTower.EditorTools
         {
             var lump = city.Find("Skywalks").GetComponent<MeshRenderer>();
             var mesh = lump.GetComponent<MeshFilter>().sharedMesh;
+            var skyMat = LoadOrCreateSkywalkMaterial();
             var units = BuildingCutter.Units(new CutSource(mesh, lump.transform.localToWorldMatrix));
             foreach (var unit in units)
             {
                 var taken = Enumerable.Range(0, mesh.subMeshCount).Select(s => new bool[mesh.GetTriangles(s).Length / 3]).ToArray();
                 foreach (var (s, t, _) in unit.parts) taken[s][t] = true;
-                var r = Child(lump, lump.transform, Save(Part(mesh, taken, true), "Skywalk " + units.IndexOf(unit), store));
+                var partMesh = Part(mesh, taken, true);
+                ApplySkywalkUVs(partMesh, lump.transform);
+                var r = Child(lump, lump.transform, Save(partMesh, "Skywalk " + units.IndexOf(unit), store));
+                if (skyMat) r.sharedMaterials = Enumerable.Repeat(skyMat, Mathf.Max(1, partMesh.subMeshCount)).ToArray();
                 r.gameObject.AddComponent<MeshCollider>();
                 var w = r.gameObject.AddComponent<Skywalk>();
                 w.innerMaterial = inner;
@@ -637,6 +681,145 @@ namespace AlliantTower.EditorTools
             }
             lump.enabled = false;
             Object.DestroyImmediate(lump.GetComponent<MeshCollider>());
+        }
+
+        // Unwelds skywalk triangles to assign crisp horizontal window-band UVs on side faces and concrete soffit/roof UVs on top/bottom
+        static void ApplySkywalkUVs(Mesh m, Transform xform)
+        {
+            var srcV = m.vertices;
+            if (srcV == null || srcV.Length == 0) return;
+            float minY = float.MaxValue, maxY = float.MinValue;
+            foreach (var v in srcV)
+            {
+                float wy = xform.TransformPoint(v).y;
+                if (wy < minY) minY = wy;
+                if (wy > maxY) maxY = wy;
+            }
+            float spanY = Mathf.Max(0.5f, maxY - minY);
+
+            var outV = new List<Vector3>();
+            var outN = new List<Vector3>();
+            var outUV = new List<Vector2>();
+            var outSubs = new List<int>[m.subMeshCount];
+
+            for (int s = 0; s < m.subMeshCount; s++)
+            {
+                var tris = m.GetTriangles(s);
+                var sub = new List<int>(tris.Length);
+                for (int i = 0; i < tris.Length; i += 3)
+                {
+                    Vector3 a = srcV[tris[i]], b = srcV[tris[i + 1]], c = srcV[tris[i + 2]];
+                    Vector3 wa = xform.TransformPoint(a), wb = xform.TransformPoint(b), wc = xform.TransformPoint(c);
+                    Vector3 wn = Vector3.Cross(wb - wa, wc - wa);
+                    float len = wn.magnitude;
+                    wn = len > 1e-6f ? wn / len : Vector3.up;
+                    Vector3 ln = Vector3.Cross(b - a, c - a).normalized;
+
+                    bool side = Mathf.Abs(wn.y) < 0.55f;
+                    Vector3 horiz = side ? new Vector3(-wn.z, 0f, wn.x).normalized : Vector3.right;
+                    Vector3[] pts = { a, b, c };
+                    Vector3[] wpts = { wa, wb, wc };
+                    for (int k = 0; k < 3; k++)
+                    {
+                        int idx = outV.Count;
+                        outV.Add(pts[k]);
+                        outN.Add(ln);
+                        if (side)
+                        {
+                            float u = Vector3.Dot(wpts[k], horiz) / 2.2f; // ~2.2m per glass bay
+                            float v = Mathf.Clamp01((wpts[k].y - minY) / spanY);
+                            outUV.Add(new Vector2(u, v));
+                        }
+                        else
+                        {
+                            outUV.Add(new Vector2(0.5f, 0.06f)); // solid precast fascia/roof strip
+                        }
+                        sub.Add(idx);
+                    }
+                }
+                outSubs[s] = sub;
+            }
+
+            m.Clear();
+            m.indexFormat = outV.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16;
+            m.SetVertices(outV);
+            m.SetNormals(outN);
+            m.SetUVs(0, outUV);
+            m.subMeshCount = outSubs.Length;
+            for (int s = 0; s < outSubs.Length; s++) m.SetTriangles(outSubs[s], s);
+            m.RecalculateBounds();
+        }
+
+        static Material LoadOrCreateSkywalkMaterial()
+        {
+            const int S = 256;
+            var tex = new Texture2D(S, S, TextureFormat.RGBA32, true);
+            var px = new Color[S * S];
+            for (int y = 0; y < S; y++)
+            {
+                float v = y / (float)(S - 1);
+                for (int x = 0; x < S; x++)
+                {
+                    float u = x / (float)(S - 1);
+                    bool inGlass = v >= 0.22f && v <= 0.80f;
+                    Color col;
+                    if (!inGlass)
+                    {
+                        // Light precast concrete fascia & parapet with subtle seam
+                        float seam = (Mathf.Abs(v - 0.22f) < 0.025f || Mathf.Abs(v - 0.80f) < 0.025f) ? 0.72f : 1f;
+                        float grain = (((x * 19 + y * 37) & 15) / 15f - 0.5f) * 0.025f;
+                        col = new Color((0.68f + grain) * seam, (0.69f + grain) * seam, (0.70f + grain) * seam, 0.12f);
+                    }
+                    else
+                    {
+                        // Aluminum vertical mullions at bay edges + center divider, plus lower transom bar
+                        bool vMullion = u < 0.045f || u > 0.955f || Mathf.Abs(u - 0.50f) < 0.022f;
+                        bool hMullion = Mathf.Abs(v - 0.34f) < 0.022f;
+                        if (vMullion || hMullion)
+                        {
+                            col = new Color(0.32f, 0.35f, 0.38f, 0.45f);
+                        }
+                        else
+                        {
+                            // Tinted architectural blue-gray glass with subtle sky reflection gradient
+                            float g = Mathf.InverseLerp(0.22f, 0.80f, v);
+                            float r = Mathf.Lerp(0.11f, 0.23f, g);
+                            float gr = Mathf.Lerp(0.16f, 0.31f, g);
+                            float b = Mathf.Lerp(0.21f, 0.39f, g);
+                            col = new Color(r, gr, b, 0.82f);
+                        }
+                    }
+                    px[y * S + x] = col;
+                }
+            }
+            tex.SetPixels(px);
+            tex.Apply();
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(SkywalkTexPath));
+            System.IO.File.WriteAllBytes(SkywalkTexPath, tex.EncodeToPNG());
+            Object.DestroyImmediate(tex);
+            AssetDatabase.ImportAsset(SkywalkTexPath, ImportAssetOptions.ForceUpdate);
+            var ti = AssetImporter.GetAtPath(SkywalkTexPath) as TextureImporter;
+            if (ti)
+            {
+                ti.wrapMode = TextureWrapMode.Repeat;
+                ti.sRGBTexture = true;
+                ti.SaveAndReimport();
+            }
+            var savedTex = AssetDatabase.LoadAssetAtPath<Texture2D>(SkywalkTexPath);
+
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(SkywalkMatPath);
+            if (!mat)
+            {
+                mat = new Material(Shader.Find("Standard"));
+                AssetDatabase.CreateAsset(mat, SkywalkMatPath);
+            }
+            mat.mainTexture = savedTex;
+            mat.color = Color.white;
+            mat.SetFloat("_Metallic", 0.20f);
+            mat.SetFloat("_Glossiness", 0.62f);
+            mat.SetFloat("_SmoothnessTextureChannel", 1f); // Albedo alpha drives smoothness (matte concrete, glossy glass!)
+            EditorUtility.SetDirty(mat);
+            return mat;
         }
 
         // The triangles that were (or were not) taken, with only the vertices they use

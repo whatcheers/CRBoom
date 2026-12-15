@@ -23,7 +23,7 @@ namespace AlliantTower
         public static bool UseMph { get; set; } = true;
         public static bool MapOpen { get; set; }
         public static bool HelpOpen { get; set; }
-        public static bool BlocksGameplay => MapOpen;
+        public static bool BlocksGameplay => MapOpen || DevWheel.Open;
 
         // Exact 4-tile GIS map world bounds matching Assets/Resources/UI/cedar_rapids_map.png
         const float TileH = 804.672f;
@@ -108,9 +108,9 @@ namespace AlliantTower
 
         void Update()
         {
-            if (Input.GetKeyDown(KeyCode.F1)) HudVisible = !HudVisible;
-            if (Input.GetKeyDown(KeyCode.H) && !GameMenu.Open) HelpOpen = !HelpOpen;
-            if (Input.GetKeyDown(KeyCode.M) && !GameMenu.Open)
+            if (Input.GetKeyDown(KeyCode.F1) && !DevWheel.Open) HudVisible = !HudVisible;
+            if (Input.GetKeyDown(KeyCode.H) && !GameMenu.Open && !DevWheel.Open) HelpOpen = !HelpOpen;
+            if (Input.GetKeyDown(KeyCode.M) && !GameMenu.Open && !DevWheel.Open)
             {
                 MapOpen = !MapOpen;
                 if (MapOpen) HelpOpen = false;
@@ -393,6 +393,18 @@ namespace AlliantTower
                     }
                 }
 
+                // Dev Wheel scenery marks
+                if (DevWheel.ShowPins)
+                {
+                    var marks = DevWheel.ActiveMarks;
+                    for (int i = 0; i < marks.Count; i++)
+                    {
+                        var m = marks[i];
+                        var sp = toScreen(m.worldPos.x, m.worldPos.z);
+                        if (sp.HasValue) DrawTinted(new Rect(sp.Value.x - 3.5f, sp.Value.y - 3.5f, 7f, 7f), diamondTex, DevWheel.CategoryColor(m.category));
+                    }
+                }
+
                 // Player rotated arrow
                 var pSp = toScreen(pos.x, pos.z);
                 if (pSp.HasValue)
@@ -670,8 +682,9 @@ namespace AlliantTower
             }
 
             // Legend at bottom of sidebar
-            GUI.Label(new Rect(modal.x + 18f, modal.yMax - 30f, sideW, 20f),
-                "<color=#FFFFFF>▲</color> You   <color=#38D9C0>●</color> Cars   <color=#F5A623>◆</color> Landmarks", sSmall);
+            string markLegend = DevWheel.ShowPins && DevWheel.ActiveMarks.Count > 0 ? $"  <color=#F25C54>◆</color> Marks ({DevWheel.ActiveMarks.Count})" : "";
+            GUI.Label(new Rect(modal.x + 18f, modal.yMax - 30f, sideW + 40f, 20f),
+                $"<color=#FFFFFF>▲</color> You  <color=#38D9C0>●</color> Cars  <color=#F5A623>◆</color> Landmarks{markLegend}", sSmall);
 
             // Right side: Full 3:2 GIS map
             float availW = modal.width - sideW - 36f;
@@ -710,6 +723,18 @@ namespace AlliantTower
                     }
                 }
 
+                // Dev Wheel scenery marks
+                if (DevWheel.ShowPins)
+                {
+                    var marks = DevWheel.ActiveMarks;
+                    for (int i = 0; i < marks.Count; i++)
+                    {
+                        var m = marks[i];
+                        var sp = w2s(m.worldPos.x, m.worldPos.z);
+                        DrawTinted(new Rect(sp.x - 5f, sp.y - 5f, 10f, 10f), diamondTex, DevWheel.CategoryColor(m.category));
+                    }
+                }
+
                 // Player
                 if (player)
                 {
@@ -744,7 +769,7 @@ namespace AlliantTower
         // ------------------------------------------------------------------ Controls Cheat Sheet (H)
         void DrawHelpModal(float sw, float sh)
         {
-            float w = 360f, h = 272f;
+            float w = 380f, h = 316f;
             var r = new Rect(14f, sh - h - 44f, w, h);
             DrawPanel(r, ColGlassDark, ColAmber);
             float x = r.x + 14f, y = r.y + 10f;
@@ -762,6 +787,8 @@ namespace AlliantTower
                 "<color=#F5A623>Tab</color>                    Free-Fly Camera / Drop Here",
                 "<color=#F5A623>F6</color>                     Cycle Time of Day (Midday / Dusk)",
                 "<color=#F5A623>M / F1 / Esc</color>           Map & Fast Travel / Hide HUD / Menu",
+                "<color=#F25C54>Middle Click (Hold/Tap)</color> Dev Scenery Wheel & Note",
+                "<color=#F25C54>F8</color>                     Toggle Dev Mark Pins",
             };
             foreach (var ln in lines)
             {

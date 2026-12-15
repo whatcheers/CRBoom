@@ -182,6 +182,31 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Hero_FlatRoof_Light
+    second: {fileID: 2100000, guid: e98a4a1944936d840b09cf1d99dda539, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_Mercury_Brick
+    second: {fileID: 2100000, guid: 53f208e7ac5a4884798b42ef17d77398, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBo_Market_Canopy
+    second: {fileID: 2100000, guid: 7cd552a1ef12bac4fb37f4261c3b707e, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBo_Market_Front
+    second: {fileID: 2100000, guid: 1ab79c18263c55441a121266b982ed64, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBo_Stage_Canopy
+    second: {fileID: 2100000, guid: 63cacbc784ca52744980381cd65094cb, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Prop_Metal
     second: {fileID: 2100000, guid: ad9bf11c7adb4a147a71c4157123617e, type: 2}
   - first:

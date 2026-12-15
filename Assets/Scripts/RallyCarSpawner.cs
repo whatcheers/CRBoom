@@ -63,8 +63,8 @@ namespace CedarRally
         static void AddRigidbody(GameObject car, CarPhysicsData data)
         {
             var rb = car.AddComponent<Rigidbody>();
-            rb.mass = data != null && data.body != null ? data.body.massKg : 1400f;
-            rb.centerOfMass = new Vector3(0, 0.05f, 0.1f);      // low, a touch forward
+            rb.mass = data != null && data.body != null ? data.body.massKg : 1431f;
+            rb.centerOfMass = new Vector3(0, 0.04f, 0.126f);    // RBR low CoG with ~55% front weight bias
             rb.interpolation = RigidbodyInterpolation.Interpolate;
             rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
         }

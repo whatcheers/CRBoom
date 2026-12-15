@@ -162,6 +162,61 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Hero_501_Apartments
+    second: {fileID: 2100000, guid: 64b818fabfed12a4aa547c890a9dd86d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_BigGrove
+    second: {fileID: 2100000, guid: 16b06f3a6c794044888c164a4b94c7ac, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_Cherry_Brick
+    second: {fileID: 2100000, guid: d57c1e9dd4b9c1d4087bdeea0c65f10a, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_Cherry_Sawtooth
+    second: {fileID: 2100000, guid: 11953d68e75917044aa51c3b1ea51cc5, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_FlatRoof_Light
+    second: {fileID: 2100000, guid: e795f98f2f9da0349a75785a6616aa0c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_Goldfinch_BrickRed
+    second: {fileID: 2100000, guid: 29a5ee81ef30d68498090233cfbf65c6, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_Goldfinch_Sage
+    second: {fileID: 2100000, guid: 1b935d589db2171418fc4d285b56b492, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_Goldfinch_Wall
+    second: {fileID: 2100000, guid: 47e3576d1dcddaf4a8d9616813357563, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_PicklePalace
+    second: {fileID: 2100000, guid: 87229661d89e76b4586d7bba2e55b40f, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_Police_Concrete
+    second: {fileID: 2100000, guid: daa018c6be3c1294bb001a6256aa1b66, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_Police_Roof
+    second: {fileID: 2100000, guid: 51412732e9f2be6479e4b6baf708f26f, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Prop_Metal
     second: {fileID: 2100000, guid: ad9bf11c7adb4a147a71c4157123617e, type: 2}
   - first:
