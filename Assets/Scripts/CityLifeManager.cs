@@ -29,7 +29,7 @@ namespace AlliantTower
         // Legacy static FBX prop object prefixes to hide so there is zero overlap with real GIS props
         static readonly string[] HideFbxPrefixes =
         {
-            "Trees", "Street lamps", "Traffic signals", "Benches", "Bollards", "Sign poles"
+            "Trees", "Street lamps", "Traffic signals", "Benches", "Bollards", "Sign poles", "Street name signs"
         };
 
         struct TreeItem
