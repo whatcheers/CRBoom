@@ -19,7 +19,9 @@ To build it yourself: in Unity, **Alliant Tower > Build Windows Game** writes `B
 | Hold right mouse, on foot | Take aim with the launcher |
 | F | Set off the charges. Stand back |
 | Esc | Menu: resume, restart, quit, volume |
-| Driving: WASD, Space, Shift, X/Z, R | Drive, brake, handbrake, shift up/down by hand, flip the car upright. Hit a wall at about 25 km/h or more to go through it |
+| Driving: WASD, Space, Shift, R | Drive, brake, handbrake, flip the car upright. Hit a wall at about 25 km/h or more to go through it |
+| Driving: C, Q/V, B | Cycle five views, look left/right, look back |
+| Driving: X/Z, N | Shift up/down in semi-auto or sequential mode, select neutral |
 | Flying: hold right mouse, WASD, Q/E, Shift, R | Look, move, down/up, faster, restart the city |
 
 ## The cars
@@ -112,3 +114,11 @@ You start on foot by one of six parked cars. **Build Downtown Scene** removes th
 - The sun is 1.05, not the 3.3 in that README, which is a three.js value.
 - The model's own tower is still there, switched off, under the "Alliant Tower" object.
 - The Blender file is in `Assets/DowntownWalk/Source~`. Unity ignores folders ending in `~`; without Blender installed it could not import the file.
+
+## Rally controls
+
+Edit `Assets/CarPhysics/Resources/RbrControls.asset` in Unity before building. A profile assigned directly to a RallyCar takes priority. Automatic shifting and auto-clutch are enabled by default. ABS, traction control and stability control start off. Enable Override Car Setup to replace the imported differential settings and left-foot braking threshold.
+
+In sequential mode, downshift from first at a stop to reverse. In H-pattern mode, use numpad 0 for reverse and 1 through 6 for forward gears. Hold Left Ctrl to disengage a manual clutch. Separate pedal axes must exist in Unity's Input Manager. Clutch reads 0 fully depressed and 1 released.
+
+Wheel integrations can read RallyCar.ForceFeedback (signed, normalized) or SteeringRackTorqueNm. Hardware output requires a device driver integration.

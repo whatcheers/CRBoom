@@ -31,6 +31,54 @@ namespace CedarRally.EditorTools
             EditorApplication.Exit(ok ? 0 : 1);
         }
 
+        public static void PrepareControls()
+        {
+            const string path = "Assets/CarPhysics/Resources/RbrControls.asset";
+            if (!AssetDatabase.LoadAssetAtPath<RbrControlsConfig>(path))
+            {
+                AssetDatabase.CreateAsset(ScriptableObject.CreateInstance<RbrControlsConfig>(), path);
+                AssetDatabase.SaveAssets();
+            }
+            RunBatch();
+        }
+
+        static bool VerifyControls(CarPhysicsData data)
+        {
+            var unit = new RbrControlUnit();
+            unit.Initialize(data, null);
+            bool ok = unit.EvaluateAutoShift(6999, 1, 1, 6, false, false, .02f) == 0
+                && unit.EvaluateAutoShift(7000, 1, 1, 6, false, false, .02f) == 2;
+            var down = new RbrControlUnit();
+            down.Initialize(data, null);
+            ok &= down.EvaluateAutoShift(4339, 0, 2, 6, false, false, .02f) == 1;
+            // Full-throttle kickdown from 5th -> 2nd when speed-matched gear is 2
+            var kick = new RbrControlUnit();
+            kick.Initialize(data, null);
+            ok &= kick.EvaluateAutoShift(2500, 1f, 5, 6, false, false, .02f, speedMatchedGear: 2) == 2;
+            // Handbrake drops from 5th -> 2nd even when engineRpm is high from front wheelspin
+            var hb = new RbrControlUnit();
+            hb.Initialize(data, null);
+            ok &= hb.EvaluateAutoShift(6500, 0.8f, 5, 6, false, false, .02f, handbrake: 1f, speedMatchedGear: 2) == 2;
+            // Hold gear during active drift / wheelspin (no premature upshift mid-slide)
+            var hold = new RbrControlUnit();
+            hold.Initialize(data, null);
+            ok &= hold.EvaluateAutoShift(7200, 1f, 2, 6, false, false, .02f, bodySlipDeg: 22f) == 0
+                && hold.EvaluateAutoShift(7200, 1f, 2, 6, false, false, .02f, maxLongSlip: 0.45f) == 0;
+            var drive = new RbrDrivetrain();
+            drive.Initialize(data, 1f);
+            drive.SelectGear(4);
+            var wheels = new float[4];
+            var torque = new float[4];
+            for (int i = 0; i < 100; i++)
+                drive.Step(.005f, true, false, 1, 0, 0, 0, wheels, torque, 0);
+            ok &= drive.CurrentGear == 4 && drive.ClutchEngagement == 0 && Array.TrueForAll(torque, t => t == 0);
+            ok &= RbrInputProcessor.ApplyAbs(500, -1, 0, 2) < 500
+                && RbrInputProcessor.ApplyTractionControl(1, 1, 2) < 1
+                && RbrInputProcessor.ApplyStabilityControl(-25, 1, 0, 80, 2).fl > 0;
+            Debug.Log("[Control checks] " + (ok ? "PASS" : "FAIL"));
+            return ok;
+        }
+
         static bool RunSuite()
         {
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
@@ -43,7 +91,7 @@ namespace CedarRally.EditorTools
             var oldMode = Physics.simulationMode;
             Physics.simulationMode = SimulationMode.Script;
 
-            bool allOk = true;
+            bool allOk = VerifyControls(data);
             try
             {
                 // Flat tarmac test plane
@@ -57,7 +105,7 @@ namespace CedarRally.EditorTools
                 var rb = carGo.GetComponent<Rigidbody>();
                 car.playerControl = false;
                 car.occupied = true;
-                car.autoGears = true;
+                car.controls = null; // Built-in controls default to automatic shifts.
 
                 var startMi = typeof(RallyCar).GetMethod("Start", BindingFlags.Instance | BindingFlags.NonPublic);
                 var fixedMi = typeof(RallyCar).GetMethod("FixedUpdate", BindingFlags.Instance | BindingFlags.NonPublic);
@@ -127,6 +175,7 @@ namespace CedarRally.EditorTools
                 float timeTo100 = -1f;
                 float maxSpeed = 0f;
                 int maxGear = 1;
+                float maxStraightSqueal = 0f;
                 for (int i = 0; i < (int)(8.0f / dt); i++)
                 {
                     fixedMi.Invoke(car, null);
@@ -134,10 +183,11 @@ namespace CedarRally.EditorTools
                     if (i == 0) rpmAfter1Frame = car.engineRpm;
                     maxSpeed = Mathf.Max(maxSpeed, car.speedKmh);
                     maxGear = Mathf.Max(maxGear, car.currentGear);
+                    maxStraightSqueal = Mathf.Max(maxStraightSqueal, car.TireSquealIntensity);
                     if (timeTo100 < 0f && car.speedKmh >= 100f) timeTo100 = (i + 1) * dt;
                 }
-                bool accelOk = rpmAfter1Frame < 2600f && timeTo100 > 3.2f && timeTo100 < 6.2f && maxGear >= 3;
-                Debug.Log($"[Check 3 - 0-100 Accel] rpmFrame1={rpmAfter1Frame:F0}, 0-100km/h={timeTo100:F2}s, maxSpeed={maxSpeed:F1}km/h, maxGear={maxGear} -> {(accelOk ? "PASS" : "FAIL")}");
+                bool accelOk = rpmAfter1Frame < 2600f && timeTo100 > 3.2f && timeTo100 < 6.2f && maxGear >= 3 && maxStraightSqueal < 0.05f;
+                Debug.Log($"[Check 3 - 0-100 Accel] rpmFrame1={rpmAfter1Frame:F0}, 0-100km/h={timeTo100:F2}s, maxSpeed={maxSpeed:F1}km/h, maxGear={maxGear}, straightSqueal={maxStraightSqueal:F3} -> {(accelOk ? "PASS" : "FAIL")}");
                 allOk &= accelOk;
 
                 // 4. 100-0 km/h Braking Distance (from ~100 km/h)
@@ -178,10 +228,16 @@ namespace CedarRally.EditorTools
                 car.throttle = 0f;
                 car.handbrake = 1f;
                 car.steer = 1f;
-                Step((int)(0.6f / dt));
+                float peakDriftSqueal = 0f;
+                for (int i = 0; i < (int)(0.6f / dt); i++)
+                {
+                    fixedMi.Invoke(car, null);
+                    Physics.Simulate(dt);
+                    peakDriftSqueal = Mathf.Max(peakDriftSqueal, car.TireSquealIntensity);
+                }
                 float yawDeltaHb = Mathf.Abs(Mathf.DeltaAngle(yawBeforeHb, carGo.transform.eulerAngles.y));
-                bool cornerOk = peakLatG > 0.70f && peakLatG < 1.45f && yawDeltaHb > 12f && Vector3.Angle(carGo.transform.up, Vector3.up) < 25f;
-                Debug.Log($"[Check 5 - Cornering/Handbrake] peakLatG={peakLatG:F2}G, handbrakeYaw={yawDeltaHb:F1}deg -> {(cornerOk ? "PASS" : "FAIL")}");
+                bool cornerOk = peakLatG > 0.70f && peakLatG < 1.45f && yawDeltaHb > 12f && peakDriftSqueal > 0.25f && Vector3.Angle(carGo.transform.up, Vector3.up) < 25f;
+                Debug.Log($"[Check 5 - Cornering/Handbrake] peakLatG={peakLatG:F2}G, handbrakeYaw={yawDeltaHb:F1}deg, driftSqueal={peakDriftSqueal:F2} -> {(cornerOk ? "PASS" : "FAIL")}");
                 allOk &= cornerOk;
             }
             finally

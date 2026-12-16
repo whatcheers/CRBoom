@@ -285,6 +285,28 @@
    "smoothness": 0.05,
    "emission": "",
    "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_FlatRoof_Light",
+   "albedo": "Hero_FlatRoof_Light",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.02,
+   "smoothness": 0.14,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_SE_Apartments",
+   "albedo": "Hero_SE_Apartments",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.06,
+   "smoothness": 0.28,
+   "emission": "",
+   "emission_strength": 0.0
   }
  ]
 }

@@ -172,8 +172,33 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Hero_Czech_Gazebo_Wood
+    second: {fileID: 2100000, guid: a74d49010c5d3d54788e162e86d028e7, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_Czech_Shop_Brick
+    second: {fileID: 2100000, guid: 155f8e2a6bf462c4eb5d8e0b4fa6b0ae, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_Czech_Shop_Cream
+    second: {fileID: 2100000, guid: 50be26005d2d3c14a8d4bfab5af70cc1, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_Czech_Shop_Ochre
+    second: {fileID: 2100000, guid: c9b47387bf985e342879fd6eacd479f7, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Hero_Czech_TileRoof
     second: {fileID: 2100000, guid: 246e6433f85981c47b0f11610912d491, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_FlatRoof_Light
+    second: {fileID: 2100000, guid: 643cee69262480642a4ea5a2af46792c, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule

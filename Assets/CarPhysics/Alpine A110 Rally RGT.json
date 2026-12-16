@@ -278,6 +278,34 @@
       "engage_time": 0.06,
       "disengage_time": 0.03,
       "latency": 0.11
+    },
+    "control_unit": {
+      "center_diff_handbrake_release": true,
+      "left_foot_brake_threshold": 0,
+      "rpm_limit": 7000,
+      "gear_upshift_rpm": [
+        6980,
+        6700,
+        6680,
+        6680,
+        6530,
+        0,
+        0
+      ],
+      "gear_downshift_rpm": [
+        0,
+        4340,
+        4970,
+        5130,
+        5290,
+        5540,
+        0
+      ],
+      "diff_lock_map": null,
+      "diff_lock_speed_max": 70,
+      "diff_lock_range_min": 0,
+      "diff_lock_range_max": 0.75,
+      "diff_lock_range_step": 0.05
     }
   },
   "differentials": {
@@ -1922,7 +1950,7 @@
         "vecTopMount07": 0.547,
         "SteeringRodMin": 1.27,
         "SteeringRodMax": 1.28,
-        "SteeringRodStep": 0.00001,
+        "SteeringRodStep": 1e-05,
         "WheelAxisInclMin": -0.2,
         "WheelAxisInclMax": 0,
         "WheelAxisInclStep": 0.000175,
@@ -1981,7 +2009,7 @@
         "vecTopMount07": -0.547,
         "SteeringRodMin": 1.27,
         "SteeringRodMax": 1.28,
-        "SteeringRodStep": 0.00001,
+        "SteeringRodStep": 1e-05,
         "WheelAxisInclMin": -0.2,
         "WheelAxisInclMax": 0,
         "WheelAxisInclStep": 0.000175,
@@ -2033,7 +2061,7 @@
         "vecTopMount00": 0.555,
         "SteeringRodMin": 1.265,
         "SteeringRodMax": 1.275,
-        "SteeringRodStep": 0.00005,
+        "SteeringRodStep": 5e-05,
         "WheelAxisInclMin": -0.1,
         "WheelAxisInclMax": 0.1,
         "WheelAxisInclStep": 0.000175,
@@ -2085,7 +2113,7 @@
         "vecTopMount00": -0.555,
         "SteeringRodMin": 1.265,
         "SteeringRodMax": 1.275,
-        "SteeringRodStep": 0.00005,
+        "SteeringRodStep": 5e-05,
         "WheelAxisInclMin": -0.1,
         "WheelAxisInclMax": 0.1,
         "WheelAxisInclStep": 0.000175,
@@ -2414,7 +2442,7 @@
         "vecTopMount07": 0.547,
         "SteeringRodMin": 1.27,
         "SteeringRodMax": 1.28,
-        "SteeringRodStep": 0.00001,
+        "SteeringRodStep": 1e-05,
         "WheelAxisInclMin": -0.2,
         "WheelAxisInclMax": 0,
         "WheelAxisInclStep": 0.000175,
@@ -2473,7 +2501,7 @@
         "vecTopMount07": -0.547,
         "SteeringRodMin": 1.27,
         "SteeringRodMax": 1.28,
-        "SteeringRodStep": 0.00001,
+        "SteeringRodStep": 1e-05,
         "WheelAxisInclMin": -0.2,
         "WheelAxisInclMax": 0,
         "WheelAxisInclStep": 0.000175,
@@ -2525,7 +2553,7 @@
         "vecTopMount00": 0.555,
         "SteeringRodMin": 1.265,
         "SteeringRodMax": 1.275,
-        "SteeringRodStep": 0.00005,
+        "SteeringRodStep": 5e-05,
         "WheelAxisInclMin": -0.1,
         "WheelAxisInclMax": 0.1,
         "WheelAxisInclStep": 0.000175,
@@ -2577,7 +2605,7 @@
         "vecTopMount00": -0.555,
         "SteeringRodMin": 1.265,
         "SteeringRodMax": 1.275,
-        "SteeringRodStep": 0.00005,
+        "SteeringRodStep": 5e-05,
         "WheelAxisInclMin": -0.1,
         "WheelAxisInclMax": 0.1,
         "WheelAxisInclStep": 0.000175,
@@ -2906,7 +2934,7 @@
         "vecTopMount07": 0.547,
         "SteeringRodMin": 1.27,
         "SteeringRodMax": 1.28,
-        "SteeringRodStep": 0.00001,
+        "SteeringRodStep": 1e-05,
         "WheelAxisInclMin": -0.2,
         "WheelAxisInclMax": 0,
         "WheelAxisInclStep": 0.000175,
@@ -2965,7 +2993,7 @@
         "vecTopMount07": -0.547,
         "SteeringRodMin": 1.27,
         "SteeringRodMax": 1.28,
-        "SteeringRodStep": 0.00001,
+        "SteeringRodStep": 1e-05,
         "WheelAxisInclMin": -0.2,
         "WheelAxisInclMax": 0,
         "WheelAxisInclStep": 0.000175,
@@ -3017,7 +3045,7 @@
         "vecTopMount00": 0.555,
         "SteeringRodMin": 1.265,
         "SteeringRodMax": 1.275,
-        "SteeringRodStep": 0.00005,
+        "SteeringRodStep": 5e-05,
         "WheelAxisInclMin": -0.1,
         "WheelAxisInclMax": 0.1,
         "WheelAxisInclStep": 0.000175,
@@ -3069,7 +3097,7 @@
         "vecTopMount00": -0.555,
         "SteeringRodMin": 1.265,
         "SteeringRodMax": 1.275,
-        "SteeringRodStep": 0.00005,
+        "SteeringRodStep": 5e-05,
         "WheelAxisInclMin": -0.1,
         "WheelAxisInclMax": 0.1,
         "WheelAxisInclStep": 0.000175,
@@ -4750,7 +4778,7 @@
             "TopMountSlot": 0,
             "SteeringRodLength": 1.27,
             "StrutPlatformHeight": 0.02,
-            "WheelAxisInclination": -0.000058
+            "WheelAxisInclination": -5.8e-05
           }
         },
         "WheelRB": {
@@ -4758,7 +4786,7 @@
             "TopMountSlot": 0,
             "SteeringRodLength": 1.27,
             "StrutPlatformHeight": 0.02,
-            "WheelAxisInclination": -0.000058
+            "WheelAxisInclination": -5.8e-05
           }
         },
         "SpringDamperLF": {

@@ -187,8 +187,18 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Hero_McKinley_School
+    second: {fileID: 2100000, guid: e1a5dd22002c09d498cd54120e8ba22d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Hero_Mercury_Brick
     second: {fileID: 2100000, guid: 53f208e7ac5a4884798b42ef17d77398, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_Mercy_Medical
+    second: {fileID: 2100000, guid: 49f8cb025767b9f428a02377491251d5, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule

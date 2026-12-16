@@ -134,6 +134,8 @@ namespace CedarRally
 
         public void ResetToIdle()
         {
+            CurrentGear = 1;
+            Reverse = false;
             EngineOmega = idleRpm * RpmToRad;
             TurboBoost = 0f;
             shiftPhase = ShiftPhase.None;
@@ -144,13 +146,53 @@ namespace CedarRally
 
         public int GearCount => forwardGears?.Length ?? 6;
 
+        public float GetTotalRatioForGear(int gear)
+        {
+            float fd = finalDrive * radiusScale;
+            if (gear <= 0 || forwardGears == null || forwardGears.Length == 0) return 0f;
+            int idx = Mathf.Clamp(gear - 1, 0, forwardGears.Length - 1);
+            return forwardGears[idx] * fd;
+        }
+
         public float GetCurrentTotalRatio()
         {
             float fd = finalDrive * radiusScale;
             if (Reverse) return reverseRatio * fd;
-            if (CurrentGear <= 0 || forwardGears == null || forwardGears.Length == 0) return 0f;
-            int idx = Mathf.Clamp(CurrentGear - 1, 0, forwardGears.Length - 1);
-            return forwardGears[idx] * fd;
+            return GetTotalRatioForGear(CurrentGear);
+        }
+
+        /// <summary>
+        /// Estimate steady-state engine RPM for a given forward gear at the specified ground speed.
+        /// </summary>
+        public float EstimateRpmForGear(int gear, float speedMs, float wheelRadiusM)
+        {
+            float ratio = GetTotalRatioForGear(gear);
+            if (ratio <= 0f || wheelRadiusM <= 0.05f) return idleRpm;
+            float wheelOmega = Mathf.Max(0f, speedMs) / wheelRadiusM;
+            return wheelOmega * ratio * RadToRpm;
+        }
+
+        /// <summary>
+        /// Find the lowest gear below currentGear whose speed-matched RPM stays safely inside the powerband
+        /// (below 80% of that gear's upshift RPM) so corner-exit powerslides have room to rev.
+        /// Returns 0 if no lower gear is appropriate.
+        /// </summary>
+        public int FindBestDownshiftGear(int currentGear, float speedMs, float wheelRadiusM, float[] gearUpshiftRpm)
+        {
+            if (currentGear <= 1 || forwardGears == null || forwardGears.Length == 0) return 0;
+            int best = 0;
+            for (int g = currentGear - 1; g >= 1; g--)
+            {
+                float estRpm = EstimateRpmForGear(g, speedMs, wheelRadiusM);
+                float upshift = (gearUpshiftRpm != null && g - 1 < gearUpshiftRpm.Length && gearUpshiftRpm[g - 1] > 100f)
+                    ? gearUpshiftRpm[g - 1]
+                    : rpmLimit * 0.90f;
+                if (estRpm <= upshift * 0.80f && estRpm <= rpmLimit * 0.78f)
+                    best = g;
+                else
+                    break;
+            }
+            return best;
         }
 
         public void RequestShiftUp()
@@ -165,14 +207,21 @@ namespace CedarRally
             if (CurrentGear > 1) BeginShift(CurrentGear - 1, isDownshift: true);
         }
 
+        public void SelectGear(int gear)
+        {
+            if (IsShifting || gear < 0 || gear > GearCount || gear == CurrentGear) return;
+            BeginShift(gear, gear < CurrentGear);
+        }
+
         void BeginShift(int nextGear, bool isDownshift)
         {
+            int gearJump = Mathf.Abs(nextGear - CurrentGear);
             targetGear = nextGear;
             shiftPhase = ShiftPhase.Disengaging;
             shiftTimer = 0f;
             autoShiftCooldown = 0.42f;
             if (!isDownshift) ShiftCutPulse = 1f;
-            else blipTimer = 0.09f; // heel-toe / rev-match blip on downshift
+            else blipTimer = gearJump > 1 ? 0.13f : 0.09f; // heel-toe / rev-match blip on downshift
         }
 
         /// <summary>
@@ -188,7 +237,9 @@ namespace CedarRally
             float handbrake,
             float forwardSpeedMs,
             float[] wheelOmegas,
-            float[] outWheelTorques)
+            float[] outWheelTorques,
+            float manualClutch = -1f, float centerMap = 1f, RbrControlsConfig config = null,
+            bool centerDiffHandbrakeRelease = true)
         {
             outWheelTorques[0] = outWheelTorques[1] = outWheelTorques[2] = outWheelTorques[3] = 0f;
 
@@ -239,8 +290,9 @@ namespace CedarRally
             // Compute driven wheel average omega
             float omegaFront = 0.5f * (wheelOmegas[0] + wheelOmegas[1]);
             float omegaRear = 0.5f * (wheelOmegas[2] + wheelOmegas[3]);
+            bool hbCenterRelease = centerDiffHandbrakeRelease && handbrake > 0.15f;
             float drivenOmega;
-            if (isAwd) drivenOmega = handbrake > 0.15f ? omegaFront : 0.5f * (omegaFront + omegaRear);
+            if (isAwd) drivenOmega = hbCenterRelease ? omegaFront : 0.5f * (omegaFront + omegaRear);
             else if (isRwd) drivenOmega = omegaRear;
             else drivenOmega = omegaFront;
 
@@ -271,12 +323,13 @@ namespace CedarRally
                 // Full lock once transmission speed is above ~1.6x idle, progressive slip below that based on throttle & RPM
                 float speedLock = Mathf.InverseLerp(idleOmega * 0.5f, idleOmega * 1.65f, transOmega);
                 float rpmLaunch = Mathf.InverseLerp(idleOmega * 1.05f, idleOmega * 3.0f, EngineOmega) * Mathf.Clamp01(throttle * 1.6f);
-                // If braking to a stop at very low speed, open clutch so engine doesn't stall
-                float antiStall = (brake > 0.25f && transOmega < idleOmega * 1.1f) ? 0f : 1f;
+                // If braking to a stop at very low speed, or pulling handbrake on RWD (prevents stalling & enables clutch-kick on release), open clutch
+                bool hbClutchDip = handbrake > 0.25f && (isRwd || transOmega < idleOmega * 1.25f);
+                float antiStall = ((brake > 0.25f && transOmega < idleOmega * 1.1f) || hbClutchDip) ? 0f : 1f;
                 launchClutch = Mathf.Clamp01(Mathf.Max(speedLock, rpmLaunch) * antiStall);
             }
 
-            ClutchEngagement = launchClutch * shiftClutchMult;
+            ClutchEngagement = (manualClutch < 0f ? launchClutch : Mathf.Clamp01(manualClutch)) * shiftClutchMult;
 
             // Effective throttle (includes downshift rev-match blip, cut during upshift)
             float effThrottle = throttle;
@@ -350,7 +403,7 @@ namespace CedarRally
 
             if (isAwd)
             {
-                if (handbrake > 0.15f)
+                if (hbCenterRelease)
                 {
                     // Group A / WRC hydraulic handbrake disconnects rear axle from center diff
                     frontAxleTorque = totalWheelTorque * 0.65f;
@@ -362,8 +415,9 @@ namespace CedarRally
                     frontAxleTorque = totalWheelTorque * 0.5f;
                     rearAxleTorque = totalWheelTorque * 0.5f;
                     float axleDelta = omegaFront - omegaRear;
-                    float maxCenterTransfer = Mathf.Abs(totalWheelTorque) * 0.45f * centerLockMax + 180f * centerLockMax;
-                    float centerTransfer = Mathf.Clamp(axleDelta * 45f * centerLockMax, -maxCenterTransfer, maxCenterTransfer);
+                    float centerStrength = centerLockMax * Mathf.Clamp01(centerMap);
+                    float maxCenterTransfer = Mathf.Abs(totalWheelTorque) * 0.45f * centerStrength + 180f * centerStrength;
+                    float centerTransfer = Mathf.Clamp(axleDelta * 45f * centerStrength, -maxCenterTransfer, maxCenterTransfer);
                     frontAxleTorque -= centerTransfer;
                     rearAxleTorque += centerTransfer;
                 }
@@ -378,8 +432,8 @@ namespace CedarRally
             }
 
             // Mechanical Front & Rear Limited-Slip Differentials (LSDs)
-            DistributeAxleLsd(frontAxleTorque, wheelOmegas[0], wheelOmegas[1], frontDiffPreload, frontLockMax, out outWheelTorques[0], out outWheelTorques[1]);
-            DistributeAxleLsd(rearAxleTorque, wheelOmegas[2], wheelOmegas[3], rearDiffPreload, rearLockMax, out outWheelTorques[2], out outWheelTorques[3]);
+            DistributeAxleLsd(frontAxleTorque, wheelOmegas[0], wheelOmegas[1], config != null ? config.frontDiffPreload : frontDiffPreload, frontLockMax, out outWheelTorques[0], out outWheelTorques[1]);
+            DistributeAxleLsd(rearAxleTorque, wheelOmegas[2], wheelOmegas[3], config != null ? config.rearDiffPreload : rearDiffPreload, rearLockMax, out outWheelTorques[2], out outWheelTorques[3]);
         }
 
         static void DistributeAxleLsd(

@@ -185,6 +185,31 @@ MonoBehaviour:
       centerDiff: active
       frontDiff: mechanical
       rearDiff: mechanical
+    controlUnit:
+      centerDiffHandbrakeRelease: 0
+      leftFootBrakeThreshold: 0.2
+      rpmLimit: 6300
+      gearUpshiftRpm:
+      - 4900
+      - 4850
+      - 4770
+      - 4700
+      - 0
+      - 0
+      - 0
+      gearDownshiftRpm:
+      - 0
+      - 2910
+      - 3110
+      - 3330
+      - 3520
+      - 0
+      - 0
+      diffLockMap: []
+      diffLockSpeedMax: 70
+      diffLockRangeMin: 0
+      diffLockRangeMax: 1
+      diffLockRangeStep: 0.05
   differentials:
     center:
       type: active

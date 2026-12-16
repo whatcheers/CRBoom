@@ -122,17 +122,6 @@
    "emission_strength": 0.0
   },
   {
-   "name": "Facade_South_Siding_11",
-   "albedo": "Facade_South_Siding_11",
-   "msmap": "Facade_South_Siding_11_MetallicSmoothness",
-   "detail": "Detail_Siding",
-   "detail_mask": true,
-   "metallic": 0.0,
-   "smoothness": 1.0,
-   "emission": "",
-   "emission_strength": 0.0
-  },
-  {
    "name": "Facade_South_Ribbed_1",
    "albedo": "Facade_South_Ribbed_1",
    "msmap": "Facade_South_Ribbed_1_MetallicSmoothness",
@@ -382,6 +371,127 @@
    "detail_mask": false,
    "metallic": 0.0,
    "smoothness": 0.05,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_Czech_ClockTower",
+   "albedo": "Hero_Czech_ClockTower",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.04,
+   "smoothness": 0.2,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_Czech_TileRoof",
+   "albedo": "Hero_Czech_TileRoof",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.05,
+   "smoothness": 0.18,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_LinnRecorder",
+   "albedo": "Hero_LinnRecorder",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.06,
+   "smoothness": 0.28,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_Ingredion_Industrial",
+   "albedo": "Hero_Ingredion_Industrial",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.16,
+   "smoothness": 0.34,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_FlyingWienie_Red",
+   "albedo": "Hero_FlyingWienie_Red",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.04,
+   "smoothness": 0.24,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_FlyingWienie_Plane",
+   "albedo": "Hero_FlyingWienie_Plane",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.28,
+   "smoothness": 0.58,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_FlatRoof_Light",
+   "albedo": "Hero_FlatRoof_Light",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0,
+   "smoothness": 0.18,
+   "emission": "",
+   "emission_strength": 0
+  },
+  {
+   "name": "Hero_Czech_Shop_Ochre",
+   "albedo": "Hero_Czech_Shop_Ochre",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.0,
+   "smoothness": 0.28,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_Czech_Shop_Brick",
+   "albedo": "Hero_Czech_Shop_Brick",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.0,
+   "smoothness": 0.26,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_Czech_Shop_Cream",
+   "albedo": "Hero_Czech_Shop_Cream",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.0,
+   "smoothness": 0.28,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_Czech_Gazebo_Wood",
+   "albedo": "Hero_Czech_Gazebo_Wood",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.0,
+   "smoothness": 0.22,
    "emission": "",
    "emission_strength": 0.0
   }

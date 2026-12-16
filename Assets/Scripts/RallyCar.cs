@@ -7,6 +7,10 @@ namespace CedarRally
     /// Runs a 4x substepped (200 Hz) suspension, combined-slip Pacejka tire, and 3-differential drivetrain solver
     /// driven directly by CarPhysicsData. Disables Unity WheelColliders at runtime and uses their transforms as hardpoints
     /// for full backwards compatibility with existing scenes.
+    ///
+    /// Input is processed through RbrControlsConfig + RbrInputProcessor for authentic RBR feel:
+    /// steering linearity, pedal dead zones, speed sensitivity, clutch bite point, ABS/TC/ESC assists,
+    /// and full NGP ControlUnit auto-shift logic.
     /// </summary>
     [RequireComponent(typeof(Rigidbody))]
     public class RallyCar : MonoBehaviour
@@ -20,13 +24,17 @@ namespace CedarRally
         [Header("Physics Data")]
         public CarPhysicsData physics;
 
+        [Header("Controls")]
+        [Tooltip("RBR control configuration (steering, pedals, shifting, assists, FFB, camera). If null, uses built-in defaults.")]
+        public RbrControlsConfig controls;
+
         [Header("Wheel Colliders (LF, RF, LR, RR) - used as hardpoints")]
         public WheelCollider[] wheels = new WheelCollider[4];
         public Transform[] wheelMeshes = new Transform[4];
         [Tooltip("Wheel radius of the car model in metres. 0 uses the physics data. Gearing and brakes are scaled to match.")]
         public float modelWheelRadius;
 
-        [Header("Input")]
+        [Header("Input State (read by Player, HUD, CarAudio)")]
         public bool playerControl = true;
         [Tooltip("Someone is in it. An empty car has its engine off, rolls to a stop and holds the brake.")]
         public bool occupied = true;
@@ -34,15 +42,12 @@ namespace CedarRally
         [Range(-1f, 1f)] public float steer;
         [Range(0f, 1f)] public float brake;
         [Range(0f, 1f)] public float handbrake;
+        [Range(0f, 1f)] public float clutch;       // 0 = disengaged, 1 = fully engaged
         public bool shiftUp;
         public bool shiftDown;
-        [Tooltip("Shift gears automatically. X/Z still shift by hand.")]
-        public bool autoGears = true;
         public bool reverse;
 
         [Header("Driving Assist")]
-        [Tooltip("Speed-sensitive steering & mild countersteer assist for WASD keyboard driving. Turn off for raw wheel/gamepad sim feel.")]
-        public bool keyboardAssist = true;
         [Tooltip("Global grip multiplier (1.0 = authentic RBR tarmac/offroad).")]
         [Range(0.5f, 1.5f)] public float gripScale = 1f;
 
@@ -61,9 +66,24 @@ namespace CedarRally
         public float MaxLateralSlip { get; private set; }
         public float MaxLongitudinalSlip { get; private set; }
         public float MaxCombinedSlip { get; private set; }
+        public float TireSquealIntensity { get; private set; }
         public float BumpStopImpact { get; private set; }
         public int GroundedWheelCount { get; private set; }
         public RbrSurfaceType CurrentSurface { get; private set; } = RbrSurfaceType.Tarmac;
+        /// <summary>Self-aligning torque at the steering rack (Nm). Feed this to FFB.</summary>
+        public float SteeringRackTorqueNm { get; private set; }
+        /// <summary>Current camera view index (0 = chase, 1 = bonnet, 2 = bumper, 3 = cockpit, 4 = swingman).</summary>
+        public int CameraViewIndex { get; private set; }
+        /// <summary>True when look-left or look-right is active.</summary>
+        public bool IsLookingAside { get; private set; }
+        /// <summary>Look angle: -1 = full left, 0 = forward, 1 = full right.</summary>
+        public float LookAngle { get; private set; }
+        /// <summary>True if ABS is actively intervening.</summary>
+        public bool AbsActive { get; private set; }
+        /// <summary>True if traction control is cutting throttle.</summary>
+        public bool TcActive { get; private set; }
+        /// <summary>True if stability control is applying corrective brakes.</summary>
+        public bool EscActive { get; private set; }
 
         struct WheelState
         {
@@ -96,6 +116,7 @@ namespace CedarRally
 
         Rigidbody rb;
         readonly RbrDrivetrain drivetrain = new RbrDrivetrain();
+        readonly RbrControlUnit controlUnit = new RbrControlUnit();
         readonly WheelState[] ws = new WheelState[4];
         readonly float[] wheelOmegas = new float[4];
         readonly float[] wheelDriveTorques = new float[4];
@@ -106,7 +127,18 @@ namespace CedarRally
         float trackWidth = 1.46f;
         float frontArbStiffness = 8000f;
         float rearArbStiffness = 12000f;
+
+        // RBR input smoothing state
         float smoothedSteer;
+        float smoothedThrottle;
+        float smoothedBrake;
+        float smoothedClutch;
+        float smoothedHandbrake;
+        float shiftCooldownTimer;
+        public float ForceFeedback { get; private set; }
+        float lastSteer, enginePhase;
+        float tractionScale = 1f;
+        float escLeft, escRight;
         bool initialized;
 
         void Start()
@@ -226,6 +258,9 @@ namespace CedarRally
             }
 
             drivetrain.Initialize(physics, radiusScale);
+            if (controls == null) controls = Resources.Load<RbrControlsConfig>("RbrControls");
+            CameraViewIndex = controls != null ? (int)controls.cameraView : 0;
+            controlUnit.Initialize(physics, controls);
             currentGear = drivetrain.CurrentGear;
             engineRpm = drivetrain.EngineRpm;
             initialized = true;
@@ -244,21 +279,214 @@ namespace CedarRally
             if (!playerControl) return;
             if (AlliantTower.GameMenu.Open || AlliantTower.GameHUD.BlocksGameplay)
             {
-                throttle = steer = handbrake = 0f;
+                throttle = steer = handbrake = clutch = 0f;
                 brake = 0.5f;
                 return;
             }
 
-            float v = Input.GetAxis("Vertical");
-            float fwdSpeed = rb != null ? Vector3.Dot(rb.linearVelocity, transform.forward) : 0f;
-            reverse = v < -0.01f && fwdSpeed < 1.2f;
-            throttle = reverse ? -v : Mathf.Max(0f, v);
-            brake = Input.GetKey(KeyCode.Space) ? 1f : (v < -0.01f && !reverse ? -v : 0f);
-            steer = Input.GetAxis("Horizontal");
-            handbrake = Input.GetKey(KeyCode.LeftShift) ? 1f : 0f;
+            var cfg = controls;
+            bool manual = cfg != null && cfg.IsManualShift;
+            float dt = Time.deltaTime;
 
-            if (Input.GetKeyDown(KeyCode.X)) shiftUp = true;
-            if (Input.GetKeyDown(KeyCode.Z)) shiftDown = true;
+            // ── Steering ───────────────────────────────────────
+            float rawSteer = Input.GetAxisRaw(cfg != null ? cfg.steerAxis : "Horizontal");
+            float speedK = rb != null ? rb.linearVelocity.magnitude * 3.6f : 0f;
+            float processedSteer = RbrInputProcessor.ProcessSteering(
+                rawSteer,
+                cfg != null ? cfg.steerDeadZone : 0.02f,
+                cfg != null ? cfg.steerSaturation : 0.98f,
+                cfg != null ? cfg.steerLinearity : 0.35f,
+                cfg != null ? cfg.steerSpeedSensitivity : 0.70f,
+                speedK,
+                dt,
+                ref smoothedSteer,
+                cfg != null ? cfg.steerSpeed : 12f);
+
+            // Keyboard assist (speed-sensitive + countersteer) — layered on top of linearity
+            bool useKeyboardAssist = cfg == null || cfg.keyboardAssist;
+            if (useKeyboardAssist)
+            {
+                float speedScale = Mathf.Lerp(1f, 0.24f, Mathf.Clamp01(speedK / 160f));
+                float assistAngleDeg = 0f;
+                Vector3 localVel = transform.InverseTransformDirection(rb != null ? rb.linearVelocity : Vector3.zero);
+                if (localVel.z > 5f)
+                {
+                    float bodySlipDeg = Mathf.Atan2(localVel.x, localVel.z) * Mathf.Rad2Deg;
+                    if (Mathf.Abs(bodySlipDeg) > 4f)
+                    {
+                        float maxLockDeg = physics != null ? physics.MaxSteeringDeg : 57f;
+                        assistAngleDeg = Mathf.Clamp(bodySlipDeg * 0.42f, -maxLockDeg * 0.55f, maxLockDeg * 0.55f);
+                    }
+                }
+                steer = processedSteer * speedScale + (assistAngleDeg / Mathf.Max(physics != null ? physics.MaxSteeringDeg : 57f, 1f));
+                steer = Mathf.Clamp(steer, -1f, 1f);
+            }
+            else
+            {
+                steer = processedSteer;
+            }
+
+            // ── Throttle & Brake ───────────────────────────────
+            float fwdSpeed = rb != null ? Vector3.Dot(rb.linearVelocity, transform.forward) : 0f;
+            bool hasBrakeAxis = cfg != null && cfg.HasBrakeAxis;
+            bool hasThrottleAxis = cfg != null && !string.IsNullOrEmpty(cfg.throttleAxis);
+
+            if (hasBrakeAxis)
+            {
+                // Separate throttle and brake axes (pedal set / wheel)
+                float rawThrottle = hasThrottleAxis ? Input.GetAxisRaw(cfg.throttleAxis) : Input.GetAxisRaw("Vertical");
+                float rawBrake = Input.GetAxisRaw(cfg.brakeAxis);
+
+                throttle = RbrInputProcessor.ProcessPedal(
+                    rawThrottle, cfg.throttleDeadZone, cfg.throttleSaturation,
+                    cfg.throttleRate, dt, ref smoothedThrottle, cfg.throttleInvert);
+
+                brake = RbrInputProcessor.ProcessPedal(
+                    rawBrake, cfg.brakeDeadZone, cfg.brakeSaturation,
+                    cfg.brakeRate, dt, ref smoothedBrake);
+
+                if (!manual && Mathf.Abs(fwdSpeed) < 1.2f && Input.GetKeyDown(cfg.shiftDownKey)) reverse = !reverse;
+
+            }
+            else
+            {
+                // Combined throttle/brake axis (keyboard / gamepad trigger)
+                string tAxis = cfg != null && !string.IsNullOrEmpty(cfg.throttleAxis)
+                    ? cfg.throttleAxis : "Vertical";
+                float rawCombined = Input.GetAxisRaw(tAxis);
+                if (cfg != null && cfg.throttleInvert) rawCombined = -rawCombined;
+
+                bool pedalReverse = reverse;
+                var (t, b) = RbrInputProcessor.ProcessCombinedPedal(
+                    rawCombined,
+                    cfg != null ? cfg.throttleDeadZone : 0.03f,
+                    cfg != null ? cfg.brakeDeadZone : 0.03f,
+                    fwdSpeed,
+                    ref pedalReverse);
+                if (!manual) reverse = pedalReverse;
+                else
+                {
+                    t = Mathf.Max(0f, rawCombined);
+                    b = Mathf.Max(0f, -rawCombined);
+                }
+
+                throttle = RbrInputProcessor.ProcessPedal(
+                    t, manual ? cfg.throttleDeadZone : 0f, cfg != null ? cfg.throttleSaturation : 0.98f, cfg != null ? cfg.throttleRate : 8f, dt, ref smoothedThrottle);
+
+                // Brake from combined axis OR dedicated brake key
+                float brakeFromKey = Input.GetKey(cfg != null ? cfg.brakeKey : KeyCode.Space) ? 1f : 0f;
+                float rawB = Mathf.Max(b, brakeFromKey);
+                brake = RbrInputProcessor.ProcessPedal(
+                    rawB, manual ? cfg.brakeDeadZone : 0f, cfg != null ? cfg.brakeSaturation : 0.98f, cfg != null ? cfg.brakeRate : 14f, dt, ref smoothedBrake);
+            }
+
+            // ── Clutch ─────────────────────────────────────────
+            bool autoClutch = cfg == null || cfg.autoClutch;
+            if (!autoClutch)
+            {
+                float rawClutch = 0f;
+                if (cfg.HasClutchAxis)
+                    rawClutch = Input.GetAxisRaw(cfg.clutchAxis);
+                else if (Input.GetKey(cfg.clutchKey))
+                    rawClutch = 0f; // Button pressed = clutch in (disengaged)
+                else
+                    rawClutch = 1f; // Button not pressed = clutch out (engaged)
+
+                clutch = RbrInputProcessor.ProcessClutch(
+                    rawClutch, cfg.clutchDeadZone, cfg.clutchBitePoint, cfg.clutchSlip, dt, ref smoothedClutch, cfg.clutchSaturation, cfg.clutchRate);
+            }
+            else
+            {
+                clutch = 1f; // Auto-clutch: always engaged (drivetrain handles slip internally)
+                smoothedClutch = 1f;
+            }
+
+            // ── Handbrake ──────────────────────────────────────
+            float rawHb = 0f;
+            if (cfg != null && cfg.HasHandbrakeAxis)
+                rawHb = Input.GetAxisRaw(cfg.handbrakeAxis);
+            else if (Input.GetKey(cfg != null ? cfg.handbrakeKey : KeyCode.LeftShift))
+                rawHb = 1f;
+
+            handbrake = RbrInputProcessor.ProcessPedal(
+                rawHb, cfg != null ? cfg.handbrakeDeadZone : 0.05f,
+                cfg != null ? cfg.handbrakeSaturation : 0.98f, cfg != null ? cfg.handbrakeRate : 0f, dt, ref smoothedHandbrake);
+
+            // ── Shifting ───────────────────────────────────────
+            var shiftMode = cfg != null ? cfg.shiftMode : RbrControlsConfig.ShiftMode.Auto;
+            shiftCooldownTimer -= dt;
+            if (shiftCooldownTimer <= 0f && !drivetrain.IsShifting && cfg != null)
+            {
+                if (shiftMode == RbrControlsConfig.ShiftMode.HPattern && (autoClutch || clutch < 0.5f))
+                {
+                    for (int g = 0; g < (cfg.hPatternKeys?.Length ?? 0) && g <= drivetrain.GearCount; g++)
+                    {
+                        if (cfg.hPatternKeys[g] == KeyCode.None || !Input.GetKeyDown(cfg.hPatternKeys[g])) continue;
+                        if ((g == 0 || reverse) && Mathf.Abs(fwdSpeed) > 1.2f) break;
+                        reverse = g == 0;
+                        drivetrain.SelectGear(Mathf.Max(1, g));
+                        shiftCooldownTimer = cfg.shiftCooldown;
+                        break;
+                    }
+                }
+                else if (shiftMode == RbrControlsConfig.ShiftMode.Sequential || shiftMode == RbrControlsConfig.ShiftMode.SemiAuto || shiftMode == RbrControlsConfig.ShiftMode.Auto)
+                {
+                    if (Input.GetKeyDown(cfg.shiftUpKey))
+                    {
+                        if (reverse) reverse = false;
+                        else shiftUp = true;
+                        shiftCooldownTimer = cfg.shiftCooldown;
+                    }
+                    else if (Input.GetKeyDown(cfg.shiftDownKey))
+                    {
+                        if (manual && drivetrain.CurrentGear <= 1 && Mathf.Abs(fwdSpeed) < 1.2f) reverse = true;
+                        else shiftDown = true;
+                        shiftCooldownTimer = cfg.shiftCooldown;
+                    }
+                }
+            }
+
+            // Neutral key
+            if (cfg != null && cfg.neutralKey != KeyCode.None && Input.GetKeyDown(cfg.neutralKey))
+            {
+                // Put in neutral by shifting to 0
+                reverse = false;
+                drivetrain.SelectGear(0);
+            }
+
+            // ── Camera ─────────────────────────────────────────
+            if (Input.GetKeyDown(cfg != null ? cfg.cameraCycleKey : KeyCode.C))
+            {
+                CameraViewIndex = (CameraViewIndex + 1) % 5;
+            }
+
+            // Look left/right
+            IsLookingAside = false;
+            LookAngle = 0f;
+            if (cfg != null)
+            {
+                if (cfg.lookLeftKey != KeyCode.None && Input.GetKey(cfg.lookLeftKey))
+                { IsLookingAside = true; LookAngle = -1f; }
+                if (cfg.lookRightKey != KeyCode.None && Input.GetKey(cfg.lookRightKey))
+                { IsLookingAside = true; LookAngle = 1f; }
+                if (cfg.lookBackKey != KeyCode.None && Input.GetKey(cfg.lookBackKey))
+                { IsLookingAside = true; LookAngle = 0f; /* signal for 180 */ }
+            }
+
+            else
+            {
+                LookAngle = Input.GetKey(KeyCode.Q) ? -1f : Input.GetKey(KeyCode.V) ? 1f : 0f;
+                IsLookingAside = LookAngle != 0f || Input.GetKey(KeyCode.B);
+            }
+
+            // Car reset
+            if (Input.GetKeyDown(cfg != null ? cfg.resetCarKey : KeyCode.R))
+            {
+                var t = transform;
+                t.SetPositionAndRotation(t.position + Vector3.up * 1.2f, Quaternion.Euler(0, t.eulerAngles.y, 0));
+                if (rb != null) { rb.linearVelocity = Vector3.zero; rb.angularVelocity = Vector3.zero; }
+                ResetState();
+            }
         }
 
         void FixedUpdate()
@@ -271,10 +499,41 @@ namespace CedarRally
 
             // Sync manual/auto shift requests and gear state with drivetrain
             drivetrain.Reverse = reverse;
+
+            // Auto-shift evaluation from RBR ControlUnit (NGP per-gear RPM thresholds)
+            var shiftMode = controls != null ? controls.shiftMode : RbrControlsConfig.ShiftMode.Auto;
+            bool autoGears = shiftMode == RbrControlsConfig.ShiftMode.Auto ||
+                             shiftMode == RbrControlsConfig.ShiftMode.SemiAuto;
+            AbsActive = TcActive = EscActive = false;
+            if (autoGears && drivetrain.CurrentGear == 0 && throttle > 0.05f) drivetrain.SelectGear(1);
+            if (occupied && autoGears && !shiftUp && !shiftDown && shiftCooldownTimer <= 0f)
+            {
+                Vector3 autoLocalVel = transform.InverseTransformDirection(rb.linearVelocity);
+                float autoBodySlipDeg = autoLocalVel.z > 2.5f
+                    ? Mathf.Atan2(autoLocalVel.x, autoLocalVel.z) * Mathf.Rad2Deg
+                    : 0f;
+                int speedMatchedGear = drivetrain.FindBestDownshiftGear(
+                    drivetrain.CurrentGear,
+                    rb.linearVelocity.magnitude,
+                    ws[0].radius,
+                    controlUnit.GearUpshiftRpm);
+
+                int autoTarget = controlUnit.EvaluateAutoShift(
+                    drivetrain.EngineRpm, throttle, drivetrain.CurrentGear,
+                    drivetrain.GearCount, reverse, drivetrain.IsShifting, fullDt,
+                    brake, handbrake, MaxLongitudinalSlip, autoBodySlipDeg, speedMatchedGear);
+                if (autoTarget == drivetrain.CurrentGear + 1) shiftUp = true;
+                else if (autoTarget == drivetrain.CurrentGear - 1) shiftDown = true;
+                else if (autoTarget > 0 && autoTarget != drivetrain.CurrentGear) drivetrain.SelectGear(autoTarget);
+            }
+
             if (shiftUp) drivetrain.RequestShiftUp();
             if (shiftDown) drivetrain.RequestShiftDown();
             shiftUp = false;
             shiftDown = false;
+
+            // Left-foot braking detection (RBR safety: cuts throttle if both pedals pressed)
+            float demand = occupied && !controlUnit.DetectLeftFootBraking(throttle, brake) ? throttle : 0f;
 
             Vector3 bodyVel = rb.linearVelocity;
             Vector3 bodyAngVel = rb.angularVelocity;
@@ -287,36 +546,11 @@ namespace CedarRally
                 brake = kmh < 5f ? 1f : 0.12f;
             }
 
-            // ---- Steering (with Ackermann + optional keyboard speed-curve & countersteer assist) ----
+            // ---- Steering (with Ackermann) ----
+            // steer is already fully processed by RbrInputProcessor in Update()
+            // (dead zone → saturation → linearity → speed sensitivity → keyboard assist)
             float maxLockDeg = physics.MaxSteeringDeg;
-            float targetSteer = steer;
-            if (keyboardAssist)
-            {
-                // Speed-sensitive steering lock for WASD while preserving plenty of lock for hairpins & drifts
-                float speedScale = Mathf.Lerp(1f, 0.24f, Mathf.Clamp01(kmh / 160f));
-                float steerRate = Mathf.Abs(steer) > 0.05f ? 7.5f : 11f;
-                smoothedSteer = Mathf.MoveTowards(smoothedSteer, steer, steerRate * fullDt);
-
-                float assistAngleDeg = 0f;
-                Vector3 localVel = transform.InverseTransformDirection(bodyVel);
-                if (localVel.z > 5f)
-                {
-                    float bodySlipDeg = Mathf.Atan2(localVel.x, localVel.z) * Mathf.Rad2Deg;
-                    // Mild countersteer assist when sliding sideways
-                    if (Mathf.Abs(bodySlipDeg) > 4f)
-                        assistAngleDeg = Mathf.Clamp(bodySlipDeg * 0.42f, -maxLockDeg * 0.55f, maxLockDeg * 0.55f);
-                }
-
-                float desiredAngle = smoothedSteer * maxLockDeg * speedScale + assistAngleDeg;
-                // Always allow player to override into a deeper countersteer
-                targetSteer = Mathf.Clamp(desiredAngle / maxLockDeg, -1f, 1f);
-            }
-            else
-            {
-                smoothedSteer = steer;
-            }
-
-            float centerSteerDeg = targetSteer * maxLockDeg;
+            float centerSteerDeg = steer * maxLockDeg;
             ApplyAckermann(centerSteerDeg, out ws[0].steerAngleDeg, out ws[1].steerAngleDeg);
             ws[2].steerAngleDeg = 0f;
             ws[3].steerAngleDeg = 0f;
@@ -403,6 +637,7 @@ namespace CedarRally
             Vector3 totalAngularImpulse = Vector3.zero;
             float peakBumpImpact = 0f;
             float peakLatSlip = 0f, peakLongSlip = 0f, peakCombined = 0f;
+            float accumSqueal = 0f;
 
             Vector3 fwd = transform.forward;
             Vector3 right = transform.right;
@@ -497,12 +732,18 @@ namespace CedarRally
                 // 4. Drivetrain substep (flywheel, clutch, gearbox, 3 differentials)
                 for (int i = 0; i < 4; i++) wheelOmegas[i] = ws[i].omega;
                 float fwdSpeed = Vector3.Dot(bodyVel, fwd);
-                drivetrain.Step(subDt, occupied, autoGears, throttle, brake, handbrake, fwdSpeed, wheelOmegas, wheelDriveTorques);
+                drivetrain.Step(subDt, occupied, false, demand * tractionScale, brake,
+                    handbrake, fwdSpeed, wheelOmegas, wheelDriveTorques,
+                    controls != null && !controls.autoClutch ? clutch : -1f,
+                    controlUnit.GetCenterDiffLockFromMap(kmh), controls != null && controls.overrideCarSetup ? controls : null,
+                    controlUnit.CenterDiffHandbrakeRelease);
 
                 // 5. Combined-slip Pacejka Tire Forces + Wheel Spin Integration
+                float stepSquealSum = 0f, stepSquealMax = 0f;
                 for (int i = 0; i < 4; i++)
                 {
                     float cornerBrakeNm = (i < 2 ? frontBrakeNm : rearBrakeNm + handbrakeNm);
+                    if (i < 2) cornerBrakeNm += (i == 0 ? escLeft : escRight) * 2000f * radiusScale;
 
                     if (ws[i].grounded && cornerNormalForce[i] > 1f)
                     {
@@ -532,16 +773,40 @@ namespace CedarRally
                         ws[i].omega += ((wheelDriveTorques[i] - reactionTorque) / ws[i].inertia) * subDt;
                         if (cornerBrakeNm > 0f)
                         {
+                            if (controls != null && controls.absLevel > 0 && kmh > 6f && tf.slipRatio * Mathf.Sign(fwdSpeed) < 0f)
+                            {
+                                float parking = i < 2 ? 0f : handbrakeNm;
+                                float service = cornerBrakeNm - parking;
+                                float mod = RbrInputProcessor.ApplyAbs(service, tf.slipRatio, ws[i].omega, controls.absLevel);
+                                AbsActive |= mod < service;
+                                cornerBrakeNm = mod + parking;
+                            }
                             float brakeDecel = (cornerBrakeNm / ws[i].inertia) * subDt;
                             ws[i].omega = Mathf.MoveTowards(ws[i].omega, 0f, brakeDecel);
                         }
 
-                        // Track peak slip for audio
+                        // Track slip & physical contact-patch sliding intensity for audio
                         if (Mathf.Abs(vLong) > 1.5f || Mathf.Abs(vLat) > 1.0f || Mathf.Abs(ws[i].omega * ws[i].radius) > 2.5f)
                         {
                             peakLatSlip = Mathf.Max(peakLatSlip, Mathf.Abs(Mathf.Tan(tf.slipAngleRad)));
                             peakLongSlip = Mathf.Max(peakLongSlip, Mathf.Abs(tf.slipRatio));
                             peakCombined = Mathf.Max(peakCombined, tf.combinedSlip);
+                        }
+
+                        // Real tire squeal only happens when a loaded tire actually slides past peak grip
+                        float loadFactor = Mathf.Clamp01((cornerNormalForce[i] - 900f) / 2600f);
+                        if (loadFactor > 0f)
+                        {
+                            float latSlide = Mathf.Abs(vLat);
+                            float slipDeg = Mathf.Abs(tf.slipAngleRad) * Mathf.Rad2Deg;
+                            float latSqueal = slipDeg > 10.5f ? Mathf.InverseLerp(2.4f, 8.2f, latSlide) : 0f;
+
+                            float longSlide = Mathf.Abs(ws[i].omega * ws[i].radius - vLong);
+                            float longSqueal = Mathf.Abs(tf.slipRatio) > 0.30f ? Mathf.InverseLerp(4.0f, 11.0f, longSlide) : 0f;
+
+                            float wSqueal = Mathf.Max(latSqueal, longSqueal) * loadFactor;
+                            stepSquealSum += wSqueal;
+                            if (wSqueal > stepSquealMax) stepSquealMax = wSqueal;
                         }
                     }
                     else
@@ -557,6 +822,72 @@ namespace CedarRally
                     ws[i].omega = Mathf.Clamp(ws[i].omega, -220f, 320f);
                     ws[i].spinAngleDeg = (ws[i].spinAngleDeg + ws[i].omega * Mathf.Rad2Deg * subDt) % 360f;
                 }
+                accumSqueal += (stepSquealSum * 0.25f) * 0.55f + stepSquealMax * 0.45f;
+
+                // 5b. Driving Assists (ABS, Traction Control, Stability Control)
+
+                int tcLevel = controls != null ? controls.tcLevel : 0;
+                int escLevel = controls != null ? controls.escLevel : 0;
+
+                tractionScale = 1f;
+                if (tcLevel > 0 && demand > 0.1f)
+
+                {
+                    float maxDriveSlip = 0f;
+                    for (int i = 0; i < 4; i++)
+                    {
+                        if (!ws[i].grounded) continue;
+                        bool isDriven = physics.drivetrain.IsAwd ||
+                            (physics.drivetrain.IsFwd && i < 2) ||
+                            (physics.drivetrain.IsRwd && i >= 2);
+                        if (isDriven)
+                            maxDriveSlip = Mathf.Max(maxDriveSlip, ws[i].lastForces.slipRatio * (reverse ? -1f : 1f));
+                    }
+                    tractionScale = RbrInputProcessor.ApplyTractionControl(demand, maxDriveSlip, tcLevel) / demand;
+                    TcActive |= tractionScale < 0.99f;
+
+                }
+
+                // Stability Control: apply corrective brake to outer front wheel on oversteer
+                escLeft = escRight = 0f;
+                if (escLevel > 0 && occupied && fwdSpeed > 3f)
+
+                {
+                    Vector3 localVel = transform.InverseTransformDirection(bodyVel);
+                    float bodySlipDeg = localVel.z > 3f ? Mathf.Atan2(localVel.x, localVel.z) * Mathf.Rad2Deg : 0f;
+                    float yawRate = Vector3.Dot(bodyAngVel, transform.up);
+                    float avgSteerDeg = (ws[0].steerAngleDeg + ws[1].steerAngleDeg) * 0.5f;
+
+                    var escBrakes = RbrInputProcessor.ApplyStabilityControl(
+                        bodySlipDeg, yawRate, avgSteerDeg, kmh, escLevel);
+                    float escSum = escBrakes.fl + escBrakes.fr + escBrakes.rl + escBrakes.rr;
+                    if (escSum > 0.02f)
+                    {
+                        EscActive = true;
+                        escLeft = escBrakes.fl;
+                        escRight = escBrakes.fr;
+
+                    }
+                }
+
+                // Steering rack torque for FFB (self-aligning torque from front lateral forces)
+                SteeringRackTorqueNm = 0f;
+                float rackRatio = physics.steering?.rackRatio ?? -0.053f;
+                float trailEstimate = 0.028f; // mechanical + pneumatic trail ~28mm for rally tire
+                for (int i = 0; i < 2; i++) // front wheels only
+                {
+                    if (ws[i].grounded)
+                    {
+                        // Self-aligning torque = lateral force × trail
+                        float sat = Mathf.Abs(ws[i].lastForces.lateralN) * trailEstimate;
+                        // Sign: torque tries to center the wheel
+                        float slipSign = Mathf.Sign(ws[i].lastForces.slipAngleRad);
+                        SteeringRackTorqueNm += sat * slipSign * Mathf.Abs(rackRatio);
+                    }
+                }
+                // FFB sensitivity scaling from car physics
+                float ffbSens = (physics.ffbSensitivity > 10f ? physics.ffbSensitivity : 115f) / 115f;
+                SteeringRackTorqueNm *= ffbSens;
 
                 // 6. Directional Aerodynamic Drag & Downforce (never artificially damps vertical gravity freefall)
                 float cdA = (physics.body?.dragCoefficient ?? 0.456f) * (physics.body?.frontalAreaM2 ?? 2.018f);
@@ -615,7 +946,24 @@ namespace CedarRally
             MaxLateralSlip = peakLatSlip;
             MaxLongitudinalSlip = peakLongSlip;
             MaxCombinedSlip = peakCombined;
+            TireSquealIntensity = Mathf.Clamp01(accumSqueal / Substeps);
             BumpStopImpact = peakBumpImpact;
+            float rate = (steer - lastSteer) / fullDt;
+            lastSteer = steer;
+            enginePhase = Mathf.Repeat(enginePhase + engineRpm * fullDt * Mathf.PI / 30f, 2f * Mathf.PI);
+            var feedback = controls;
+            ForceFeedback = 0f;
+            if (occupied && playerControl && feedback != null)
+            {
+                float torque = SteeringRackTorqueNm * feedback.ffbSelfAligningTorque / 12f
+                    - Mathf.Clamp(rate, -1f, 1f) * feedback.ffbWheelFriction
+                    - rate * feedback.ffbDamper * 0.1f
+                    - steer * Mathf.InverseLerp(0.93f, 1f, Mathf.Abs(steer)) * feedback.ffbSoftLock
+                    + peakBumpImpact * feedback.ffbSuspension * Mathf.Sin(Time.fixedTime * 95f)
+                    + Mathf.Sin(enginePhase) * feedback.ffbEngineVibration * 0.08f
+                    + Mathf.Clamp01(peakLongSlip) * feedback.ffbSlipEffect * Mathf.Sin(Time.fixedTime * 75f) * 0.25f;
+                ForceFeedback = Mathf.Clamp(torque * feedback.ffbStrength, -1f, 1f);
+            }
 
             // Sync visual wheel meshes
             SyncWheelMeshes();
@@ -650,6 +998,9 @@ namespace CedarRally
 
         public void ResetState()
         {
+            reverse = shiftUp = shiftDown = false;
+            tractionScale = 1f;
+            escLeft = escRight = smoothedThrottle = smoothedBrake = smoothedHandbrake = 0f;
             drivetrain.ResetToIdle();
             for (int i = 0; i < 4; i++)
             {

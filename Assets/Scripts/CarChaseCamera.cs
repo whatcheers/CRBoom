@@ -21,18 +21,16 @@ namespace CedarRally
             smoothDir = Vector3.zero;
         }
 
-        void Update()
+        Camera lens;
+        float originalFov;
+        int previousView = -1;
+        bool previousLook;
+
+        void OnDisable()
         {
-            if (AlliantTower.GameMenu.Open || AlliantTower.GameHUD.BlocksGameplay) return;
-            if (Input.GetKeyDown(KeyCode.R) && car != null)
-            {
-                var t = car.transform;
-                t.SetPositionAndRotation(t.position + Vector3.up * 1.2f, Quaternion.Euler(0, t.eulerAngles.y, 0));
-                var rb = car.GetComponent<Rigidbody>();
-                rb.linearVelocity = Vector3.zero;
-                rb.angularVelocity = Vector3.zero;
-                car.ResetState();
-            }
+            if (lens != null) lens.fieldOfView = originalFov;
+            lens = null;
+            previousView = -1;
         }
 
         void LateUpdate()
@@ -41,6 +39,24 @@ namespace CedarRally
             float dt = Time.deltaTime;
             var t = car.transform;
             var rb = car.GetComponent<Rigidbody>();
+
+            var cfg = car.controls;
+            var cam = fly.transform;
+            if (lens == null && fly.TryGetComponent(out lens)) originalFov = lens.fieldOfView;
+            if (lens != null) lens.fieldOfView = cfg != null ? cfg.fov : originalFov;
+            var view = (RbrControlsConfig.CameraView)car.CameraViewIndex;
+            bool snap = previousView != car.CameraViewIndex || previousLook != car.IsLookingAside;
+            previousLook = car.IsLookingAside;
+            previousView = car.CameraViewIndex;
+            float yaw = !car.IsLookingAside ? 0f : car.LookAngle == 0f ? 180f : car.LookAngle * 90f;
+            if (view != RbrControlsConfig.CameraView.Chase && view != RbrControlsConfig.CameraView.Swingman)
+            {
+                Vector3 mount = view == RbrControlsConfig.CameraView.Bumper ? new Vector3(0, 0.24f, 2.35f)
+                    : view == RbrControlsConfig.CameraView.Bonnet ? new Vector3(0, 0.86f, 0.95f)
+                    : new Vector3(-0.32f, 0.94f, 0.18f);
+                cam.SetPositionAndRotation(t.position + t.rotation * mount, t.rotation * Quaternion.Euler(3f, yaw, 0f));
+                return;
+            }
 
             // Flatten forward direction so pitch on jumps/braking doesn't swing camera wildly
             Vector3 flatFwd = t.forward;
@@ -60,10 +76,13 @@ namespace CedarRally
             smoothDir = Vector3.Slerp(smoothDir, targetDir, 1f - Mathf.Exp(-follow * dt)).normalized;
 
             // Subtle speed pullback
-            float dynDist = distance + Mathf.Clamp01(speed / 45f) * 1.1f;
-            Vector3 want = t.position - smoothDir * dynDist + Vector3.up * height;
+            Vector3 direction = Quaternion.AngleAxis(yaw, Vector3.up) * smoothDir;
+            float lift = cfg != null ? cfg.chaseHeight : height;
+            if (view == RbrControlsConfig.CameraView.Swingman) lift += 3.5f;
+            float dynDist = (cfg != null ? cfg.chaseDistance : distance) + Mathf.Clamp01(speed / 45f) * 1.1f;
+            Vector3 want = t.position - direction * dynDist + Vector3.up * lift;
 
-            var cam = fly.transform;
+            if (snap || car.IsLookingAside) cam.position = want;
             Vector3 cur = cam.position;
             float horizAlpha = 1f - Mathf.Exp(-follow * 1.25f * dt);
             float vertAlpha = 1f - Mathf.Exp(-verticalFollow * dt);
@@ -73,8 +92,8 @@ namespace CedarRally
                 Mathf.Lerp(cur.y, want.y, vertAlpha),
                 Mathf.Lerp(cur.z, want.z, horizAlpha));
 
-            Vector3 wantLook = t.position + Vector3.up * 0.95f + smoothDir * 3.5f;
-            lookAt = lookAt == Vector3.zero
+            Vector3 wantLook = t.position + Vector3.up * 0.95f + direction * 3.5f;
+            lookAt = snap || car.IsLookingAside || lookAt == Vector3.zero
                 ? wantLook
                 : Vector3.Lerp(lookAt, wantLook, 1f - Mathf.Exp(-14f * dt));
             cam.rotation = Quaternion.LookRotation(lookAt - cam.position);

@@ -161,6 +161,19 @@ namespace CedarRally
                             frontDiff = drivetrain.decoded.front_diff,
                             rearDiff = drivetrain.decoded.rear_diff,
                         } : null,
+                        controlUnit = drivetrain.control_unit != null ? new CarPhysicsData.ControlUnitData
+                        {
+                            centerDiffHandbrakeRelease = drivetrain.control_unit.center_diff_handbrake_release,
+                            leftFootBrakeThreshold = drivetrain.control_unit.left_foot_brake_threshold,
+                            rpmLimit = drivetrain.control_unit.rpm_limit,
+                            gearUpshiftRpm = drivetrain.control_unit.gear_upshift_rpm ?? new float[7],
+                            gearDownshiftRpm = drivetrain.control_unit.gear_downshift_rpm ?? new float[7],
+                            diffLockMap = drivetrain.control_unit.diff_lock_map,
+                            diffLockSpeedMax = drivetrain.control_unit.diff_lock_speed_max,
+                            diffLockRangeMin = drivetrain.control_unit.diff_lock_range_min,
+                            diffLockRangeMax = drivetrain.control_unit.diff_lock_range_max,
+                            diffLockRangeStep = drivetrain.control_unit.diff_lock_range_step,
+                        } : null,
                     };
                 }
 
@@ -398,6 +411,7 @@ namespace CedarRally
             public GearRatioJson[] gear_ratios;
             public ShiftJson shift;
             public DecodedJson decoded;
+            public ControlUnitJson control_unit;
         }
         [System.Serializable] class DecodedJson
         {
@@ -411,6 +425,13 @@ namespace CedarRally
             public bool reverse;
         }
         [System.Serializable] class ShiftJson { public float engage_time, disengage_time, latency; }
+        [System.Serializable] class ControlUnitJson
+        {
+            public bool center_diff_handbrake_release;
+            public float left_foot_brake_threshold, rpm_limit;
+            public float[] gear_upshift_rpm, gear_downshift_rpm, diff_lock_map;
+            public float diff_lock_speed_max, diff_lock_range_min, diff_lock_range_max, diff_lock_range_step;
+        }
         [System.Serializable] class DifferentialJson
         {
             public DiffSpecJson center, front, rear;

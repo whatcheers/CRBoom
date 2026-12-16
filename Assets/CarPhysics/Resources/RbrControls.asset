@@ -1,0 +1,70 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 714af21b47dc20842b91ca4574ab182f, type: 3}
+  m_Name: RbrControls
+  m_EditorClassIdentifier: Assembly-CSharp::CedarRally.RbrControlsConfig
+  steerAxis: Horizontal
+  steerDeadZone: 0.02
+  steerSaturation: 0.98
+  steerLinearity: 0.35
+  steerSpeedSensitivity: 0.7
+  steerSpeed: 12
+  throttleAxis: Vertical
+  throttleDeadZone: 0.03
+  throttleSaturation: 0.98
+  throttleRate: 8
+  throttleInvert: 0
+  brakeAxis: 
+  brakeKey: 32
+  brakeDeadZone: 0.03
+  brakeSaturation: 0.98
+  brakeRate: 14
+  autoClutch: 1
+  clutchAxis: 
+  clutchKey: 306
+  clutchDeadZone: 0.05
+  clutchBitePoint: 0.45
+  clutchSlip: 0.25
+  handbrakeAxis: 
+  handbrakeKey: 304
+  handbrakeDeadZone: 0.05
+  shiftMode: 0
+  shiftUpKey: 120
+  shiftDownKey: 122
+  neutralKey: 110
+  hPatternKeys: 00010000010100000201000003010000040100000501000006010000i
+  shiftCooldown: 0.18
+  absLevel: 0
+  tcLevel: 0
+  escLevel: 0
+  keyboardAssist: 1
+  centerDiffHandbrakeRelease: 1
+  frontDiffPreload: 90
+  rearDiffPreload: 130
+  leftFootBrakeThreshold: 0
+  ffbStrength: 1
+  ffbSelfAligningTorque: 1
+  ffbWheelFriction: 0.12
+  ffbDamper: 0.08
+  ffbSuspension: 0.6
+  ffbEngineVibration: 0.25
+  ffbSlipEffect: 0.5
+  ffbSoftLock: 0.3
+  cameraView: 0
+  cameraCycleKey: 99
+  lookLeftKey: 113
+  lookRightKey: 118
+  lookBackKey: 98
+  chaseDistance: 6.2
+  chaseHeight: 2.15
+  fov: 70
+  resetCarKey: 114

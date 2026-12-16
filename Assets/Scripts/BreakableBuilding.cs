@@ -172,13 +172,34 @@ namespace AlliantTower
         // The city's ground has a hole under every building
         void MakePad(BuildingCutter cut, Transform root)
         {
-            var pad = new GameObject("Pad");
-            pad.transform.SetParent(root, true);
-            pad.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
             var mesh = cut.Pad.ToMesh("Pad");
-            pad.AddComponent<MeshFilter>().sharedMesh = mesh;
-            pad.AddComponent<MeshCollider>().sharedMesh = mesh;
-            pad.AddComponent<MeshRenderer>().sharedMaterials = new[] { padMaterial, padMaterial };
+            if (mesh.vertexCount > 0)
+            {
+                // World-space planar UVs so concrete/sidewalk pad texture tiles cleanly instead of solid flat color
+                var verts = mesh.vertices;
+                var uvs = new Vector2[verts.Length];
+                for (int i = 0; i < verts.Length; i++) uvs[i] = new Vector2(verts[i].x * 0.1f, verts[i].z * 0.1f);
+                mesh.uv = uvs;
+
+                var pad = new GameObject("Pad");
+                pad.transform.SetParent(root, true);
+                pad.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+                pad.AddComponent<MeshFilter>().sharedMesh = mesh;
+                pad.AddComponent<MeshCollider>().sharedMesh = mesh;
+                pad.AddComponent<MeshRenderer>().sharedMaterials = new[] { padMaterial, padMaterial };
+            }
+            else
+            {
+                // Fallback visible concrete pad if footprint triangulation was empty so there is never a missing floor
+                var fallback = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                fallback.name = "Pad";
+                fallback.transform.SetParent(root, true);
+                var fturn = Quaternion.Euler(0, cut.Yaw, 0);
+                float fy = ground != null && ground.Length > 0 ? ground.Average(p => p.y) : streetY;
+                fallback.transform.SetPositionAndRotation(fturn * new Vector3(cut.Extent.center.x, 0, cut.Extent.center.y) + Vector3.up * (fy - 0.5f), fturn);
+                fallback.transform.localScale = new Vector3(Mathf.Max(2f, cut.Extent.width), 1f, Mathf.Max(2f, cut.Extent.height));
+                fallback.GetComponent<MeshRenderer>().sharedMaterial = padMaterial;
+            }
 
             // Streets and pad are thin surfaces that fast debris could pass through; this thick block backs them up
             const float margin = FloorMargin;

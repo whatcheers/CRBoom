@@ -90,6 +90,7 @@ namespace CedarRally
             public GearRatio[] gearRatios;
             public ShiftData shift;
             public DecodedDrivetrain decoded;
+            public ControlUnitData controlUnit;
 
             /// <summary>True if AWD.</summary>
             public bool IsAwd => decoded?.driveTrain?.Contains("AWD") ?? false;
@@ -97,6 +98,26 @@ namespace CedarRally
             public bool IsRwd => decoded?.driveTrain?.Contains("RWD") ?? false;
             /// <summary>True if FWD.</summary>
             public bool IsFwd => decoded?.driveTrain?.Contains("FWD") ?? false;
+        }
+
+        /// <summary>
+        /// RBR NGP ControlUnit data — governs auto-shift RPM thresholds, center-diff handbrake
+        /// release, left-foot braking detection, and speed-sensitive diff lock mapping.
+        /// Parsed from the raw .lsp ControlUnit + ControlOptions sections.
+        /// </summary>
+        [Serializable]
+        public class ControlUnitData
+        {
+            public bool centerDiffHandbrakeRelease = true;
+            public float leftFootBrakeThreshold;
+            public float rpmLimit = 8000f;
+            public float[] gearUpshiftRpm = new float[7];   // index 0 = 1→2 upshift RPM, etc.
+            public float[] gearDownshiftRpm = new float[7]; // index 0 = 2→1 downshift RPM, etc.
+            public float[] diffLockMap;                      // lock_pct vs speed buckets
+            public float diffLockSpeedMax = 70f;             // km/h at end of diff lock map
+            public float diffLockRangeMin;
+            public float diffLockRangeMax = 1f;
+            public float diffLockRangeStep = 0.05f;
         }
 
         [Serializable]

@@ -5,29 +5,26 @@ using UnityEngine;
 namespace CedarRally
 {
     /// <summary>
-    /// Authentic rally car audio driven by RallyCar's RBR/NGP telemetry:
-    /// - 3-band equal-power crossfaded boxer engine loops with load-reactive low-pass filtering
-    /// - Hard ignition-cut rev limiter & upshift/overrun exhaust pop
-    /// - Turbo spool whistle & lift-off wastegate flutter
-    /// - Subtle straight-cut rally gearbox whine
-    /// - Progressive Pacejka-slip tire screech (tarmac vs gravel pitch/tone)
-    /// - Heavy suspension bump-stop landing thuds & collision bumps
+    /// Rally car audio driven by RallyCar's RBR/NGP telemetry:
+    /// - 3-band equal-power crossfaded WRX boxer engine loops (no pitch clamping in crossfade zones)
+    /// - Load-reactive low-pass filtering (deep overrun off-throttle, open roar under load)
+    /// - Hard ignition-cut rev limiter, upshift exhaust pop, lift-off wastegate flutter
+    /// - Physical loaded-slide tire squeal (silent during normal driving/acceleration, progressive on drifts/lockups)
+    /// - Suspension bump-stop landing thuds & collision bumps
     /// </summary>
     [RequireComponent(typeof(RallyCar))]
     public class CarAudio : MonoBehaviour
     {
-        // Engine loops and their steady base RPMs
+        // Engine loops and their recorded base RPMs
         static readonly (string name, float rpm)[] LoopFiles =
         {
-            ("engine-idle", 750f),
-            ("engine-mid", 2750f),
-            ("engine-high", 4300f)
+            ("engine-idle", 760f),
+            ("engine-mid", 2650f),
+            ("engine-high", 4000f)
         };
 
-        const float EngineVolume = 0.56f;
-        const float SquealVolume = 0.42f;
-        const float TurboVolume = 0.14f;
-        const float WhineVolume = 0.065f;
+        const float EngineVolume = 0.58f;
+        const float SquealVolume = 0.36f;
         const float SoftestBump = 1.5f, HardestBump = 15f;
 
         struct LoopLayer
@@ -37,9 +34,7 @@ namespace CedarRally
             public float baseRpm;
         }
 
-        // Shared procedural clips generated once per session
-        static AudioClip turboLoopClip;
-        static AudioClip whineLoopClip;
+        // Shared procedural one-shot clips generated once per session
         static AudioClip flutterOneShotClip;
         static AudioClip exhaustPopClip;
         static AudioClip bumpThudClip;
@@ -47,8 +42,6 @@ namespace CedarRally
         readonly List<LoopLayer> engine = new List<LoopLayer>();
         AudioSource squeal;
         AudioLowPassFilter squealLpf;
-        AudioSource turboSource;
-        AudioSource whineSource;
         AudioSource oneShotSource;
         AudioClip[] bumps;
 
@@ -81,8 +74,6 @@ namespace CedarRally
             }
 
             squeal = StartLoop(GameAudio.Clip("tyre-squeal"), "tyre-squeal", 10f, out squealLpf);
-            turboSource = StartLoop(turboLoopClip, "turbo-spool", 8f, out _);
-            whineSource = StartLoop(whineLoopClip, "gearbox-whine", 8f, out _);
 
             var oneShotGo = new GameObject("Sound RallyFX");
             oneShotGo.transform.SetParent(transform, false);
@@ -120,8 +111,6 @@ namespace CedarRally
                 playing = !playing;
                 foreach (var e in engine) Run(e.source);
                 if (squeal) Run(squeal);
-                if (turboSource) Run(turboSource);
-                if (whineSource) Run(whineSource);
             }
             if (!playing) return;
 
@@ -130,10 +119,9 @@ namespace CedarRally
             float targetSpread = car.playerControl ? 130f : 60f;
             ApplySpatial(targetSpatial, targetSpread);
 
-            // Smooth telemetry lightly (flywheel inertia already prevents instant RPM jumps)
             float fast = 1f - Mathf.Exp(-24f * dt);
             float med = 1f - Mathf.Exp(-12f * dt);
-            smoothRpm = Mathf.Lerp(smoothRpm, Mathf.Max(car.engineRpm, 650f), fast);
+            smoothRpm = Mathf.Lerp(smoothRpm, Mathf.Max(car.engineRpm, 700f), fast);
             smoothLoad = Mathf.Lerp(smoothLoad, car.ThrottleLoad, med);
 
             // Hard rev-limiter ignition-cut stutter (~20 Hz)
@@ -141,7 +129,7 @@ namespace CedarRally
             if (car.IsRevLimiting)
             {
                 limiterClock += dt;
-                limiterGain = (limiterClock % 0.052f) < 0.026f ? 0.20f : 1.0f;
+                limiterGain = (limiterClock % 0.052f) < 0.026f ? 0.22f : 1.0f;
             }
             else
             {
@@ -149,23 +137,24 @@ namespace CedarRally
             }
 
             // Momentary torque-cut dip on upshift
-            float shiftDip = 1f - car.ShiftCutPulse * 0.42f;
+            float shiftDip = 1f - car.ShiftCutPulse * 0.40f;
 
             // Load-reactive low-pass cutoff: throaty/deep off-throttle, open/raw under load
             float rpmNorm = Mathf.InverseLerp(800f, 8000f, smoothRpm);
             float lpfCutoff = Mathf.Lerp(
-                Mathf.Lerp(950f, 2400f, rpmNorm),    // off-throttle overrun
-                Mathf.Lerp(5200f, 16500f, rpmNorm),  // full throttle roar
+                Mathf.Lerp(1050f, 2600f, rpmNorm),    // off-throttle overrun
+                Mathf.Lerp(5600f, 17000f, rpmNorm),   // full throttle roar
                 smoothLoad);
 
-            float masterEngine = on * EngineVolume * Mathf.Lerp(0.52f, 1.0f, smoothLoad) * Mathf.Lerp(0.75f, 1.05f, rpmNorm) * limiterGain * shiftDip;
+            float masterEngine = on * EngineVolume * Mathf.Lerp(0.55f, 1.0f, smoothLoad) * Mathf.Lerp(0.76f, 1.04f, rpmNorm) * limiterGain * shiftDip;
 
-            // Equal-power 3-band crossfade (idle <-> mid <-> high)
-            // Bands: idle [0..2350], mid [1350..4500], high [3100..8500]
-            float wIdle = 1f - SmoothBand(1350f, 2350f, smoothRpm);
-            float wHigh = SmoothBand(3100f, 4500f, smoothRpm);
+            // Equal-power 3-band crossfade with clean unclamped pitch ranges:
+            // - idle (760):  fades out 1150 -> 1800 RPM (pitch 0.92 -> 2.36)
+            // - mid  (2650): fades in  1150 -> 1800 RPM (pitch 0.43 -> 0.68), fades out 2950 -> 4100 RPM (pitch 1.11 -> 1.55)
+            // - high (4000): fades in  2950 -> 4100 RPM (pitch 0.74 -> 1.02), holds up to 8000 RPM (pitch 2.00)
+            float wIdle = 1f - SmoothBand(1150f, 1800f, smoothRpm);
+            float wHigh = SmoothBand(2950f, 4100f, smoothRpm);
             float wMid = Mathf.Clamp01(1f - wIdle - wHigh);
-            // Normalize equal-power weights
             float sumSq = wIdle * wIdle + wMid * wMid + wHigh * wHigh;
             float invNorm = sumSq > 1e-4f ? 1f / Mathf.Sqrt(sumSq) : 1f;
 
@@ -174,7 +163,7 @@ namespace CedarRally
             for (int i = 0; i < engine.Count && i < weights.Length; i++)
             {
                 var layer = engine[i];
-                float pitch = Mathf.Clamp(smoothRpm / layer.baseRpm, 0.48f, 2.05f);
+                float pitch = Mathf.Clamp(smoothRpm / layer.baseRpm, 0.40f, 2.45f);
                 layer.source.pitch = pitch;
                 layer.source.volume = masterEngine * weights[i];
                 if (layer.lpf != null) layer.lpf.cutoffFrequency = lpfCutoff;
@@ -185,58 +174,46 @@ namespace CedarRally
             {
                 nextPop = Time.time + 0.25f;
                 oneShotSource.pitch = Random.Range(0.88f, 1.12f);
-                oneShotSource.PlayOneShot(exhaustPopClip, on * 0.42f);
+                oneShotSource.PlayOneShot(exhaustPopClip, on * 0.36f);
             }
             prevShiftPulse = car.ShiftCutPulse;
 
-            // Turbo spool & lift-off wastegate flutter
+            // Subtle Subaru lift-off wastegate flutter when lifting from high boost
             float boost = car.TurboBoost;
-            if (turboSource != null)
+            if (prevBoost > 0.50f && boost < prevBoost - 0.08f && car.throttle < 0.15f && Time.time >= nextFlutter)
             {
-                turboSource.volume = on * TurboVolume * Mathf.Pow(boost, 1.3f);
-                turboSource.pitch = Mathf.Lerp(0.72f, 1.52f, boost);
-            }
-            if (prevBoost > 0.45f && boost < prevBoost - 0.08f && car.throttle < 0.15f && Time.time >= nextFlutter)
-            {
-                nextFlutter = Time.time + 0.55f;
+                nextFlutter = Time.time + 0.60f;
                 oneShotSource.pitch = Random.Range(0.94f, 1.08f);
-                oneShotSource.PlayOneShot(flutterOneShotClip, on * Mathf.Lerp(0.18f, 0.38f, prevBoost));
+                oneShotSource.PlayOneShot(flutterOneShotClip, on * Mathf.Lerp(0.12f, 0.26f, prevBoost));
             }
             prevBoost = boost;
 
-            // Straight-cut rally gearbox whine
-            if (whineSource != null)
-            {
-                float speedFrac = Mathf.Clamp01(car.wheelSpeedKmh / 180f);
-                float loadBias = Mathf.Lerp(0.45f, 1.0f, smoothLoad);
-                whineSource.volume = on * WhineVolume * speedFrac * loadBias * (car.currentGear > 0 || car.reverse ? 1f : 0f);
-                whineSource.pitch = Mathf.Lerp(0.55f, 1.85f, speedFrac);
-            }
-
-            // Progressive Pacejka-slip tire screech
+            // Physical loaded-slide tire screech (completely silent during normal driving & straight-line accel)
             if (squeal != null)
             {
-                float speedGate = Mathf.InverseLerp(2.2f, 7.5f, body.linearVelocity.magnitude);
-                float rawSlip = Mathf.InverseLerp(0.74f, 1.90f, car.MaxCombinedSlip) * speedGate;
-                smoothSlip = Mathf.Lerp(smoothSlip, rawSlip, med);
+                float speedGate = Mathf.InverseLerp(3.5f, 9.0f, body.linearVelocity.magnitude);
+                float rawSlip = car.TireSquealIntensity * speedGate;
+                // Faster release than attack so brief chirps don't linger
+                float slipRate = rawSlip > smoothSlip ? 10f : 16f;
+                smoothSlip = Mathf.Lerp(smoothSlip, rawSlip, 1f - Mathf.Exp(-slipRate * dt));
 
                 bool looseSurface = car.CurrentSurface != RbrSurfaceType.Tarmac;
-                float surfVol = looseSurface ? 0.55f : 1.0f;
-                squeal.volume = on * SquealVolume * smoothSlip * surfVol;
+                float surfVol = looseSurface ? 0.40f : 1.0f;
+                squeal.volume = smoothSlip > 0.01f ? on * SquealVolume * smoothSlip * surfVol : 0f;
                 squeal.pitch = looseSurface
-                    ? Mathf.Lerp(0.62f, 0.78f, smoothSlip)
-                    : Mathf.Lerp(0.88f, 1.14f, smoothSlip);
+                    ? Mathf.Lerp(0.62f, 0.76f, smoothSlip)
+                    : Mathf.Lerp(0.88f, 1.10f, smoothSlip);
                 if (squealLpf != null)
-                    squealLpf.cutoffFrequency = looseSurface ? 1900f : 9500f;
+                    squealLpf.cutoffFrequency = looseSurface ? 1600f : 7200f;
             }
 
             // Heavy suspension bump-stop landing thud
-            if (car.BumpStopImpact > 0.16f && Time.time >= nextThud)
+            if (car.BumpStopImpact > 0.20f && Time.time >= nextThud)
             {
-                nextThud = Time.time + 0.14f;
+                nextThud = Time.time + 0.15f;
                 float strength = Mathf.Clamp01(car.BumpStopImpact);
-                oneShotSource.pitch = Mathf.Lerp(1.08f, 0.82f, strength) * Random.Range(0.95f, 1.05f);
-                oneShotSource.PlayOneShot(bumpThudClip, on * Mathf.Lerp(0.28f, 0.75f, strength));
+                oneShotSource.pitch = Mathf.Lerp(1.06f, 0.82f, strength) * Random.Range(0.95f, 1.05f);
+                oneShotSource.PlayOneShot(bumpThudClip, on * Mathf.Lerp(0.25f, 0.68f, strength));
             }
         }
 
@@ -247,8 +224,6 @@ namespace CedarRally
                 engine[i].source.spatialBlend = blend;
                 engine[i].source.spread = spread;
             }
-            if (turboSource) { turboSource.spatialBlend = blend; turboSource.spread = spread; }
-            if (whineSource) { whineSource.spatialBlend = blend; whineSource.spread = spread; }
             if (oneShotSource) { oneShotSource.spatialBlend = blend; oneShotSource.spread = spread; }
         }
 
@@ -284,45 +259,15 @@ namespace CedarRally
                 10f);
         }
 
-        // ---- Lightweight Procedural Rally Audio Synthesis ----
+        // ---- Lightweight Procedural One-Shot Rally FX ----
         static void EnsureProceduralClips()
         {
-            if (turboLoopClip != null) return;
+            if (flutterOneShotClip != null) return;
             const int sr = 44100;
 
-            // 1. Turbo turbine whistle (smooth dual-harmonic loop, exact integer cycles for click-free looping)
+            // 1. Subaru wastegate flutter ("stu-tu-tu" damped AM filtered air burst)
             {
-                int n = sr; // 1.0s
-                var data = new float[n];
-                for (int i = 0; i < n; i++)
-                {
-                    float t = i / (float)sr;
-                    float s = 0.65f * Mathf.Sin(2f * Mathf.PI * 1650f * t)
-                            + 0.25f * Mathf.Sin(2f * Mathf.PI * 3300f * t)
-                            + 0.10f * Mathf.Sin(2f * Mathf.PI * 2475f * t);
-                    data[i] = s * 0.35f;
-                }
-                turboLoopClip = MakeClip("Proc_Turbo", data, sr);
-            }
-
-            // 2. Straight-cut rally gearbox whine (clean metallic gear mesh harmonics)
-            {
-                int n = sr;
-                var data = new float[n];
-                for (int i = 0; i < n; i++)
-                {
-                    float t = i / (float)sr;
-                    float s = 0.60f * Mathf.Sin(2f * Mathf.PI * 620f * t)
-                            + 0.28f * Mathf.Sin(2f * Mathf.PI * 1240f * t)
-                            + 0.12f * Mathf.Sin(2f * Mathf.PI * 1860f * t);
-                    data[i] = s * 0.35f;
-                }
-                whineLoopClip = MakeClip("Proc_GearWhine", data, sr);
-            }
-
-            // 3. Subaru wastegate flutter ("stu-tu-tu" damped AM filtered noise burst)
-            {
-                int n = (int)(sr * 0.42f);
+                int n = (int)(sr * 0.38f);
                 var data = new float[n];
                 var rng = new System.Random(555);
                 float lp1 = 0f, lp2 = 0f;
@@ -330,20 +275,19 @@ namespace CedarRally
                 {
                     float t = i / (float)sr;
                     float noise = (float)(rng.NextDouble() * 2.0 - 1.0);
-                    // Band-pass approximation around ~1.1-2.4 kHz
-                    lp1 += 0.22f * (noise - lp1);
-                    lp2 += 0.06f * (lp1 - lp2);
+                    lp1 += 0.20f * (noise - lp1);
+                    lp2 += 0.05f * (lp1 - lp2);
                     float bp = lp1 - lp2;
-                    float chop = 0.5f + 0.5f * Mathf.Sin(2f * Mathf.PI * (14.5f - t * 8f) * t);
-                    float env = Mathf.Exp(-t * 6.5f) * Mathf.Clamp01(t / 0.012f);
-                    data[i] = bp * chop * env * 2.4f;
+                    float chop = 0.5f + 0.5f * Mathf.Sin(2f * Mathf.PI * (14f - t * 8f) * t);
+                    float env = Mathf.Exp(-t * 7.0f) * Mathf.Clamp01(t / 0.012f);
+                    data[i] = bp * chop * env * 2.2f;
                 }
                 flutterOneShotClip = MakeClip("Proc_TurboFlutter", data, sr);
             }
 
-            // 4. Exhaust upshift pop (tight low-mid percussive crack)
+            // 2. Exhaust upshift pop (tight low-mid percussive crack)
             {
-                int n = (int)(sr * 0.14f);
+                int n = (int)(sr * 0.13f);
                 var data = new float[n];
                 var rng = new System.Random(1995);
                 float lp = 0f;
@@ -352,14 +296,14 @@ namespace CedarRally
                     float t = i / (float)sr;
                     float noise = (float)(rng.NextDouble() * 2.0 - 1.0);
                     lp += 0.12f * (noise - lp);
-                    float boom = Mathf.Sin(2f * Mathf.PI * (120f * Mathf.Exp(-t * 14f)) * t);
+                    float boom = Mathf.Sin(2f * Mathf.PI * (115f * Mathf.Exp(-t * 14f)) * t);
                     float env = Mathf.Exp(-t * 28f) * Mathf.Clamp01(t / 0.003f);
-                    data[i] = (boom * 0.65f + lp * 1.4f) * env;
+                    data[i] = (boom * 0.65f + lp * 1.3f) * env;
                 }
                 exhaustPopClip = MakeClip("Proc_ExhaustPop", data, sr);
             }
 
-            // 5. Heavy suspension bump-stop landing thud (50-95 Hz damped chassis impact)
+            // 3. Heavy suspension bump-stop landing thud (45-90 Hz damped chassis impact)
             {
                 int n = (int)(sr * 0.22f);
                 var data = new float[n];
@@ -370,7 +314,7 @@ namespace CedarRally
                     float t = i / (float)sr;
                     float noise = (float)(rng.NextDouble() * 2.0 - 1.0);
                     lp += 0.04f * (noise - lp);
-                    float freq = Mathf.Lerp(95f, 44f, Mathf.Clamp01(t / 0.12f));
+                    float freq = Mathf.Lerp(90f, 44f, Mathf.Clamp01(t / 0.12f));
                     float thump = Mathf.Sin(2f * Mathf.PI * freq * t);
                     float env = Mathf.Exp(-t * 16f) * Mathf.Clamp01(t / 0.004f);
                     data[i] = (thump * 0.85f + lp * 0.9f) * env;

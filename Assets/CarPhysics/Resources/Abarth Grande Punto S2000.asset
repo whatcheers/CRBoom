@@ -190,6 +190,31 @@ MonoBehaviour:
       centerDiff: spool
       frontDiff: mechanical
       rearDiff: mechanical
+    controlUnit:
+      centerDiffHandbrakeRelease: 0
+      leftFootBrakeThreshold: 0
+      rpmLimit: 8500
+      gearUpshiftRpm:
+      - 8480
+      - 8480
+      - 8480
+      - 8480
+      - 8480
+      - 0
+      - 0
+      gearDownshiftRpm:
+      - 0
+      - 6000
+      - 6450
+      - 6690
+      - 6950
+      - 7070
+      - 0
+      diffLockMap: []
+      diffLockSpeedMax: 70
+      diffLockRangeMin: 0
+      diffLockRangeMax: 0.75
+      diffLockRangeStep: 0.05
   differentials:
     center:
       type: spool

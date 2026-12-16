@@ -497,7 +497,8 @@ namespace AlliantTower
             string carTitle = car.physics != null && !string.IsNullOrEmpty(car.physics.carName) ? car.physics.carName : car.name;
             if (carTitle.Length > 28) carTitle = carTitle.Substring(0, 27) + "…";
             GUI.Label(new Rect(r.x + 12f, r.y + 8f, r.width - 66f, 16f), carTitle, sSmall);
-            string modeTag = car.autoGears ? "AUTO" : "MAN";
+            var shifting = car.controls != null ? car.controls.shiftMode : RbrControlsConfig.ShiftMode.Auto;
+            string modeTag = shifting == RbrControlsConfig.ShiftMode.Auto || shifting == RbrControlsConfig.ShiftMode.SemiAuto ? "AUTO" : "MAN";
             GUI.Label(new Rect(r.x + r.width - 54f, r.y + 8f, 42f, 16f), $"<color=#38D9C0>{modeTag}</color>", sBoldRight);
 
             // Gear box (left)
@@ -783,7 +784,7 @@ namespace AlliantTower
                 "<color=#F5A623>F</color>                      Detonate Armed C4 Charges",
                 "<color=#38D9C0>E</color>                      Enter / Exit Rally Car",
                 "<color=#38D9C0>WASD / Space / Shift</color>   Drive, Brake, Handbrake",
-                "<color=#38D9C0>X / Z</color>                  Manual Shift Up / Down",
+                "<color=#38D9C0>C / Q / V / B</color>          Cycle View, Look Left / Right / Back",
                 "<color=#F5A623>Tab</color>                    Free-Fly Camera / Drop Here",
                 "<color=#F5A623>F6</color>                     Cycle Time of Day (Midday / Dusk)",
                 "<color=#F5A623>M / F1 / Esc</color>           Map & Fast Travel / Hide HUD / Menu",

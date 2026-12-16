@@ -77,7 +77,13 @@ namespace AlliantTower.EditorTools
 
             var tower = Object.FindAnyObjectByType<StructureGraph>().transform;
             tower.name = "Alliant Tower (breakable)";
-            tower.SetPositionAndRotation(spot.TransformPoint(TowerOffset), spot.rotation);
+            // Blender FBX exports with bake_space_transform=False leave the Empty pitched -90 deg on X;
+            // normalize to an upright Y-yaw frame matching the original baked export.
+            Quaternion spotRot = Vector3.Dot(spot.up, Vector3.up) < 0.5f
+                ? spot.rotation * Quaternion.Euler(90f, 0f, 0f) * Quaternion.Euler(0f, 180f, 0f)
+                : spot.rotation;
+            Vector3 SpotPoint(Vector3 local) => spot.position + spotRot * local;
+            tower.SetPositionAndRotation(SpotPoint(TowerOffset), spotRot);
             foreach (var w in Object.FindObjectsByType<Skywalk>(FindObjectsInactive.Exclude)) w.towers = new[] { tower.GetComponent<StructureGraph>() };
             AddFloor(tower);
             MakeLikeTheOthers(tower.GetComponent<StructureGraph>());
@@ -85,10 +91,10 @@ namespace AlliantTower.EditorTools
             // Start where the web page does: on the sidewalk off the 3rd Ave corner, looking up at the tower
             var player = Object.FindAnyObjectByType<FlyCamera>().transform;
             Physics.SyncTransforms();
-            Vector3 start = spot.TransformPoint(new Vector3(118, 60, -16));
+            Vector3 start = SpotPoint(new Vector3(118, 60, -16));
             if (Physics.Raycast(start, Vector3.down, out var ground, 100)) start = ground.point + Vector3.up * 1.7f;
             player.position = start;
-            player.rotation = Quaternion.LookRotation(spot.TransformPoint(new Vector3(40, 34, 8)) - start);
+            player.rotation = Quaternion.LookRotation(SpotPoint(new Vector3(40, 34, 8)) - start);
             var cam = player.GetComponentInChildren<Camera>();
             cam.fieldOfView = 72;
             cam.farClipPlane = 9000;
@@ -107,7 +113,8 @@ namespace AlliantTower.EditorTools
 
         static MeshStore MakeBreakable(Transform city)
         {
-            var pad = AssetDatabase.LoadAssetAtPath<Material>("Assets/DowntownWalk/Materials/Ground_Ground_base.mat");
+            var pad = AssetDatabase.LoadAssetAtPath<Material>("Assets/DowntownWalk/Materials/Ground_Sidewalks.mat")
+                   ?? AssetDatabase.LoadAssetAtPath<Material>("Assets/DowntownWalk/Materials/Ground_Ground_base.mat");
             var inner = LoadOrCreateInnerMaterial();
             AssetDatabase.DeleteAsset(MeshPath);
             var store = ScriptableObject.CreateInstance<MeshStore>();
@@ -205,7 +212,8 @@ namespace AlliantTower.EditorTools
         static void SetupExtraTiles(List<GameObject> tiles, Transform city, MeshStore store)
         {
             if (tiles.Count == 0) return;
-            var pad = AssetDatabase.LoadAssetAtPath<Material>("Assets/DowntownWalk/Materials/Ground_Ground_base.mat");
+            var pad = AssetDatabase.LoadAssetAtPath<Material>("Assets/DowntownWalk/Materials/Ground_Sidewalks.mat")
+                   ?? AssetDatabase.LoadAssetAtPath<Material>("Assets/DowntownWalk/Materials/Ground_Ground_base.mat");
             var inner = LoadOrCreateInnerMaterial();
             var bounds = new List<Bounds>();
             int totalBld = 0;
@@ -869,7 +877,9 @@ namespace AlliantTower.EditorTools
             pad.transform.SetParent(tower, false);
             pad.transform.localPosition = new Vector3(-.45f, -10f, 9.65f);
             pad.transform.localScale = new Vector3(76.2f, 20, 43.5f);
-            pad.GetComponent<MeshRenderer>().sharedMaterial = AssetDatabase.LoadAssetAtPath<Material>("Assets/DowntownWalk/Materials/Ground_Ground_base.mat");
+            pad.GetComponent<MeshRenderer>().sharedMaterial =
+                AssetDatabase.LoadAssetAtPath<Material>("Assets/DowntownWalk/Materials/Ground_Sidewalks.mat")
+                ?? AssetDatabase.LoadAssetAtPath<Material>("Assets/DowntownWalk/Materials/Ground_Ground_base.mat");
 
             var under = new GameObject("Debris floor");
             under.transform.SetParent(tower, false);

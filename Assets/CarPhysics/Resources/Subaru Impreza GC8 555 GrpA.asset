@@ -195,6 +195,31 @@ MonoBehaviour:
       centerDiff: viscous_coupling
       frontDiff: mechanical
       rearDiff: mechanical
+    controlUnit:
+      centerDiffHandbrakeRelease: 1
+      leftFootBrakeThreshold: 0
+      rpmLimit: 8000
+      gearUpshiftRpm:
+      - 7000
+      - 6800
+      - 6700
+      - 6700
+      - 6700
+      - 0
+      - 0
+      gearDownshiftRpm:
+      - 0
+      - 4340
+      - 4960
+      - 5140
+      - 5370
+      - 5550
+      - 0
+      diffLockMap: []
+      diffLockSpeedMax: 70
+      diffLockRangeMin: 0
+      diffLockRangeMax: 1
+      diffLockRangeStep: 0.05
   differentials:
     center:
       type: viscous_coupling

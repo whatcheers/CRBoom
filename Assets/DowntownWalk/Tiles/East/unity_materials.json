@@ -428,6 +428,83 @@
    "smoothness": 0.05,
    "emission": "",
    "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_NewBo_Market_Front",
+   "albedo": "Hero_NewBo_Market_Front",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.05,
+   "smoothness": 0.28,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_NewBo_Market_Canopy",
+   "albedo": "Hero_NewBo_Market_Canopy",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.22,
+   "smoothness": 0.42,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_NewBo_Stage_Canopy",
+   "albedo": "Hero_NewBo_Stage_Canopy",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.28,
+   "smoothness": 0.46,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_FlatRoof_Light",
+   "albedo": "Hero_FlatRoof_Light",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.02,
+   "smoothness": 0.14,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_Mercury_Brick",
+   "albedo": "Hero_Mercury_Brick",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.04,
+   "smoothness": 0.24,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_Mercy_Medical",
+   "albedo": "Hero_Mercy_Medical",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.0,
+   "smoothness": 0.35,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_McKinley_School",
+   "albedo": "Hero_McKinley_School",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.0,
+   "smoothness": 0.25,
+   "emission": "",
+   "emission_strength": 0.0
   }
  ]
 }
