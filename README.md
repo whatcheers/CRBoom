@@ -2,12 +2,12 @@
 
 Downtown Cedar Rapids in Unity, with buildings you can blow up. It started as a demo of one breakable building, the Alliant Tower.
 
-**Version: Alpha .01.** You can walk around downtown, get in and out of six rally cars, and blow up the buildings. The download below is older: it has one car, no person to play as, no sound, and the car cannot smash through walls.
+**Version: Alpha .01.** You can walk around downtown, get in and out of six rally cars, and blow up the buildings.
 
 ## Play without Unity
-Download [`Release/CRBoom-Alpha-.01.zip`](Release/CRBoom-Alpha-.01.zip) (103 MB, Windows), unzip all of it, and run `CRBoom.exe`. Windows may warn that the app is from an unknown publisher.
+Run [CRBoom-Setup.exe](Release/CRBoom-Setup.exe) on 64-bit Windows with at least 3 GB free. Windows may show an unknown publisher warning because the installer is unsigned. Launch CRBoom from the Start menu or the optional desktop shortcut. Remove it from Windows Settings under Installed apps. The older ZIP contains the one-car demo.
 
-To build it yourself: in Unity, **Alliant Tower > Build Windows Game** writes `Build/CRBoom/`. Run `CRBoom.exe` in there. To give it to someone, zip the whole folder: the `.exe` needs the files next to it.
+In Unity, **Alliant Tower > Build Windows Game** writes `Build/CRBoom/`. From this project folder, run `ISCC.exe CRBoom.iss` with Inno Setup 7 to package the whole build. Share the single `Release/CRBoom-Setup.exe` file.
 
 | Input | Does |
 |---|---|

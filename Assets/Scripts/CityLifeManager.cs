@@ -215,6 +215,7 @@ namespace AlliantTower
                 {
                     int count = (int)br.ReadUInt32();
                     trees = new TreeItem[count];
+                    int kept = 0;
                     for (int i = 0; i < count; i++)
                     {
                         float x = br.ReadSingle();
@@ -226,6 +227,12 @@ namespace AlliantTower
                         byte tint = br.ReadByte();
                         br.ReadByte();
                         br.ReadByte();
+
+                        // Leave room for the Five Seasons steel loops and adjacent tree canopies.
+                        const float clearance = 12f;
+                        float dx = x - FiveSeasonsTree.Position.x;
+                        float dz = z - FiveSeasonsTree.Position.z;
+                        if (dx * dx + dz * dz < clearance * clearance) continue;
 
                         float yaw = (tint / 255f) * Mathf.PI * 2f;
                         var pos = new Vector3(x, y, z);
@@ -260,7 +267,7 @@ namespace AlliantTower
                             sx = Mathf.Clamp(rad / 3.1f, sy * 0.78f, sy * 1.22f);
                         }
 
-                        trees[i] = new TreeItem
+                        trees[kept] = new TreeItem
                         {
                             Pos = pos,
                             Height = h,
@@ -271,8 +278,10 @@ namespace AlliantTower
                             Matrix = Matrix4x4.TRS(pos, Quaternion.Euler(0f, yaw * Mathf.Rad2Deg, 0f), new Vector3(sx, sy, sx)),
                             FoliageColor = ComputeTreeTint(arch, tint)
                         };
-                        GetOrCreateCell(pos).Trees.Add(i);
+                        GetOrCreateCell(pos).Trees.Add(kept);
+                        kept++;
                     }
+                    Array.Resize(ref trees, kept);
                 }
             }
 
