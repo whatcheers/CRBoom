@@ -527,6 +527,94 @@
    "smoothness": 0.34,
    "emission": "",
    "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_CRMA_Carnegie",
+   "albedo": "Hero_CRMA_Carnegie",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.0,
+   "smoothness": 0.12,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_CRMA_Moore",
+   "albedo": "Hero_CRMA_Moore",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.0,
+   "smoothness": 0.1,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_CRMA_Glass",
+   "albedo": "Hero_CRMA_Glass",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.3,
+   "smoothness": 0.85,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_CRMA_GreenMetal",
+   "albedo": "Hero_CRMA_GreenMetal",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.0,
+   "smoothness": 0.45,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_CRMA_Column",
+   "albedo": "Hero_CRMA_Column",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.0,
+   "smoothness": 0.3,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_CRMA_RoofDark",
+   "albedo": "Hero_CRMA_RoofDark",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.0,
+   "smoothness": 0.05,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_CRMA_Canopy",
+   "albedo": "Hero_CRMA_Canopy",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.0,
+   "smoothness": 0.3,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_CRMA_Stone",
+   "albedo": "Hero_CRMA_Stone",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.0,
+   "smoothness": 0.1,
+   "emission": "",
+   "emission_strength": 0.0
   }
  ]
 }

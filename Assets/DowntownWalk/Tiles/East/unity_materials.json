@@ -505,6 +505,39 @@
    "smoothness": 0.25,
    "emission": "",
    "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_Roundabout_Pavers",
+   "albedo": "Hero_Roundabout_Pavers",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.0,
+   "smoothness": 0.12,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_Roundabout_Planting",
+   "albedo": "Hero_Roundabout_Planting",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.0,
+   "smoothness": 0.04,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_Roundabout_Prairie",
+   "albedo": "Hero_Roundabout_Prairie",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.0,
+   "smoothness": 0.05,
+   "emission": "",
+   "emission_strength": 0.0
   }
  ]
 }

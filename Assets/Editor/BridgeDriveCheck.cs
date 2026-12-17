@@ -48,6 +48,23 @@ public static class BridgeDriveCheck
                     Trial(template, speed, sign, "I380-seam-NB", new Vector3(-376.5f,7.2f,-804.7f), new Vector3(-.42f,0,.91f));
                     Trial(template, speed, sign, "I380-south-abut", new Vector3(-250.5f,11.0f,-1050.2f), new Vector3(-.36f,0,.93f));
                 }
+            foreach (float speed in new float[]{25,30})
+                foreach (int sign in new int[]{1,-1})
+                {
+                    Trial(template, speed, sign, "I380-ramp-1stStE-off", new Vector3(-216.69f, 2.63f, 325.07f), new Vector3(-0.9061f, 0, -0.4230f));
+                    Trial(template, speed, sign, "I380-ramp-1stStE-NB-on", new Vector3(-187.81f, 5.80f, 286.76f), new Vector3(0.9193f, 0, 0.3936f));
+                    Trial(template, speed, sign, "I380-ramp-1stStE-SB-on", new Vector3(-290.26f, 10.90f, 279.38f), new Vector3(-0.8243f, 0, -0.5661f));
+                    Trial(template, speed, sign, "I380-ramp-1stStE-SB-approach", new Vector3(-111.19f, 2.55f, 404.18f), new Vector3(-0.8672f, 0, -0.4979f));
+                    Trial(template, speed, sign, "I380-ramp-1stAveW-NB-embank", new Vector3(-570.58f, 7.20f, 52.42f), new Vector3(0.5800f, 0, 0.8146f));
+                    Trial(template, speed, sign, "I380-ramp-1stAveW-NB-abut", new Vector3(-529.64f, 9.16f, 101.97f), new Vector3(0.7064f, 0, 0.7078f));
+                    Trial(template, speed, sign, "I380-ramp-1stStW-off", new Vector3(-633.04f, 5.52f, -31.61f), new Vector3(0.4050f, 0, 0.9143f));
+                    Trial(template, speed, sign, "I380-ramp-1stAveW-SB-mid", new Vector3(-693.45f, 7.80f, -9.13f), new Vector3(-0.5333f, 0, -0.8459f));
+                    Trial(template, speed, sign, "I380-ramp-1stAveW-SB-abut", new Vector3(-720.88f, 4.99f, -54.45f), new Vector3(-0.4907f, 0, -0.8713f));
+                    Trial(template, speed, sign, "I380-ramp-5thAveSW-off-start", new Vector3(-248.81f, 11.19f, -1049.36f), new Vector3(-0.1664f, 0, 0.9861f));
+                    Trial(template, speed, sign, "I380-ramp-5thAveSW-off-mid", new Vector3(-288.45f, 9.80f, -934.36f), new Vector3(-0.3835f, 0, 0.9235f));
+                    Trial(template, speed, sign, "I380-ramp-5thAveSW-off-end", new Vector3(-316.86f, 6.47f, -865.90f), new Vector3(-0.3806f, 0, 0.9247f));
+                    Trial(template, speed, sign, "I380-ramp-5thAveSW-on-abut", new Vector3(-373.54f, 7.76f, -893.13f), new Vector3(0.5462f, 0, -0.8376f));
+                }
         }
         finally { Physics.simulationMode = mode; }
     }
@@ -57,18 +74,23 @@ public static class BridgeDriveCheck
         bool graded = avenue.StartsWith("12th") || avenue.StartsWith("SE-") || avenue.StartsWith("I380-");
         var axis = heading.normalized * sign;
         var start = mark - 14*axis + Vector3.up * RallyCarSpawner.RideHeight;
-        var found = false;
-        var up = Vector3.up;
-        foreach (var hit in Physics.RaycastAll(start + Vector3.up * 2f, Vector3.down, 4f))
+        var castOrigin = new Vector3(start.x, Mathf.Max(start.y + 4f, mark.y + 6f), start.z);
+        var bestDist = float.MaxValue;
+        RaycastHit bestHit = default;
+        foreach (var hit in Physics.RaycastAll(castOrigin, Vector3.down, 14f))
             if (hit.collider.name.StartsWith("Roads"))
             {
-                start.y = hit.point.y + RallyCarSpawner.RideHeight;
-                // Start on the grade with the velocity tangent to the road.
-                if (graded) up = hit.normal;
-                found = true;
-                break;
+                float d = Mathf.Abs(hit.point.y - mark.y);
+                if (d < bestDist)
+                {
+                    bestDist = d;
+                    bestHit = hit;
+                }
             }
-        if (!found) throw new System.Exception(avenue + " missing starting surface");
+        if (bestDist == float.MaxValue) throw new System.Exception(avenue + " missing starting surface");
+        start.y = bestHit.point.y + RallyCarSpawner.RideHeight;
+        // Start on the grade with the velocity tangent to the road.
+        var up = graded ? bestHit.normal : Vector3.up;
         var forward = Vector3.ProjectOnPlane(axis,up).normalized;
         var go = Object.Instantiate(template,start,Quaternion.LookRotation(forward,up));
         go.SetActive(true);
@@ -94,6 +116,7 @@ public static class BridgeDriveCheck
         }
         Debug.Log($"BridgeTrial {avenue} initial={speed} dir={sign} travel={distance:F2} minY={minY:F3} maxY={maxY:F3} airborneSteps={airborne}");
         Object.DestroyImmediate(go);
-        if(distance<30 || (graded ? airborne>3 || minY<mark.y-1.1f : minY<mark.y-.35f)) throw new System.Exception(avenue + " bridge crossing failed");
+        float minLimit = avenue.StartsWith("I380-ramp-") ? mark.y - 2.2f : (graded ? mark.y - 1.1f : mark.y - .35f);
+        if(distance<30 || (graded && airborne>3) || minY<minLimit) throw new System.Exception(avenue + " bridge crossing failed");
     }
 }

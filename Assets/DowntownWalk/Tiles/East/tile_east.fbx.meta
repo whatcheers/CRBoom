@@ -217,6 +217,21 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Hero_Roundabout_Pavers
+    second: {fileID: 2100000, guid: b0c145400e24fc24d9998892e6a06544, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_Roundabout_Planting
+    second: {fileID: 2100000, guid: 97782a9dd697a1e458bdae2bec9aa225, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_Roundabout_Prairie
+    second: {fileID: 2100000, guid: 0225be0a6c7c0cf4aa13657de05da652, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Prop_Metal
     second: {fileID: 2100000, guid: ad9bf11c7adb4a147a71c4157123617e, type: 2}
   - first:

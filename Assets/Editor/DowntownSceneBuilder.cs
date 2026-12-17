@@ -40,7 +40,8 @@ namespace AlliantTower.EditorTools
             NonBuildingExact.Contains(name) ||
             Duplicates.Contains(name) ||
             NoCollider.Any(n => name.StartsWith(n, System.StringComparison.OrdinalIgnoreCase)) ||
-            name.StartsWith("Skywalk ", System.StringComparison.OrdinalIgnoreCase);
+            name.StartsWith("Skywalk ", System.StringComparison.OrdinalIgnoreCase) ||
+            name.StartsWith("Landscape ", System.StringComparison.Ordinal);      // solid scenery, not a breakable building (e.g. the East roundabout island)
 
         [MenuItem("Alliant Tower/Build Downtown Scene")]
         public static void Build()
@@ -100,6 +101,7 @@ namespace AlliantTower.EditorTools
             cam.farClipPlane = 9000;
             Light(cam);
 
+            I380Builder.Build(scene);                                             // interstate dressing, see I380Builder.cs
             EditorSceneManager.SaveScene(scene, ScenePath);
             var others = EditorBuildSettings.scenes.Where(s => s.path != ScenePath && s.path != DemoScene);
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true), new EditorBuildSettingsScene(DemoScene, true) }.Concat(others).ToArray();

@@ -172,6 +172,46 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Hero_CRMA_Canopy
+    second: {fileID: 2100000, guid: f635616c7b30b8c4493ba41d0ee2bbab, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_CRMA_Carnegie
+    second: {fileID: 2100000, guid: b69664962dddb6842a267fe77b8eafaf, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_CRMA_Column
+    second: {fileID: 2100000, guid: 2d83f67a89490574cacda7bad258c44f, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_CRMA_Glass
+    second: {fileID: 2100000, guid: ecb6590f096982a42866ab92aaf87200, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_CRMA_GreenMetal
+    second: {fileID: 2100000, guid: bac8016b1219a0f4c984c9b033449022, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_CRMA_Moore
+    second: {fileID: 2100000, guid: 2e986ea3edbce6541aa468dd5b4b0294, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_CRMA_RoofDark
+    second: {fileID: 2100000, guid: e12b01b4027d0f9409feb1d62434ea07, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_CRMA_Stone
+    second: {fileID: 2100000, guid: 2de5b267da439db4da1fe5a54a41459b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Hero_Cherry_Brick
     second: {fileID: 2100000, guid: d57c1e9dd4b9c1d4087bdeea0c65f10a, type: 2}
   - first:
