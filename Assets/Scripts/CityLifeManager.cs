@@ -613,7 +613,7 @@ namespace AlliantTower
             }
         }
 
-        public void Blast(Vector3 center, float radius, float pushSpeed)
+        public void Blast(Vector3 center, float radius, float pushSpeed, bool summit = false)
         {
             if (!dataLoaded) return;
             float reach = radius * 1.45f;
@@ -632,7 +632,7 @@ namespace AlliantTower
                 {
                     int idx = cell.Props[i];
                     ref var p = ref props[idx];
-                    if (p.Broken) continue;
+                    if (p.Broken || (summit && p.Kind == 4)) continue;
                     Vector3 d = p.Pos - center;
                     if (d.sqrMagnitude > reachSq) continue;
                     float dist = Mathf.Sqrt(d.sqrMagnitude);
@@ -656,13 +656,43 @@ namespace AlliantTower
             }
         }
 
-        void BreakProp(int idx, Vector3 launchVel)
+        internal System.Collections.IEnumerator SummitHydrants(Vector3 origin)
+        {
+            var hits = new List<(float range, int index)>();
+            for (int i = 0; i < props.Length; ++i)
+            {
+                if (props[i].Kind != 4 || props[i].Broken) continue;
+                float range = Vector3.Distance(origin, props[i].Pos);
+                if (range <= 1000) hits.Add((range, i));
+            }
+            hits.Sort((a, b) => a.range.CompareTo(b.range));
+            float start = Time.time;
+            int remaining = 4;
+            foreach (var hit in hits)
+            {
+                while (remaining == 0 || Time.time - start < hit.range / 200f)
+                {
+                    yield return null;
+                    remaining = 4;
+                }
+                if (props[hit.index].Broken) continue;
+                var p = props[hit.index].Pos;
+                // Only nearby casings need rigidbodies. All outlets follow the wave.
+                if (hit.range < 125)
+                    BreakProp(hit.index, (p - origin).normalized * 10 + Vector3.up * 9, true);
+                else props[hit.index].Broken = true;
+                SummitAftermath.Geyser(p);
+                --remaining;
+            }
+        }
+
+        void BreakProp(int idx, Vector3 launchVel, bool summit = false)
         {
             ref var p = ref props[idx];
             p.Broken = true;
 
             // Fire Hydrant broken -> erupt a real 12 m pressurized water geyser!
-            if (p.Kind == 4) SpawnHydrantGeyser(p.Pos);
+            if (!summit && p.Kind == 4) SpawnHydrantGeyser(p.Pos);
 
             var go = new GameObject("BrokenProp");
             go.transform.SetPositionAndRotation(p.Pos, Quaternion.Euler(0f, p.YawRad * Mathf.Rad2Deg, 0f));

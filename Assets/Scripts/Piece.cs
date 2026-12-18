@@ -34,6 +34,8 @@ namespace AlliantTower
         public float Health => IsBroken ? 0 : maxHealth - damage;
         public bool IsBroken { get; private set; }
         public bool IsFragment { get; set; }
+        public bool SummitDebris { get; private set; }
+        public float SummitPriority { get; private set; }
         public bool Rammed { get; set; }                                          // knocked loose by the car: its landings raise no dust, which would blind the driver
         public Rigidbody Body { get; private set; }
         public BoxCollider Box { get; private set; }
@@ -64,11 +66,20 @@ namespace AlliantTower
             if (Graph) Graph.OnPieceBroken(this);
         }
 
-        void Loosen(Vector3 push)
+        public void ReleaseSummit(Vector3 velocity, Vector3 angularVelocity, float priority)
+        {
+            if (IsBroken) return;
+            IsBroken = true;
+            SummitDebris = true;
+            SummitPriority = priority;
+            Loosen(velocity, angularVelocity);
+        }
+
+        void Loosen(Vector3 push, Vector3? spin = null)
         {
             if (IsFragment) Wall.FragmentBroke(this);
             var debris = DebrisManager.Instance;
-            if (debris) debris.ThawAround(Box.bounds);                            // debris lying on this piece has to fall too
+            if (debris && !SummitDebris) debris.ThawAround(Box.bounds);
 
             Vector3 size = Box.size;
             Body = gameObject.AddComponent<Rigidbody>();
@@ -76,11 +87,20 @@ namespace AlliantTower
             Body.sleepThreshold = .05f;
             Body.maxDepenetrationVelocity = 4f;
             Body.maxAngularVelocity = Mathf.Max(7, DestructionSettings.Current.spin);
+            if (SummitDebris)
+            {
+                Body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
+                Body.angularDamping = .4f;
+            }
             Body.linearVelocity = push;
-            Body.angularVelocity = DestructionSettings.Current.Spin(this, push.magnitude);
+            Body.angularVelocity = spin ?? DestructionSettings.Current.Spin(this, push.magnitude);
 
-            if (debris) debris.Register(this);
-            if (DustEmitter.Instance) DustEmitter.Instance.Burst(Box.bounds, IsFragment ? 1 : 4);
+            if (debris)
+            {
+                if (SummitDebris) debris.RegisterSummitLaunch(this);
+                else debris.Register(this);
+            }
+            if (DustEmitter.Instance && !SummitDebris) DustEmitter.Instance.Burst(Box.bounds, IsFragment ? 1 : 4);
         }
 
         /// <summary>Pushes a piece that is already loose.</summary>

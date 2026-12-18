@@ -1,37 +1,31 @@
-using System.Collections.Generic;
 using AlliantTower;
 using UnityEngine;
 
 namespace CedarRally
 {
     /// <summary>
-    /// Rally car audio driven by RallyCar's RBR/NGP telemetry:
-    /// - 3-band equal-power crossfaded WRX boxer engine loops (no pitch clamping in crossfade zones)
-    /// - Load-reactive low-pass filtering (deep overrun off-throttle, open roar under load)
-    /// - Hard ignition-cut rev limiter, upshift exhaust pop, lift-off wastegate flutter
-    /// - Physical loaded-slide tire squeal (silent during normal driving/acceleration, progressive on drifts/lockups)
-    /// - Suspension bump-stop landing thuds & collision bumps
+    /// Mixes RPM- and load-driven engine loops, surface-specific tire sounds and impacts.
     /// </summary>
     [RequireComponent(typeof(RallyCar))]
     public class CarAudio : MonoBehaviour
     {
-        // Engine loops and their recorded base RPMs
-        static readonly (string name, float rpm)[] LoopFiles =
+        // Reference RPM and transition from the preceding recording.
+        static readonly (string name, float rpm, float fadeInStart, float fadeInEnd)[] LoopFiles =
         {
-            ("engine-idle", 760f),
-            ("engine-mid", 2650f),
-            ("engine-high", 4000f)
+            ("engine-idle", 720f, 0f, 0f),
+            ("engine-low", 1700f, 1000f, 1450f),
+            ("engine-mid", 3000f, 2050f, 2700f),
+            ("engine-high", 6000f, 3700f, 5100f)
         };
 
         const float EngineVolume = 0.58f;
-        const float SquealVolume = 0.36f;
-        const float SoftestBump = 1.5f, HardestBump = 15f;
+        const float SquealVolume = 0.30f, GravelVolume = 0.30f;
+        const float SoftestBump = 1.5f, CrashThreshold = 7f, HardestBump = 15f;
 
         struct LoopLayer
         {
             public AudioSource source;
             public AudioLowPassFilter lpf;
-            public float baseRpm;
         }
 
         // Shared procedural one-shot clips generated once per session
@@ -39,18 +33,27 @@ namespace CedarRally
         static AudioClip exhaustPopClip;
         static AudioClip bumpThudClip;
 
-        readonly List<LoopLayer> engine = new List<LoopLayer>();
+        readonly LoopLayer[] engine = new LoopLayer[LoopFiles.Length];
+        readonly int[] engineFallback = new int[LoopFiles.Length];
+        readonly float[] enginePower = new float[LoopFiles.Length];
         AudioSource squeal;
         AudioLowPassFilter squealLpf;
+        AudioSource gravel;
+        AudioLowPassFilter gravelLpf;
         AudioSource oneShotSource;
         AudioClip[] bumps;
+        AudioClip crash;
 
         RallyCar car;
         Rigidbody body;
 
-        float smoothRpm = 1000f;
+        float smoothRpm;
         float smoothLoad;
         float smoothSlip;
+        float smoothLooseSurface;
+        float smoothRoll;
+        float smoothGrass;
+        float limiterAmount;
         float prevBoost;
         float prevShiftPulse;
         float nextBump;
@@ -59,6 +62,7 @@ namespace CedarRally
         float nextPop;
         float on;
         float limiterClock;
+        bool bumpStopEngaged;
         bool playing;
 
         void Awake()
@@ -67,13 +71,16 @@ namespace CedarRally
             car = GetComponent<RallyCar>();
             body = GetComponent<Rigidbody>();
 
-            foreach (var (clipName, recordedRpm) in LoopFiles)
+            for (int i = 0; i < LoopFiles.Length; i++)
             {
+                string clipName = LoopFiles[i].name;
                 var s = StartLoop(GameAudio.Clip(clipName), clipName, 10f, out var lpf);
-                if (s != null) engine.Add(new LoopLayer { source = s, lpf = lpf, baseRpm = recordedRpm });
+                engine[i] = new LoopLayer { source = s, lpf = lpf };
             }
+            for (int i = 0; i < engine.Length; i++) engineFallback[i] = ClosestEngineLayer(i);
 
             squeal = StartLoop(GameAudio.Clip("tyre-squeal"), "tyre-squeal", 10f, out squealLpf);
+            gravel = StartLoop(GameAudio.Clip("tyre-gravel"), "tyre-gravel", 10f, out gravelLpf);
 
             var oneShotGo = new GameObject("Sound RallyFX");
             oneShotGo.transform.SetParent(transform, false);
@@ -82,6 +89,22 @@ namespace CedarRally
             oneShotSource.priority = 16;
 
             bumps = GameAudio.Clips("metal");
+            crash = GameAudio.Clip("car-crash");
+        }
+
+        int ClosestEngineLayer(int band)
+        {
+            int best = -1;
+            float bestDistance = float.PositiveInfinity;
+            for (int i = 0; i < engine.Length; i++)
+            {
+                if (!engine[i].source) continue;
+                float distance = Mathf.Abs(LoopFiles[i].rpm - LoopFiles[band].rpm);
+                if (distance >= bestDistance) continue;
+                best = i;
+                bestDistance = distance;
+            }
+            return best;
         }
 
         AudioSource StartLoop(AudioClip clip, string label, float fullWithin, out AudioLowPassFilter lpf)
@@ -108,9 +131,21 @@ namespace CedarRally
 
             if (playing != (on > 0.001f))
             {
-                playing = !playing;
+                playing = on > 0.001f;
+                if (playing)
+                {
+                    smoothRpm = Mathf.Max(car.engineRpm, 700f);
+                    smoothLoad = car.ThrottleLoad;
+                    smoothSlip = smoothRoll = limiterAmount = limiterClock = 0f;
+                    smoothLooseSurface = car.CurrentSurface == RbrSurfaceType.Tarmac ? 0f : 1f;
+                    smoothGrass = car.CurrentSurface == RbrSurfaceType.Grass ? 1f : 0f;
+                    prevBoost = car.TurboBoost;
+                    prevShiftPulse = car.ShiftCutPulse;
+                    bumpStopEngaged = car.BumpStopImpact > 0.12f;
+                }
                 foreach (var e in engine) Run(e.source);
-                if (squeal) Run(squeal);
+                Run(squeal);
+                Run(gravel);
             }
             if (!playing) return;
 
@@ -124,107 +159,121 @@ namespace CedarRally
             smoothRpm = Mathf.Lerp(smoothRpm, Mathf.Max(car.engineRpm, 700f), fast);
             smoothLoad = Mathf.Lerp(smoothLoad, car.ThrottleLoad, med);
 
-            // Hard rev-limiter ignition-cut stutter (~20 Hz)
-            float limiterGain = 1f;
-            if (car.IsRevLimiting)
-            {
-                limiterClock += dt;
-                limiterGain = (limiterClock % 0.052f) < 0.026f ? 0.22f : 1.0f;
-            }
-            else
-            {
-                limiterClock = 0f;
-            }
+            UpdateEngine(dt, med);
+            UpdateTires(dt, med);
+            UpdateOneShots();
+        }
 
-            // Momentary torque-cut dip on upshift
-            float shiftDip = 1f - car.ShiftCutPulse * 0.40f;
-
-            // Load-reactive low-pass cutoff: throaty/deep off-throttle, open/raw under load
+        void UpdateEngine(float dt, float smoothing)
+        {
+            limiterAmount = Mathf.Lerp(limiterAmount, car.IsRevLimiting ? 1f : 0f, smoothing);
+            limiterClock = Mathf.Repeat(limiterClock + dt * 18f, 1f);
+            float limiterGain = 1f - limiterAmount * (0.12f + 0.12f * Mathf.Sin(limiterClock * 2f * Mathf.PI));
+            float shiftDip = 1f - car.ShiftCutPulse * 0.22f;
             float rpmNorm = Mathf.InverseLerp(800f, 8000f, smoothRpm);
-            float lpfCutoff = Mathf.Lerp(
-                Mathf.Lerp(1050f, 2600f, rpmNorm),    // off-throttle overrun
-                Mathf.Lerp(5600f, 17000f, rpmNorm),   // full throttle roar
-                smoothLoad);
+            float lpfCutoff = Mathf.Lerp(Mathf.Lerp(1600f, 3800f, rpmNorm),
+                Mathf.Lerp(5500f, 12000f, rpmNorm), smoothLoad);
+            float masterEngine = on * EngineVolume * Mathf.Lerp(0.62f, 1f, smoothLoad)
+                * Mathf.Lerp(0.78f, 1f, rpmNorm) * limiterGain * shiftDip;
 
-            float masterEngine = on * EngineVolume * Mathf.Lerp(0.55f, 1.0f, smoothLoad) * Mathf.Lerp(0.76f, 1.04f, rpmNorm) * limiterGain * shiftDip;
+            // Add power first so a substitute covering two bands stays at unity gain.
+            System.Array.Clear(enginePower, 0, enginePower.Length);
+            float fadeIn = 1f;
+            for (int i = 0; i < engine.Length; i++)
+            {
+                float fadeOut = i + 1 < engine.Length
+                    ? SmoothBand(LoopFiles[i + 1].fadeInStart, LoopFiles[i + 1].fadeInEnd, smoothRpm)
+                    : 0f;
+                int target = engineFallback[i];
+                if (target >= 0) enginePower[target] += fadeIn - fadeOut;
+                fadeIn = fadeOut;
+            }
 
-            // Equal-power 3-band crossfade with clean unclamped pitch ranges:
-            // - idle (760):  fades out 1150 -> 1800 RPM (pitch 0.92 -> 2.36)
-            // - mid  (2650): fades in  1150 -> 1800 RPM (pitch 0.43 -> 0.68), fades out 2950 -> 4100 RPM (pitch 1.11 -> 1.55)
-            // - high (4000): fades in  2950 -> 4100 RPM (pitch 0.74 -> 1.02), holds up to 8000 RPM (pitch 2.00)
-            float wIdle = 1f - SmoothBand(1150f, 1800f, smoothRpm);
-            float wHigh = SmoothBand(2950f, 4100f, smoothRpm);
-            float wMid = Mathf.Clamp01(1f - wIdle - wHigh);
-            float sumSq = wIdle * wIdle + wMid * wMid + wHigh * wHigh;
-            float invNorm = sumSq > 1e-4f ? 1f / Mathf.Sqrt(sumSq) : 1f;
-
-            float[] weights = { wIdle * invNorm, wMid * invNorm, wHigh * invNorm };
-
-            for (int i = 0; i < engine.Count && i < weights.Length; i++)
+            for (int i = 0; i < engine.Length; i++)
             {
                 var layer = engine[i];
-                float pitch = Mathf.Clamp(smoothRpm / layer.baseRpm, 0.40f, 2.45f);
-                layer.source.pitch = pitch;
-                layer.source.volume = masterEngine * weights[i];
-                if (layer.lpf != null) layer.lpf.cutoffFrequency = lpfCutoff;
+                if (!layer.source) continue;
+                layer.source.pitch = Mathf.Clamp(smoothRpm / LoopFiles[i].rpm, 0.45f, 2.15f);
+                layer.source.volume = masterEngine * Mathf.Sqrt(enginePower[i]);
+                layer.lpf.cutoffFrequency = lpfCutoff;
+            }
+        }
+
+        void UpdateTires(float dt, float smoothing)
+        {
+            float speed = Vector3.ProjectOnPlane(body.linearVelocity, transform.up).magnitude;
+            float rawSlip = car.TireSquealIntensity * Mathf.InverseLerp(3f, 9f, speed);
+            float slipRate = rawSlip > smoothSlip ? 12f : 19f;
+            smoothSlip = Mathf.Lerp(smoothSlip, rawSlip, 1f - Mathf.Exp(-slipRate * dt));
+            smoothLooseSurface = Mathf.Lerp(smoothLooseSurface,
+                car.CurrentSurface == RbrSurfaceType.Tarmac ? 0f : 1f, smoothing);
+            smoothGrass = Mathf.Lerp(smoothGrass, car.CurrentSurface == RbrSurfaceType.Grass ? 1f : 0f, smoothing);
+
+            if (squeal)
+            {
+                float chirp = Mathf.InverseLerp(0.12f, 0.78f, smoothSlip);
+                squeal.volume = on * SquealVolume * chirp * (1f - smoothLooseSurface);
+                squeal.pitch = Mathf.Lerp(0.88f, 1.07f, chirp);
+                squealLpf.cutoffFrequency = Mathf.Lerp(2600f, 6600f, chirp);
             }
 
+            if (gravel)
+            {
+                float roll = Mathf.InverseLerp(2f, 17f, speed) * car.GroundedWheelCount * 0.25f;
+                smoothRoll = Mathf.Lerp(smoothRoll, roll, smoothing);
+                float scrub = Mathf.Clamp01(0.30f * smoothRoll + 0.85f * smoothSlip);
+                gravel.volume = on * GravelVolume * smoothLooseSurface * scrub * Mathf.Lerp(1f, 0.58f, smoothGrass);
+                gravel.pitch = Mathf.Lerp(0.78f, 1.10f, Mathf.InverseLerp(2f, 22f, speed));
+                gravelLpf.cutoffFrequency = Mathf.Lerp(5800f, 2200f, smoothGrass);
+            }
+        }
+
+        void UpdateOneShots()
+        {
             // Upshift exhaust pop when shifting at high RPM
             if (car.ShiftCutPulse > 0.7f && prevShiftPulse <= 0.7f && smoothRpm > 4600f && Time.time >= nextPop)
             {
                 nextPop = Time.time + 0.25f;
-                oneShotSource.pitch = Random.Range(0.88f, 1.12f);
-                oneShotSource.PlayOneShot(exhaustPopClip, on * 0.36f);
+                oneShotSource.PlayOneShot(exhaustPopClip, on * 0.15f);
             }
             prevShiftPulse = car.ShiftCutPulse;
 
             // Subtle Subaru lift-off wastegate flutter when lifting from high boost
             float boost = car.TurboBoost;
-            if (prevBoost > 0.50f && boost < prevBoost - 0.08f && car.throttle < 0.15f && Time.time >= nextFlutter)
+            if (prevBoost > 0.50f && boost < prevBoost && car.throttle < 0.15f && Time.time >= nextFlutter)
             {
                 nextFlutter = Time.time + 0.60f;
-                oneShotSource.pitch = Random.Range(0.94f, 1.08f);
-                oneShotSource.PlayOneShot(flutterOneShotClip, on * Mathf.Lerp(0.12f, 0.26f, prevBoost));
+                oneShotSource.PlayOneShot(flutterOneShotClip, on * Mathf.Lerp(0.07f, 0.16f, prevBoost));
             }
             prevBoost = boost;
 
-            // Physical loaded-slide tire screech (completely silent during normal driving & straight-line accel)
-            if (squeal != null)
+            // Use two thresholds so a sustained compression triggers one thud.
+            float impact = car.BumpStopImpact;
+            if (impact < 0.12f) bumpStopEngaged = false;
+            if (impact > 0.24f && !bumpStopEngaged)
             {
-                float speedGate = Mathf.InverseLerp(3.5f, 9.0f, body.linearVelocity.magnitude);
-                float rawSlip = car.TireSquealIntensity * speedGate;
-                // Faster release than attack so brief chirps don't linger
-                float slipRate = rawSlip > smoothSlip ? 10f : 16f;
-                smoothSlip = Mathf.Lerp(smoothSlip, rawSlip, 1f - Mathf.Exp(-slipRate * dt));
-
-                bool looseSurface = car.CurrentSurface != RbrSurfaceType.Tarmac;
-                float surfVol = looseSurface ? 0.40f : 1.0f;
-                squeal.volume = smoothSlip > 0.01f ? on * SquealVolume * smoothSlip * surfVol : 0f;
-                squeal.pitch = looseSurface
-                    ? Mathf.Lerp(0.62f, 0.76f, smoothSlip)
-                    : Mathf.Lerp(0.88f, 1.10f, smoothSlip);
-                if (squealLpf != null)
-                    squealLpf.cutoffFrequency = looseSurface ? 1600f : 7200f;
-            }
-
-            // Heavy suspension bump-stop landing thud
-            if (car.BumpStopImpact > 0.20f && Time.time >= nextThud)
-            {
-                nextThud = Time.time + 0.15f;
-                float strength = Mathf.Clamp01(car.BumpStopImpact);
-                oneShotSource.pitch = Mathf.Lerp(1.06f, 0.82f, strength) * Random.Range(0.95f, 1.05f);
-                oneShotSource.PlayOneShot(bumpThudClip, on * Mathf.Lerp(0.25f, 0.68f, strength));
+                bumpStopEngaged = true;
+                if (Time.time >= nextThud)
+                {
+                    nextThud = Time.time + 0.15f;
+                    oneShotSource.PlayOneShot(bumpThudClip, on * Mathf.Lerp(0.07f, 0.27f, impact));
+                }
             }
         }
 
         void ApplySpatial(float blend, float spread)
         {
-            for (int i = 0; i < engine.Count; i++)
-            {
-                engine[i].source.spatialBlend = blend;
-                engine[i].source.spread = spread;
-            }
-            if (oneShotSource) { oneShotSource.spatialBlend = blend; oneShotSource.spread = spread; }
+            foreach (var e in engine) ApplySpatial(e.source, blend, spread);
+            ApplySpatial(squeal, blend, spread);
+            ApplySpatial(gravel, blend, spread);
+            ApplySpatial(oneShotSource, blend, spread);
+        }
+
+        static void ApplySpatial(AudioSource source, float blend, float spread)
+        {
+            if (!source) return;
+            source.spatialBlend = blend;
+            source.spread = spread;
         }
 
         static float SmoothBand(float a, float b, float x)
@@ -235,6 +284,7 @@ namespace CedarRally
 
         void Run(AudioSource s)
         {
+            if (!s) return;
             if (playing) s.Play();
             else s.Stop();
         }
@@ -243,20 +293,33 @@ namespace CedarRally
         {
             if (hit.contactCount == 0) return;
             var contact = hit.GetContact(0);
-            Bump(contact.point, Mathf.Abs(Vector3.Dot(hit.relativeVelocity, contact.normal)));
+            float speed = Mathf.Abs(Vector3.Dot(hit.relativeVelocity, contact.normal));
+            for (int i = 1; i < hit.contactCount; i++)
+            {
+                var other = hit.GetContact(i);
+                float normalSpeed = Mathf.Abs(Vector3.Dot(hit.relativeVelocity, other.normal));
+                if (normalSpeed <= speed) continue;
+                contact = other;
+                speed = normalSpeed;
+            }
+            Bump(contact.point, speed);
         }
 
         public void Bump(Vector3 at, float speed)
         {
-            if (bumps == null || bumps.Length == 0 || speed < SoftestBump || Time.time < nextBump || !GameAudio.Instance) return;
+            var audio = GameAudio.Instance;
+            if (speed < SoftestBump || Time.time < nextBump || !audio) return;
+            bool heavy = speed >= CrashThreshold;
+            AudioClip clip = heavy ? crash : null;
+            if (!clip && bumps != null && bumps.Length > 0) clip = bumps[Random.Range(0, bumps.Length)];
+            if (!clip) return;
             nextBump = Time.time + 0.12f;
-            float hard = Mathf.InverseLerp(SoftestBump, HardestBump, speed);
-            GameAudio.Instance.Play(
-                bumps[Random.Range(0, bumps.Length)],
-                at,
-                Mathf.Lerp(0.2f, 1f, hard),
-                Mathf.Lerp(1.15f, 0.85f, hard) * Random.Range(0.95f, 1.05f),
-                10f);
+
+            float severity = heavy ? Mathf.InverseLerp(CrashThreshold, HardestBump, speed)
+                : Mathf.InverseLerp(SoftestBump, CrashThreshold, speed);
+            float gain = heavy ? Mathf.Lerp(0.50f, 0.92f, severity) : Mathf.Lerp(0.14f, 0.46f, severity);
+            float pitch = heavy ? Mathf.Lerp(1.03f, 0.89f, severity) : Mathf.Lerp(1.13f, 0.97f, severity);
+            audio.Play(clip, at, gain, pitch * Random.Range(0.96f, 1.04f), 10f);
         }
 
         // ---- Lightweight Procedural One-Shot Rally FX ----

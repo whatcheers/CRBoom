@@ -8,8 +8,11 @@ Every clip is a real recording released under [CC0](https://creativecommons.org/
 | rubble-1.ogg | [Bag of rubble being tossed](https://freesound.org/s/691986/) | Sadiquecat |
 | rubble-2.ogg, rubble-3.ogg | [Bricks/Stones/Rocks/Gravel Falling](https://freesound.org/s/567249/) (a mix of CC0 clips) | iwanPlays |
 | rubble-4.ogg, rubble-5.ogg | [Brick on soil](https://freesound.org/s/325268/) | deleted_user_2104797 |
-| engine-idle.wav, engine-mid.wav, engine-high.wav | [WRX exhaust sounds](https://freesound.org/s/273334/), pitch evened out so it loops | ulose2piranha |
-| tyre-squeal.wav | [Chrysler LHS tire squeal 04](https://freesound.org/s/71739/) | audible-edge |
+| engine-idle.wav, engine-low.wav, engine-mid.wav | [WRX exhaust sounds](https://freesound.org/s/273334/), pitch stabilized and looped at 720, 1700 and 3000 RPM | ulose2piranha |
+| engine-high.wav | [Race car Subaru screeching tires](https://freesound.org/s/165076/), on-track engine excerpt pitch stabilized and looped at 6000 RPM | pawelbas |
+| tyre-squeal.wav | [Chrysler LHS tire squeal 04](https://freesound.org/s/71739/), rebalanced and looped | audible-edge |
+| tyre-gravel.wav | [Gravel road](https://freesound.org/s/341069/), edited into a mono tire loop | seth-m |
+| car-crash.wav | [Car Crash_EXT](https://freesound.org/s/346299/), trimmed to the collision | PauliusI |
 | metal-1.wav | [Metal Hit 2](https://freesound.org/s/321482/) | dslrguide |
 | metal-2.wav, metal-3.wav, metal-4.wav | [Metal foley for car crash](https://freesound.org/s/675475/) | craigsmith |
 | step-1.wav to step-6.wav | [Footsteps stone + sneaker](https://freesound.org/s/677069/) | xkeril |

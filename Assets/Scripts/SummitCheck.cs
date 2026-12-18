@@ -80,6 +80,197 @@ public class SummitCheck : MonoBehaviour
         Destroy(tex);
     }
 
+    static bool Moved(Piece piece, Pose before) =>
+        (piece.Body.position - before.position).sqrMagnitude > .04f ||
+        Quaternion.Angle(piece.Body.rotation, before.rotation) > 5;
+
+    static bool RestingWreckage(Piece piece) => piece.SummitDebris && piece.Body && piece.Box.enabled &&
+        (piece.Body.isKinematic || piece.Body.IsSleeping()) &&
+        piece.TryGetComponent(out MeshFilter filter) && filter.sharedMesh && filter.sharedMesh.vertexCount > 0;
+
+    // -summitTest -summitAftermath separates the downtown benchmark from gun travel.
+    IEnumerator Aftermath(Player player)
+    {
+        var pin = GameHUD.Landmarks[0];
+        Vector3 centre = new Vector3(pin.XZ.x, 0, pin.XZ.y);
+        Vector3 spawn = centre;
+        float yaw = pin.Yaw;
+        float best = float.NegativeInfinity;
+        // The landmark pin is on a roof. Look for a clear stretch of street facing the tower.
+        for (int angle = 0; angle < 360; angle += 5)
+        {
+            Vector3 dir = Quaternion.Euler(0, angle, 0) * Vector3.forward;
+            Vector3 probe = centre - dir * 82 + Vector3.up * 220;
+            if (!Player.Ground(probe, 250, out var feet) || Mathf.Abs(feet.y) > 3 || !Player.Clear(feet)) continue;
+            float score = Physics.Raycast(feet + Vector3.up * 2, dir, out var obstruction, 82, Player.World,
+                QueryTriggerInteraction.Ignore) ? obstruction.distance : 82;
+            if (score <= best) continue;
+            best = score;
+            spawn = feet;
+            yaw = angle;
+        }
+        Check(best > 10, $"street sightline {best:F1}m at {spawn}");
+        player.TeleportTo(spawn, yaw);
+        QualitySettings.vSyncCount = 0;
+        Application.targetFrameRate = -1;
+        yield return new WaitForSeconds(1);
+        var baseline = new List<float>();
+        double baselineTime = Time.realtimeSinceStartupAsDouble;
+        double baselineEnd = baselineTime + 1;
+        while (baselineTime < baselineEnd)
+        {
+            yield return null;
+            double now = Time.realtimeSinceStartupAsDouble;
+            baseline.Add((float)((now - baselineTime) * 1000));
+            baselineTime = now;
+        }
+        Debug.Log($"SUMMIT display {Screen.width}x{Screen.height}");
+        Report(1, "before impact", baseline);
+        var cam = Camera.main;
+        var street = player.Position + Vector3.up * 2.2f;
+        var forward = Quaternion.Euler(0, yaw, 0) * Vector3.forward;
+        var hit = street + forward * 82;
+        var phases = new[] { new List<float>(), new List<float>(), new List<float>() };
+        var times = new[] { .3f, 1.6f, 4f, 9f, 18f, 35f, 65f };
+        var released = new Dictionary<Piece, (Pose pose, Mesh mesh)>();
+        var traveled = new HashSet<Piece>();
+        var debris = DebrisManager.Instance;
+        int peakMoving = 0;
+        int index = 0;
+        float start = Time.time;
+        double last = Time.realtimeSinceStartupAsDouble;
+        SummitBlast.Detonate(hit);
+        while (index < times.Length)
+        {
+            yield return null;
+            float age = Time.time - start;
+            double now = Time.realtimeSinceStartupAsDouble;
+            phases[age < 5 ? 0 : age < 20 ? 1 : 2].Add((float)(1000 * (now - last)));
+            last = now;
+            if (debris) peakMoving = Mathf.Max(peakMoving, debris.SummitActive + debris.SummitBallistic);
+            if (age < times[index]) continue;
+            if (index < 4)
+            {
+                foreach (var piece in FindObjectsByType<Piece>(FindObjectsSortMode.None))
+                {
+                    if (!piece.SummitDebris || !piece.Body) continue;
+                    if (released.TryGetValue(piece, out var launch))
+                    {
+                        if (Moved(piece, launch.pose)) traveled.Add(piece);
+                    }
+                    else if (!piece.Body.isKinematic && !piece.Body.IsSleeping() &&
+                        piece.TryGetComponent(out MeshFilter filter) && filter.sharedMesh)
+                    {
+                        released.Add(piece, (new Pose(piece.Body.position, piece.Body.rotation), filter.sharedMesh));
+                    }
+                }
+            }
+            var pose = new Pose(cam.transform.position, cam.transform.rotation);
+            float fov = cam.fieldOfView;
+            cam.fieldOfView = 70;
+            cam.transform.SetPositionAndRotation(street, Quaternion.LookRotation(forward + Vector3.up * .12f));
+            Capture($"street-{index}.png");
+            cam.transform.position = street - forward * 155 + Vector3.up * 220;
+            cam.transform.LookAt(hit);
+            Capture($"aerial-{index}.png");
+            cam.transform.SetPositionAndRotation(pose.position, pose.rotation);
+            cam.fieldOfView = fov;
+            Debug.Log($"SUMMIT frame {index++} age {age:F2} player {player.Position}");
+            last = Time.realtimeSinceStartupAsDouble;
+        }
+        Report(1, "wave", phases[0]);
+        Report(1, "secondary", phases[1]);
+        Report(1, "recovery", phases[2]);
+        var collapsed = FindObjectsByType<BreakableBuilding>().Where(b => b.Collapsed).ToArray();
+        Check(collapsed.Length >= 50, $"collapsed {collapsed.Length}");
+        int fractures = collapsed.Count(b => b.TryGetComponent<SummitFracture>(out _));
+        var resting = FindObjectsByType<Piece>(FindObjectsSortMode.None).Where(RestingWreckage).ToArray();
+        int retainedSites = resting.Select(p => p.GetComponentInParent<BreakableBuilding>())
+            .Where(b => b && b.Collapsed && b.TryGetComponent<SummitFracture>(out _)).Distinct().Count();
+        int movedAndRetained = resting.Count(piece => released.TryGetValue(piece, out var launch) &&
+            (traveled.Contains(piece) || Moved(piece, launch.pose)) && piece.GetComponent<MeshFilter>().sharedMesh == launch.mesh);
+        Check(movedAndRetained > 0, $"retained mesh after rigidbody motion {movedAndRetained}, sampled moving {released.Count}");
+        Check(fractures > 0 && retainedSites >= Mathf.CeilToInt(fractures * .75f),
+            $"collidable wreckage {resting.Length} pieces at {retainedSites} of {fractures} fractured building sites");
+        if (debris)
+            Check(debris.SummitActive + debris.SummitBallistic < peakMoving,
+                $"recovered moving debris budget: peak {peakMoving}, active {debris.SummitActive}, ballistic {debris.SummitBallistic}");
+        Check(player.Now == Player.State.OnFoot && Mathf.Abs(player.Position.y - street.y) < 12, $"recovery {player.Now}");
+        var walk = player.GetComponent<PlayerWalk>();
+        Vector3 feetAfterBlast = player.Position;
+        float bestClearance = -1;
+        Vector3 walkDirection = forward;
+        for (int angle = 0; angle < 360; angle += 45)
+        {
+            Vector3 direction = Quaternion.Euler(0, angle, 0) * forward;
+            float clearance = Physics.SphereCast(feetAfterBlast + Vector3.up, PlayerWalk.Radius,
+                direction, out var obstruction, 5, Player.World, QueryTriggerInteraction.Ignore)
+                ? obstruction.distance : 5;
+            if (clearance <= bestClearance) continue;
+            bestClearance = clearance;
+            walkDirection = direction;
+        }
+        var view = player.GetComponent<PlayerCamera>();
+        Vector3 input = Quaternion.Euler(0, -view.Yaw, 0) * walkDirection;
+        walk.move = new Vector2(input.x, input.z);
+        yield return new WaitForSeconds(2);
+        walk.move = Vector2.zero;
+        float walked = Vector3.ProjectOnPlane(player.Position - feetAfterBlast, Vector3.up).magnitude;
+        Check(walked >= 2 && player.Now == Player.State.OnFoot, $"walked {walked:F2}m after blast");
+        yield return RepeatStrike(resting, hit);
+        Application.logMessageReceived -= Listen;
+        Application.Quit(failed ? 1 : 0);
+    }
+
+    IEnumerator RepeatStrike(Piece[] resting, Vector3 firstImpact)
+    {
+        var target = resting.Where(p => p && RestingWreckage(p))
+            .OrderBy(p => (p.Body.position - firstImpact).sqrMagnitude)
+            .FirstOrDefault(DebrisManager.HasSupportBelow);
+        Check(target, "repeat strike has supported textured wreckage");
+        if (!target) yield break;
+
+        Bounds bounds = target.Box.bounds;
+        var impact = new Vector3(bounds.min.x - 1, bounds.center.y, bounds.center.z);
+        var before = new Pose(target.Body.position, target.Body.rotation);
+        SummitBlast.Detonate(impact);
+        float end = Time.time + 2;
+        while (Time.time < end && target && !Moved(target, before)) yield return null;
+        Check(target && Moved(target, before), $"repeat strike moved supported wreckage at {impact}");
+    }
+
+    IEnumerator Conventional()
+    {
+        Vector2 pin = GameHUD.Landmarks[0].XZ;
+        Vector3 centre = new Vector3(pin.x, 0, pin.y);
+        var building = FindObjectsByType<BreakableBuilding>(FindObjectsSortMode.None)
+            .Where(b => b.GetComponent<MeshCollider>().bounds.SqrDistance(centre) < 30 * 30)
+            .OrderByDescending(b => b.GetComponent<MeshCollider>().bounds.size.y)
+            .FirstOrDefault();
+        Check(building, "conventional shot has a downtown target");
+        if (building)
+        {
+            var shell = building.GetComponent<MeshCollider>();
+            Bounds bounds = shell.bounds;
+            Vector3 aim = new Vector3(bounds.center.x, bounds.min.y + 5, bounds.center.z);
+            var ray = new Ray(aim - Vector3.forward * (bounds.extents.z + 10), Vector3.forward);
+            Check(shell.Raycast(ray, out var hit, bounds.size.z + 20), "conventional shot hit the facade");
+            if (hit.collider)
+            {
+                var charge = new GameObject("Conventional smoke-test charge");
+                charge.transform.position = hit.point + hit.normal * .2f;
+                charge.AddComponent<Explosive>().Detonate();
+                float deadline = Time.time + 10;
+                while (!building.Ready && Time.time < deadline) yield return null;
+                yield return new WaitForSeconds(.5f);
+                Check(building.Graph && building.Graph.pieces.Any(p => p && p.IsBroken && p.Body && !p.SummitDebris),
+                    "conventional shot released structural debris");
+            }
+        }
+        Application.logMessageReceived -= Listen;
+        Application.Quit(failed ? 1 : 0);
+    }
+
     IEnumerator Start()
     {
         Application.runInBackground = true;
@@ -87,6 +278,16 @@ public class SummitCheck : MonoBehaviour
         yield return new WaitForSeconds(2);
         var player = Player.Instance;
         player.keyboard = false;
+        if (Flag("-summitConventional"))
+        {
+            yield return Conventional();
+            yield break;
+        }
+        if (Flag("-summitAftermath"))
+        {
+            yield return Aftermath(player);
+            yield break;
+        }
         var gun = player.Gun;
         var pin = GameHUD.Landmarks.First(x => x.Name.Contains("Trashmore"));
         player.TeleportTo(new Vector3(pin.XZ.x, 0, pin.XZ.y), pin.Yaw);
@@ -170,10 +371,10 @@ public class SummitCheck : MonoBehaviour
             gun.Zoomed = false;
             yield return null;
         }
-        var damaged = FindObjectsByType<BreakableBuilding>().Count(b => b.Ready && b.Graph && b.Graph.Standing < b.Graph.pieces.Length);
         int collapsed = FindObjectsByType<BreakableBuilding>().Count(b => b.Collapsed);
+        int retained = FindObjectsByType<Piece>(FindObjectsSortMode.None).Count(RestingWreckage);
         Check(collapsed >= 50, $"distant buildings collapsed {collapsed}");
-        Check(damaged > 0, $"damaged buildings {damaged}");
+        Check(retained > 0, $"launcher left {retained} textured collidable pieces");
         player.UseCar();
         Check(player.Now == Player.State.OnFoot, "exit");
         Application.logMessageReceived -= Listen;

@@ -34,7 +34,7 @@ namespace AlliantTower
 
         public static void Emit(Vector3 point, float size)
         {
-            if (active) active.Inject(point, Mathf.Clamp(size, 10, 120));
+            if (active) active.Inject(point, Mathf.Clamp(size, 10, 65));
         }
 
         void Awake()
@@ -104,17 +104,17 @@ namespace AlliantTower
         void Update()
         {
             age += Time.deltaTime;
-            if (age >= 120) { enabled=false; Destroy(this); return; }
+            if (age >= 65) { enabled=false; Destroy(this); return; }
             tick += Time.deltaTime;
             if (tick >= Step) { tick %= Step; Simulate(); }
             frame = Mathf.Lerp(frame,Time.unscaledDeltaTime,.035f);
             if (frame > .016f) divisor=3;
             else if (frame < .012f) divisor=2;
-            float obscuration = Mathf.Clamp01(mass/380f)*Mathf.SmoothStep(0,1,age/15);
+            float obscuration = Mathf.Clamp01(mass/1900f)*Mathf.SmoothStep(0,1,age/10);
             if (AtmosphereController.Instance)
                 AtmosphereController.Instance.SetDust(Mathf.Max(obscuration,
-                    Mathf.MoveTowards(AtmosphereController.Instance.Dust,0,Time.deltaTime*.024f))
-                    * Mathf.Clamp01((120-age)/5));
+                    Mathf.MoveTowards(AtmosphereController.Instance.Dust,0,Time.deltaTime*.04f))
+                    * Mathf.Clamp01((65-age)/5));
         }
 
         // Composite after transparent smoke and the front so dust veils both.
@@ -126,7 +126,7 @@ namespace AlliantTower
             material.SetVector("_Origin",origin);
             material.SetVector("_InvSpan",new Vector4(1/(Cell*N),1/(Cell*N),1/(H*24f),0));
             material.SetMatrix("_ViewToWorld",eye.cameraToWorldMatrix*eye.projectionMatrix.inverse);
-            material.SetFloat("_Fade",Mathf.Clamp01((120-age)/15));
+            material.SetFloat("_Fade",Mathf.Lerp(.12f,.035f,age/20)*Mathf.Clamp01((65-age)/45));
             material.SetFloat("_Light",1-.85f*AtmosphereController.NightFactor);
             Graphics.Blit(src,low,material,0);
             material.SetTexture("_Low",low);

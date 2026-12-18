@@ -6,7 +6,7 @@ namespace AlliantTower
 {
     public sealed class SummitBlast : MonoBehaviour
     {
-        const float WaveDuration = 5, Radius = 1000, DetailRadius = 64, PhysicsRadius = 120;
+        const float WaveDuration = 5, Radius = 1000, PhysicsRadius = 120;
         const float Damage = 950, Push = 31, Duration = 24;
         const int Cap = 64, Stem = 32;
         readonly ParticleSystem.Particle[] particles = new ParticleSystem.Particle[Cap + Stem];
@@ -29,6 +29,7 @@ namespace AlliantTower
             if (GameAudio.Instance)
                 GameAudio.Instance.Play(GameAudio.Clip("explosion"), point, 1, .62f, 2100);
             SummitDust.StartBlast(point);
+            SummitAftermath.Begin(point);
             StartCoroutine(Thunder(point));
             StartCoroutine(Wave(point));
             if (!DustEmitter.Instance) return;
@@ -61,12 +62,13 @@ namespace AlliantTower
 
         IEnumerator Wave(Vector3 point)
         {
-            // Snapshot intact shells before Prepare swaps them for individual pieces.
+            // Snapshot shells and already exposed structures separately.
             var distant = new List<(float distance, BreakableBuilding building)>();
             var buildings = new HashSet<BreakableBuilding>();
             var cars = new HashSet<Rigidbody>();
             var bridges = new HashSet<Skywalk>();
             var pieces = new List<Piece>();
+            var exposed = new Dictionary<StructureGraph, Bounds>();
             foreach (var hit in Physics.OverlapSphere(point, Radius, ~0, QueryTriggerInteraction.Ignore))
             {
                 if (hit.TryGetComponent(out BreakableBuilding building))
@@ -80,11 +82,18 @@ namespace AlliantTower
                 {
                     if (!piece.IsBroken && !piece.Structure) continue;
                     pieces.Add(piece);
+                    if (piece.IsBroken) continue;
+                    var graph = piece.Structure;
+                    if (exposed.TryGetValue(graph, out var extent)) extent.Encapsulate(hit.bounds);
+                    else extent = hit.bounds;
+                    exposed[graph] = extent;
                 }
                 else if (hit.attachedRigidbody && hit.attachedRigidbody.TryGetComponent<CedarRally.RallyCar>(out _))
                     cars.Add(hit.attachedRigidbody);
             }
             StartCoroutine(Sweep(point, pieces));
+            foreach (var bounds in exposed.Values)
+                StartCoroutine(DamageExposed(point, bounds));
             foreach (var bridge in bridges)
                 StartCoroutine(DropBridge(bridge, point));
             // Spend the fracture budget on the nearest shell first.
@@ -102,13 +111,12 @@ namespace AlliantTower
                 body.AddTorque(Random.onUnitSphere * (6 * force), ForceMode.VelocityChange);
             }
             yield return null;
-            if (CityLifeManager.Instance) CityLifeManager.Instance.Blast(point, PhysicsRadius / 1.45f, Push);
+            if (CityLifeManager.Instance) CityLifeManager.Instance.Blast(point, PhysicsRadius / 1.45f, Push, true);
         }
 
         IEnumerator SweepDistrict(Vector3 point, List<(float distance, BreakableBuilding building)> targets)
         {
             int collapsed = 0;
-            bool detailed = false;
             double until = Time.realtimeSinceStartupAsDouble + .0015;
             foreach (var target in targets)
             {
@@ -121,14 +129,23 @@ namespace AlliantTower
                 var building = target.building;
                 if (!building || building.Collapsed) continue;
                 // Other weapons may have cut this building while the front travelled.
-                if (building.Started || (!detailed && target.distance <= DetailRadius))
-                {
-                    if (!building.Started) detailed = true;
+                var bounds = building.GetComponent<MeshRenderer>().bounds;
+                float severity = 1 - target.distance / Radius;
+                if (building.Started)
                     StartCoroutine(SweepBuilding(point, building));
-                }
-                else if (DistantCollapse.Hit(building, point, 1 - target.distance / Radius)) collapsed++;
+                else if (DistantCollapse.Hit(building, point, severity))
+                    collapsed++;
+                else continue;
+                SummitAftermath.Damage(bounds, building.streetY, severity, building.GetComponent<SummitFracture>());
             }
             Debug.Log($"Summit wave collapsed {collapsed} distant buildings");
+        }
+
+        IEnumerator DamageExposed(Vector3 point, Bounds bounds)
+        {
+            float distance = Vector3.Distance(point, bounds.ClosestPoint(point));
+            while (WaveRadius < distance) yield return null;
+            SummitAftermath.Damage(bounds, bounds.min.y, 1 - distance / Radius);
         }
 
         IEnumerator DropBridge(Skywalk bridge, Vector3 point)
@@ -239,12 +256,14 @@ namespace AlliantTower
                     p.position = drift + Vector3.up * (height * level) + seed * (13 + 31 * Mathf.Exp(-level * 10)) * bloom;
                     p.startSize = 9 + (48 + seed.z * 12) * bloom;
                 }
-                p.position = new Vector3(p.position.x * 3.6f, p.position.y, p.position.z * 3.6f);
-                p.startSize *= 3.1f;
+                // Keep the rising crown broad while opening sightlines at street level.
+                float spread = Mathf.Lerp(1.05f, 3.6f, level);
+                p.position = new Vector3(p.position.x * spread, p.position.y, p.position.z * spread);
+                p.startSize *= Mathf.Lerp(1.25f, 3.1f, level);
                 Color smoke = Color.Lerp(new Color(.12f, .10f, .09f), new Color(.57f, .51f, .45f), .42f + seed.y * .46f);
                 Color flame = Color.Lerp(new Color(1, .28f, .035f), new Color(1, .95f, .65f), Mathf.Clamp01(1.65f - age + seed.z * 1.5f));
                 Color tint = Color.Lerp(flame, smoke, Mathf.SmoothStep(0, 1, (age - level + seed.x) / 4.5f));
-                tint.a = fade * .88f;
+                tint.a = fade * .88f * Mathf.Clamp01(1 - (1 - level) * age / 10);
                 p.startColor = tint;
             }
             cloud.SetParticles(particles, activeCount);

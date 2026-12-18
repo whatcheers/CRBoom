@@ -15,19 +15,25 @@ namespace AlliantTower
         public int shattersPerFrame = 3;
         public float freezeInterval = .25f;
 
+        const int SummitBudget = 192, MountedSummitBudget = 128;
+        const float FullSummitPhysicsPriority = .29f;
         readonly List<Piece> debris = new List<Piece>(), fragments = new List<Piece>();
+        readonly List<Piece> summit = new List<Piece>();
         float nextFreeze;
         int shatters, shatterFrame, supportCursor;
 
         public int ActiveStructural => debris.Count;
         public int ActiveFragments => fragments.Count;
         public int BallisticCount => flights.Count;
-        public int Count => ActiveStructural + ActiveFragments + BallisticCount + resting.Count;
+        public int SummitActive => summit.Count;
+        public int SummitBallistic { get; private set; }
+        public int Count => ActiveStructural + ActiveFragments + SummitActive + BallisticCount + resting.Count;
 
         struct Flight
         {
             public Piece piece;
             public Vector3 velocity, spin, halfSize;
+            public bool summit;
         }
 
         readonly List<Flight> flights = new List<Flight>();
@@ -39,7 +45,17 @@ namespace AlliantTower
 
         void Awake() { Instance = this; }
 
-        public void Register(Piece p) { (p.IsFragment ? fragments : debris).Add(p); }
+        public void Register(Piece p)
+        {
+            if (p.SummitDebris) summit.Add(p);
+            else (p.IsFragment ? fragments : debris).Add(p);
+        }
+
+        public void RegisterSummitLaunch(Piece p)
+        {
+            if (p.SummitPriority >= FullSummitPhysicsPriority) summit.Add(p);
+            else BeginFlight(p);
+        }
 
         public void Forget(Piece p) { debris.Remove(p); }
 
@@ -59,10 +75,12 @@ namespace AlliantTower
             AdvanceFlights();
             Trim(debris, Mounted ? Mathf.Min(96, activeStructuralBudget) : activeStructuralBudget);
             Trim(fragments, Mounted ? Mathf.Min(48, activeFragmentBudget) : activeFragmentBudget);
+            Trim(summit, Mounted ? MountedSummitBudget : SummitBudget, true);
             if (Time.time < nextFreeze) return;
             nextFreeze = Time.time + freezeInterval;
             FreezeResting(debris);
             FreezeResting(fragments);
+            FreezeResting(summit);
             CheckSupports(32);
             BatchResting();
         }
@@ -76,13 +94,20 @@ namespace AlliantTower
             return !body || body.isKinematic || body.IsSleeping();
         }
 
-        static bool HasSupportBelow(Piece p)
+        internal static bool HasSupportBelow(Piece p)
         {
             if (!p || !p.Box) return false;
             Bounds b = p.Box.bounds;
             var start = new Vector3(b.center.x, b.min.y + .35f, b.center.z);
             var half = new Vector3(b.extents.x * .9f, .02f, b.extents.z * .9f);
-            int count = Physics.BoxCastNonAlloc(start, half, Vector3.down, hits, Quaternion.identity,
+            Quaternion rotation = Quaternion.identity;
+            if (p.SummitDebris)
+            {
+                start = b.center + Vector3.up * .35f;
+                half = HalfSize(p.Box) * .98f;
+                rotation = p.transform.rotation;
+            }
+            int count = Physics.BoxCastNonAlloc(start, half, Vector3.down, hits, rotation,
                 .65f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < count; i++)
                 if (hits[i].collider != p.Box && hits[i].distance > 0 && Stable(hits[i])) return true;
@@ -110,7 +135,15 @@ namespace AlliantTower
             {
                 var p = list[i];
                 if (!p || !p.Body) { list.RemoveAt(i); continue; }
-                if (!p.Body.IsSleeping() || !HasSupportBelow(p)) continue;
+                if (p.SummitDebris && p.Body.position.y < -500)
+                {
+                    list.RemoveAt(i);
+                    p.Remove();
+                    continue;
+                }
+                bool quiet = p.Body.IsSleeping() || (p.SummitDebris &&
+                    p.Body.linearVelocity.sqrMagnitude < .04f && p.Body.angularVelocity.sqrMagnitude < .04f);
+                if (!quiet || !HasSupportBelow(p)) continue;
                 list.RemoveAt(i);
                 Settle(p);
             }
@@ -184,13 +217,21 @@ namespace AlliantTower
                 var p = resting[supportCursor];
                 if (!p || !p.Body) { RemoveResting(supportCursor); continue; }
                 ++supportCursor;
+                // Summit chunks can rest at any angle. Other settled chunks recheck their
+                // own support after a supporting body is removed or blasted loose.
                 if (HasSupportBelow(p)) continue;
                 p.Thaw();
-                ThawAround(p.Box.bounds);
+                if (!p.SummitDebris) ThawAround(p.Box.bounds);
             }
         }
 
-        void Trim(List<Piece> list, int max)
+        static int CompareSummitCandidates((Piece piece, float score) a, (Piece piece, float score) b)
+        {
+            int priority = a.piece.SummitPriority.CompareTo(b.piece.SummitPriority);
+            return priority == 0 ? a.score.CompareTo(b.score) : priority;
+        }
+
+        void Trim(List<Piece> list, int max, bool prioritizeSummit = false)
         {
             if (list.Count <= max) return;
             FreezeResting(list);
@@ -206,21 +247,53 @@ namespace AlliantTower
                     Mathf.Sqrt(Mathf.Max(0, body.position.y)));
                 candidates.Add((p, score));
             }
-            candidates.Sort((a, b) => a.score.CompareTo(b.score));
+            if (prioritizeSummit) candidates.Sort(CompareSummitCandidates);
+            else candidates.Sort((a, b) => a.score.CompareTo(b.score));
             list.Clear();
             for (int i = 0; i < candidates.Count; ++i)
             {
                 var p = candidates[i].piece;
                 if (i >= excess) { list.Add(p); continue; }
-                var body = p.Body;
-                flights.Add(new Flight {
-                    piece = p, velocity = body.linearVelocity, spin = body.angularVelocity,
-                    halfSize = Vector3.Scale(p.Box.size, p.transform.lossyScale) * .5f
-                });
-                p.Box.enabled = false;
-                p.Freeze();
+                BeginFlight(p);
             }
             candidates.Clear();
+        }
+
+        static Vector3 HalfSize(BoxCollider box)
+        {
+            Vector3 scale = box.transform.lossyScale;
+            return Vector3.Scale(box.size,
+                new Vector3(Mathf.Abs(scale.x), Mathf.Abs(scale.y), Mathf.Abs(scale.z))) * .5f;
+        }
+
+        void BeginFlight(Piece p)
+        {
+            var body = p.Body;
+            flights.Add(new Flight {
+                piece = p, velocity = body.linearVelocity, spin = body.angularVelocity,
+                halfSize = HalfSize(p.Box), summit = p.SummitDebris
+            });
+            if (p.SummitDebris) SummitBallistic++;
+            p.Box.enabled = false;
+            p.Freeze();
+        }
+
+        static bool SweepSummit(Flight flight, Vector3 start, Vector3 sweep, out RaycastHit nearest)
+        {
+            nearest = default;
+            float length = sweep.magnitude;
+            if (length < .0001f) return false;
+            int count = Physics.BoxCastNonAlloc(start, flight.halfSize, sweep / length, hits,
+                flight.piece.transform.rotation, length, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            float distance = float.PositiveInfinity;
+            for (int i = 0; i < count; i++)
+            {
+                // Already-overlapping proxies may be part of the same collapsing shell.
+                if (hits[i].distance <= 0 || hits[i].distance >= distance) continue;
+                nearest = hits[i];
+                distance = hits[i].distance;
+            }
+            return distance < float.PositiveInfinity;
         }
 
         void AdvanceFlights()
@@ -244,7 +317,16 @@ namespace AlliantTower
                     var origin = start + Vector3.up * .05f;
                     var sweep = bottom - origin;
                     bool landed = false;
-                    if (f.velocity.y <= 0 && Landing(origin, sweep, out var hit))
+                    if (f.summit && p.SummitPriority >= FullSummitPhysicsPriority &&
+                        SweepSummit(f, start, center - start, out var contact))
+                    {
+                        // Keep the swept orientation at contact and turn aside from walls.
+                        center = start + (center - start).normalized * Mathf.Max(0, contact.distance - .02f);
+                        rotation = t.rotation;
+                        landed = f.velocity.y <= 0 && Stable(contact);
+                        if (!landed) f.velocity = Vector3.Reflect(f.velocity, contact.normal) * .35f;
+                    }
+                    else if (f.velocity.y <= 0 && Landing(origin, sweep, out var hit))
                     {
                         center = hit.point + Vector3.up * height;
                         landed = true;
@@ -260,6 +342,7 @@ namespace AlliantTower
                     }
                     else p.Remove(); // outside the world, below the riverbed
                 }
+                if (f.summit) SummitBallistic--;
                 flights[i] = flights[flights.Count - 1];
                 flights.RemoveAt(flights.Count - 1);
             }

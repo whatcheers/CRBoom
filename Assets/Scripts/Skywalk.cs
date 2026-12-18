@@ -59,11 +59,8 @@ namespace AlliantTower
         {
             if (fallen) return;
             fallen = distant = true;
-            float ground = 0;
-            foreach (var b in ends)
-                if (b) { ground = b.streetY; break; }
             GetComponent<MeshCollider>().enabled = false;
-            DistantCollapse.DropSpan(this, ground);
+            SummitFracture.DropSpan(GetComponent<MeshRenderer>());
             enabled = false;
         }
 
