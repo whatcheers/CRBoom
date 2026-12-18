@@ -32,7 +32,7 @@ namespace AlliantTower
 
         void Update()
         {
-            if (GameMenu.Open || GameHUD.BlocksGameplay) return;
+            if (GameMenu.Open || GameHUD.BlocksGameplay || Walker && Walker.Now == CedarRally.Player.State.Artillery) return;
             charges.RemoveAll(c => !c);                                           // gone along with the debris it was stuck to
             if (Input.GetMouseButtonDown(0) && !Input.GetMouseButton(1) && CedarRally.Weapons.UsingCharges) Place();
             if ((Input.GetKeyDown(KeyCode.F) || Flying && Input.GetKeyDown(KeyCode.Space)) && charges.Count > 0)

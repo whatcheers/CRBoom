@@ -17,7 +17,17 @@ namespace AlliantTower
 
         const float MassPerCubicMetre = 300f, MinMass = 200f, MaxMass = 10000f;   // squeezed so PhysX never stacks extreme ratios
         const float FragmentMinMass = 40f;
-        const float HardImpact = 8f, CrushPerMomentum = 1 / 100f;
+        const float HardImpact = 7f, MinMomentum = 2400f, CrushPerMomentum = .016f;
+        static int fractureFrame, fractures;
+
+        // Shared by all physics substeps of a rendered frame. Reserve slots for cross-building hits.
+        static bool AllowFracture(bool external)
+        {
+            if (fractureFrame != Time.frameCount) { fractureFrame = Time.frameCount; fractures = 0; }
+            if (fractures >= (external ? 6 : 3)) return false;
+            fractures++;
+            return true;
+        }
 
         float damage;
 
@@ -65,8 +75,9 @@ namespace AlliantTower
             Body.mass = Mathf.Clamp(size.x * size.y * size.z * MassPerCubicMetre, IsFragment ? FragmentMinMass : MinMass, MaxMass);
             Body.sleepThreshold = .05f;
             Body.maxDepenetrationVelocity = 4f;
-            Body.AddForce(push, ForceMode.VelocityChange);
-            Body.AddTorque(Random.insideUnitSphere * Mathf.Min(IsFragment ? 5f : 1.5f, push.magnitude * .2f), ForceMode.VelocityChange);
+            Body.maxAngularVelocity = Mathf.Max(7, DestructionSettings.Current.spin);
+            Body.linearVelocity = push;
+            Body.angularVelocity = DestructionSettings.Current.Spin(this, push.magnitude);
 
             if (debris) debris.Register(this);
             if (DustEmitter.Instance) DustEmitter.Instance.Burst(Box.bounds, IsFragment ? 1 : 4);
@@ -77,7 +88,8 @@ namespace AlliantTower
         {
             if (!Body) return;
             Thaw();
-            Body.AddForce(push, ForceMode.VelocityChange);
+            Body.linearVelocity += push;
+            Body.angularVelocity += DestructionSettings.Current.Spin(this, push.magnitude);
         }
 
         public void Freeze() { if (Body) Body.isKinematic = true; }
@@ -85,6 +97,7 @@ namespace AlliantTower
         public void Thaw()
         {
             if (!Body) return;
+            if (Body.isKinematic && DebrisManager.Instance) DebrisManager.Instance.Unbatch(this);
             Body.isKinematic = false;
             Body.WakeUp();
         }
@@ -103,27 +116,46 @@ namespace AlliantTower
 
         void OnCollisionEnter(Collision hit)
         {
-            if (!IsBroken || !Body || hit.contactCount == 0) return;
-            float speed = hit.relativeVelocity.magnitude;
+            if (!IsBroken || !Body || Body.isKinematic || hit.contactCount == 0) return;
+            var contact = hit.GetContact(0);
+            // In this Unity player the incoming relative velocity projects positively onto the contact normal.
+            float speed = Vector3.Dot(hit.relativeVelocity, contact.normal);
             if (speed < HardImpact) return;
-            Vector3 at = hit.GetContact(0).point;
-            if (DustEmitter.Instance && !Rammed) DustEmitter.Instance.Impact(at, speed);
-            if (CameraShake.Instance) CameraShake.Instance.Shake(speed * (IsFragment ? .0005f : .004f), at);
-            if (GameAudio.Instance) GameAudio.Instance.Rubble(at, speed * Body.mass);
-            if (hit.collider.TryGetComponent(out Piece other)) Crush(other, at, speed);
-            else if (hit.collider.TryGetComponent(out BreakableBuilding building)) building.Struck(at, speed * Body.mass * CrushPerMomentum);
-            else if (hit.collider.TryGetComponent(out Skywalk skywalk)) skywalk.TakeDamage(speed * Body.mass * CrushPerMomentum, Vector3.zero);
-            if (Wall && !IsFragment && !Wall.Shattered && DebrisManager.Instance && DebrisManager.Instance.TakeShatter()) ShatterOnLanding();
-        }
+            Vector3 at = contact.point;
+            float momentum = speed * Body.mass;
+            bool ground = !hit.rigidbody && contact.normal.y > .65f
+                && !hit.collider.TryGetComponent<Piece>(out _);
+            if (DustEmitter.Instance && !Rammed)
+                DustEmitter.Instance.Impact(at, speed, ground && momentum > 12000f ? momentum : 0f);
+            if (CameraShake.Instance) CameraShake.Instance.Shake(Mathf.Clamp(momentum / 260000f, .002f, .22f), at);
+            if (GameAudio.Instance) GameAudio.Instance.Rubble(at, momentum);
+            if (momentum < MinMomentum) return;
 
-        // Falling debris breaks what it lands on
-        void Crush(Piece other, Vector3 at, float speed)
-        {
-            if (other.IsBroken) return;
-            if (!other.Structure || !other.Structure.crushing) return;
-            float force = speed * Body.mass * CrushPerMomentum;
-            if (other.Wall) other.Wall.Hit(at, 2f, force, 2f);
-            else other.TakeDamage(force / other.Structure.crushResistance, Vector3.down * 2f);
+            float damage = momentum * CrushPerMomentum * DestructionSettings.Current.intensity;
+            Vector3 push = -contact.normal * Mathf.Clamp(speed * .4f, 2f, 16f);
+            if (hit.collider.TryGetComponent(out Piece other))
+            {
+                if (!other.IsBroken && other.Structure && other.Structure.crushing
+                    && (!other.Wall || other.Wall.Shattered || damage >= BreakableWall.FragmentHealth)
+                    && AllowFracture(other.Structure != Structure))
+                {
+                    if (other.Wall) other.Wall.Hit(at, 2.5f, damage, push.magnitude);
+                    else other.TakeDamage(damage / other.Structure.crushResistance, push);
+                }
+            }
+            else if (hit.collider.TryGetComponent(out BreakableBuilding building))
+            {
+                if (!building.Ready && damage >= BreakableWall.FragmentHealth && AllowFracture(true))
+                    building.Struck(at, damage);
+            }
+            else if (hit.collider.TryGetComponent(out Skywalk skywalk))
+            {
+                if (AllowFracture(true)) skywalk.TakeDamage(damage, push);
+            }
+            else if (hit.rigidbody && hit.rigidbody.TryGetComponent(out CedarRally.RallyCar car))
+                car.DebrisStrike(damage);
+
+            if (Wall && !IsFragment && !Wall.Shattered && DebrisManager.Instance && DebrisManager.Instance.TakeShatter()) ShatterOnLanding();
         }
 
         void ShatterOnLanding()

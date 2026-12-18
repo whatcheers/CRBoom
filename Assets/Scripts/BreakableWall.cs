@@ -16,7 +16,22 @@ namespace AlliantTower
 
         class Chunk { public int x, y; public Piece piece; public bool loose; }
 
+        // Scene-baked walls only need their surface patches and submesh order for the first hit.
+        [SerializeField, HideInInspector] List<CutPolygon> outer, detail;
+        [SerializeField, HideInInspector] int[] materials;
+        [SerializeField, HideInInspector] Vector3 originalCenter, originalSize;
         public CutPiece Cut { get; set; }
+
+#if UNITY_EDITOR
+        public void BakeSurface(CutPiece c)
+        {
+            originalCenter = c.center;
+            originalSize = c.size;
+            outer = c.outer;
+            detail = c.detail;
+            materials = c.mesh.tris.Keys.ToArray();
+        }
+#endif
         public Material[] Materials { get; set; }                                 // same order as the mesh's submeshes
         public bool Shattered => chunks != null;
         public StructureGraph Graph => piece.Graph;
@@ -33,10 +48,15 @@ namespace AlliantTower
         {
             piece = GetComponent<Piece>();
             piece.Wall = this;
+            if (materials != null && materials.Length > 0)
+            {
+                Cut = new CutPiece { center = originalCenter, size = originalSize, outer = outer, detail = detail };
+                foreach (int id in materials) Cut.mesh.tris[id] = new List<int>();
+            }
         }
 
         /// <summary>Damage fades from the point out to the radius. Only fragments close enough come out.</summary>
-        public void Hit(Vector3 point, float radius, float damage, float pushSpeed)
+        public void Hit(Vector3 point, float radius, float damage, float pushSpeed, bool blast = false)
         {
             if (piece.IsBroken) return;
             if (!Shattered)
@@ -49,7 +69,9 @@ namespace AlliantTower
             {
                 if (c.loose) continue;
                 float falloff = 1 - Mathf.Clamp01(Vector3.Distance(point, c.piece.Box.ClosestPoint(point)) / radius);
-                if (falloff > 0) c.piece.TakeDamage(damage * falloff, ((c.piece.Box.bounds.center - point).normalized + Vector3.up * .2f) * (pushSpeed * falloff));
+                if (falloff > 0) c.piece.TakeDamage(damage * falloff, blast
+                    ? DestructionSettings.Current.Launch(c.piece, point, pushSpeed, falloff)
+                    : ((c.piece.Box.bounds.center - point).normalized + Vector3.up * .2f) * (pushSpeed * falloff));
             }
             DropFloating();
         }

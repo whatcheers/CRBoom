@@ -20,12 +20,15 @@ namespace AlliantTower
         readonly List<Piece[]> supports = new List<Piece[]>();
         Vector3[] verts;
         float nextCheck;
-        bool fallen;
+        bool fallen, distant;
 
         void Update()
         {
             if (fallen || Time.time < nextCheck) return;
             nextCheck = Time.time + Random.Range(.15f, .25f);
+            if (carriedBy && carriedBy.distant) { FallDistant(); return; }
+            foreach (var b in ends)
+                if (b && b.Collapsed) { FallDistant(); return; }
             if (carriedBy && carriedBy.fallen) { Fall(Vector3.zero); return; }
             foreach (var b in ends) if (b.Ready) Learn(b.Graph);
             foreach (var g in towers) Learn(g);
@@ -50,6 +53,18 @@ namespace AlliantTower
         {
             health -= amount;
             if (health <= 0) Fall(push);
+        }
+
+        public void FallDistant()
+        {
+            if (fallen) return;
+            fallen = distant = true;
+            float ground = 0;
+            foreach (var b in ends)
+                if (b) { ground = b.streetY; break; }
+            GetComponent<MeshCollider>().enabled = false;
+            DistantCollapse.DropSpan(this, ground);
+            enabled = false;
         }
 
         public void Fall(Vector3 push)

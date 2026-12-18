@@ -197,6 +197,12 @@ namespace AlliantTower
             bool driving = player && !flying && player.Now == Player.State.InCar && player.Car;
 
             DrawCompass(sw, refPos, refYaw);
+            if (player && player.Now == Player.State.Artillery)
+            {
+                DrawGun(sw, sh, player.Gun, cam);
+                if (HelpOpen) DrawHelpModal(sw, sh);
+                return;
+            }
             DrawDestructionCard(placer, weapons);
             DrawMinimap(sw, refPos, refYaw, player);
 
@@ -210,6 +216,26 @@ namespace AlliantTower
         }
 
         // ------------------------------------------------------------------ Top-Center Compass
+        void DrawGun(float sw, float sh, SummitGun gun, Camera cam)
+        {
+            var p = cam.WorldToViewportPoint(gun.Impact);
+            float x = Mathf.Clamp(p.x * sw, 20, sw - 20);
+            float y = Mathf.Clamp((1 - p.y) * sh, 70, sh - 104);
+            for (int i = -1; i <= 1; i += 2)
+            {
+                DrawRect(new Rect(x + i * 15 - 6, y - 1, 12, 2), ColAmber);
+                DrawRect(new Rect(x - 1, y + i * 15 - 6, 2, 12), ColAmber);
+            }
+            DrawRect(new Rect(x - 1, y - 1, 2, 2), ColAmber);
+            var panel = new Rect(sw / 2 - 275, sh - 78, 550, 60);
+            DrawPanel(panel, ColGlassDark, ColAmber);
+            string status = gun.Ready ? (gun.HasTarget ? "READY" : "OUT OF RANGE") : !float.IsInfinity(gun.Remaining) ? $"LOADING  {gun.Remaining:F1} s" : "[R] RELOAD";
+            GUI.Label(new Rect(panel.x, panel.y + 5, panel.width, 24),
+                $"NUKE    /    {gun.Range:F0} m    /    {gun.Elevation:F2}\u00B0    /    <color=#F5A623>{status}</color>", sCenterBold);
+            GUI.Label(new Rect(panel.x, panel.y + 30, panel.width, 22),
+                "MOUSE  Aim      RMB  Zoom      LMB  Fire      R  Reload      E  Exit", sCenter);
+        }
+
         void DrawCompass(float sw, Vector3 pos, float yaw)
         {
             float cw = 360f, ch = 36f;
@@ -567,6 +593,14 @@ namespace AlliantTower
             }
 
             if (!player.Aiming) return;
+
+            if (player.Gun && player.Gun.InReach)
+            {
+                var prompt = new Rect(cx - 116, cy + 60, 232, 30);
+                DrawPanel(prompt, ColGlassDark, ColAmber);
+                GUI.Label(prompt, "[E]  OPERATE HOWITZER", sCenterBold);
+                return;
+            }
 
             bool targetHit = weapons && weapons.AimedDestructible;
             Color retCol = targetHit ? ColAmber : new Color(1f, 1f, 1f, 0.88f);

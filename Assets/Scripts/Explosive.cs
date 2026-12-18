@@ -15,7 +15,12 @@ namespace AlliantTower
         {
             Vector3 center = transform.position;
             foreach (var hit in Physics.OverlapSphere(center, radius))
-                if (hit.enabled && hit.TryGetComponent(out BreakableBuilding building)) building.Hit(center, radius, damage, pushSpeed);
+                if (hit.enabled && hit.TryGetComponent(out BreakableBuilding building))
+                {
+                    building.Prepare();
+                    // Baked colliders participate in Damage below. Only queued splits need a replay.
+                    if (!building.Ready) building.Hit(center, radius, damage, pushSpeed);
+                }
             foreach (var hit in Physics.OverlapSphere(center, radius * .5f))
                 if (hit.TryGetComponent(out Skywalk skywalk)) skywalk.Fall(Vector3.zero);
             Damage(center, radius, damage, pushSpeed, null);
@@ -59,15 +64,16 @@ namespace AlliantTower
                 if (!graph && !piece.IsBroken || only && graph != only) continue;   // whole but no graph: still being split
                 if (piece.Wall && !piece.IsBroken)
                 {
-                    if (walls.Add(piece.Wall)) piece.Wall.Hit(center, radius, damage, pushSpeed);
+                    walls.Add(piece.Wall);
                     continue;
                 }
                 float falloff = 1f - Mathf.Clamp01(Vector3.Distance(center, hit.ClosestPoint(center)) / radius);
-                Vector3 away = (hit.bounds.center - center).normalized + Vector3.up * .25f;
-                Vector3 push = away * (pushSpeed * falloff);
+                Vector3 push = DestructionSettings.Current.Launch(piece, center, pushSpeed, falloff);
                 if (piece.IsBroken) piece.Shove(push);
                 else piece.TakeDamage(damage * falloff, push);
             }
+            // Finish shoving existing rubble before any attached fragments become loose.
+            foreach (var wall in walls) wall.Hit(center, radius, damage, pushSpeed, true);
         }
     }
 }

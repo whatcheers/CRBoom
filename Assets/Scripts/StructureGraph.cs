@@ -14,7 +14,7 @@ namespace AlliantTower
 
         public Piece[] pieces = new Piece[0];
         [Tooltip("Seconds between one floor letting go and the next one up.")]
-        public float delayPerFloor = .12f;
+        public float secondsPerFloor = .025f;
         public float dropPush = 1.2f;
         [Tooltip("A storey gives way once this share of its columns is gone (walls count a little). 1 turns this off.")]
         [Range(.05f, 1)] public float storeyFails = 1;
@@ -26,7 +26,7 @@ namespace AlliantTower
         public float leanPerMetre;
         public float maxLean = 9f;
 
-        struct Fall { public float time; public Piece piece; public Vector3 lean; }
+        struct Fall { public float time; public Piece piece; public Vector3 lean, spin; }
         class Storey { public Vector3 middle, lostAt; public float reach; public int columns, walls, columnsLost, wallsLost; public bool failed; }
 
         public static int TotalBrokenPieces { get; private set; }
@@ -101,7 +101,7 @@ namespace AlliantTower
                 s.failed = true;
                 foreach (var p in pieces)
                     if (p && p.floor == entry.Key && p.kind == PieceKind.Column && solver.Remove(p.Index))
-                        falling.Add(new Fall { time = Time.time + Random.value * .25f, piece = p });
+                        falling.Add(new Fall { time = Time.time, piece = p });
                 return;
             }
         }
@@ -113,8 +113,14 @@ namespace AlliantTower
                 dirty = false;
                 CheckStoreys();
                 solver.FindUnsupported(unsupported);
-                int lowest = int.MaxValue;
-                foreach (int i in unsupported) lowest = Mathf.Min(lowest, pieces[i].floor);
+                int lowest = int.MaxValue, highest = int.MinValue;
+                foreach (int i in unsupported)
+                {
+                    lowest = Mathf.Min(lowest, pieces[i].floor);
+                    highest = Mathf.Max(highest, pieces[i].floor);
+                }
+                var settings = DestructionSettings.Current;
+                float interval = unsupported.Count == 0 ? 0 : Mathf.Min(secondsPerFloor, settings.propagationLimit / Mathf.Max(1, highest - lowest));
                 Vector3 lean = leanPerMetre > 0 && unsupported.Count > 0 ? Lean(lowest) : Vector3.zero;
                 float foot = float.MaxValue;
                 Vector3 middle = Vector3.zero;
@@ -127,8 +133,13 @@ namespace AlliantTower
                 foreach (int i in unsupported)
                 {
                     solver.Remove(i);
-                    float delay = (pieces[i].floor - lowest) * delayPerFloor + Random.value * .05f;
-                    falling.Add(new Fall { time = Time.time + delay, piece = pieces[i], lean = lean * Mathf.Min(maxLean, (pieces[i].transform.position.y - foot) * leanPerMetre) });
+                    float delay = (pieces[i].floor - lowest) * interval;
+                    float height = pieces[i].transform.position.y - foot;
+                    falling.Add(new Fall {
+                        time = Time.time + delay, piece = pieces[i],
+                        lean = lean * Mathf.Min(maxLean, height * leanPerMetre) * settings.leanMultiplier,
+                        spin = Vector3.Cross(Vector3.up, lean) * (.65f * settings.leanMultiplier)
+                    });
                 }
             }
             if (falling.Count > 0) falling.RemoveAll(LetGo);
@@ -155,7 +166,10 @@ namespace AlliantTower
             {
                 Vector3 outward = f.piece.transform.position - transform.position;
                 outward.y = 0;
-                f.piece.Break(outward.normalized * (dropPush * Random.Range(.4f, 1f)) + f.lean);
+                f.piece.Break(outward.normalized * (dropPush * Random.Range(.4f, 1f)) + f.lean
+                    + Vector3.down * DestructionSettings.Current.downwardSpeed);
+                if (f.piece.Body && !f.piece.Body.isKinematic)
+                    f.piece.Body.angularVelocity = f.piece.Body.angularVelocity * .25f + f.spin;
             }
             return true;
         }

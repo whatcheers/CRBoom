@@ -25,6 +25,11 @@ Shader "Alliant/Dust"
             }
             fixed4 frag (v2f i) : SV_Target
             {
+                if (i.uv.x >= 3) {
+                    fixed4 front = i.color;
+                    front.a *= .83 + .17 * sin(i.uv.x * 3.141593 + i.uv.y * 6 + _Time.y * 4);
+                    return front;
+                }
                 float wobble = sin(i.uv.x * 7 + i.uv.y * 3) * sin(i.uv.y * 6 - i.uv.x * 2) * .12;
                 float a = saturate(1 - length(i.uv) + wobble) * saturate((1 - length(i.uv)) * 4);
                 fixed4 c = i.color;

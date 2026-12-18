@@ -21,13 +21,13 @@ namespace AlliantTower
         {
             if (!mergeOnStart) return;
             var pieces = GetComponentsInChildren<Piece>();
-            if (pieces.Length == 0 || pieces.Any(p => p.IsBroken)) return;        // hit before the first frame: leave it split
+            if (pieces.Length == 0 || pieces.Any(p => p.IsBroken || p.IsFragment || (p.Wall && p.Wall.Shattered))) return;        // hit before the first frame: leave it split
             Build(pieces);
             Show();
         }
 
         /// <summary>Makes the merged mesh but does not show it yet.</summary>
-        public void Build(Piece[] pieces)
+        public void Build(Piece[] pieces, bool assignFloor = true)
         {
             parts = pieces.Select(p => p.GetComponent<MeshRenderer>()).ToArray();
             var byMaterial = new Dictionary<Material, List<CombineInstance>>();
@@ -57,7 +57,7 @@ namespace AlliantTower
             merged.transform.SetParent(transform, false);
             merged.AddComponent<MeshFilter>().sharedMesh = mesh;
             merged.AddComponent<MeshRenderer>().sharedMaterials = byMaterial.Keys.ToArray();
-            foreach (var p in pieces) p.FloorMesh = this;
+            if (assignFloor) foreach (var p in pieces) p.FloorMesh = this;
         }
 
         public void Show()

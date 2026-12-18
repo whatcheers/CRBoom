@@ -164,6 +164,27 @@ namespace AlliantTower
             if (Instance) Instance.ApplyPreset(PresetIndex);
         }
 
+        public float Dust { get; private set; }
+        public void SetDust(float amount)
+        {
+            Dust = amount;
+            var p = Presets[PresetIndex];
+            if (sunLight)
+            {
+                sunLight.intensity = p.SunIntensity * (1-.65f*amount);
+                sunLight.color = Color.Lerp(p.SunColor,p.SunColor*new Color(1,.76f,.54f),amount);
+            }
+            RenderSettings.ambientSkyColor = p.AmbientSky * (1-.42f*amount);
+            RenderSettings.ambientEquatorColor = p.AmbientEquator * (1-.34f*amount);
+            RenderSettings.ambientGroundColor = p.AmbientGround * (1-.24f*amount);
+            RenderSettings.fogColor = Color.Lerp(p.FogColor,p.FogColor*new Color(.83f,.68f,.51f),amount);
+            RenderSettings.fogEndDistance = p.FogEnd * (1-.31f*amount);
+            if (runtimeSkybox)
+            {
+                if (runtimeSkybox.HasProperty("_Exposure")) runtimeSkybox.SetFloat("_Exposure",p.SkyExposure*(1-.5f*amount));
+                if (runtimeSkybox.HasProperty("_SkyTint")) runtimeSkybox.SetColor("_SkyTint",Color.Lerp(p.SkyTint,new Color(.62f,.45f,.31f),amount));
+            }
+        }
         void ApplyPreset(int idx)
         {
             if (!sunLight) FindOrCreateSun();
@@ -211,6 +232,7 @@ namespace AlliantTower
                 RenderSettings.skybox = runtimeSkybox;
             }
 
+            if (Dust > 0) SetDust(Dust);
             if (CityLifeManager.Instance) CityLifeManager.Instance.OnLightingChanged(NightFactor);
         }
     }

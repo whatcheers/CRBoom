@@ -15,6 +15,14 @@ namespace CedarRally
     [RequireComponent(typeof(Rigidbody))]
     public class RallyCar : MonoBehaviour
     {
+        // PhysX supplies the actual collision impulse. Engine damage persists until the car is reset.
+        public float DebrisDamage { get; private set; }
+
+        public void DebrisStrike(float damage)
+        {
+            DebrisDamage = Mathf.Clamp01(DebrisDamage + damage / 1600f);
+        }
+
         const int Substeps = 4;
         const float RadToRpm = 30f / Mathf.PI;
         const float AirDensity = 1.225f;
@@ -533,7 +541,7 @@ namespace CedarRally
             shiftDown = false;
 
             // Left-foot braking detection (RBR safety: cuts throttle if both pedals pressed)
-            float demand = occupied && !controlUnit.DetectLeftFootBraking(throttle, brake) ? throttle : 0f;
+            float demand = occupied && !controlUnit.DetectLeftFootBraking(throttle, brake) ? throttle * (1f - .65f * DebrisDamage) : 0f;
 
             Vector3 bodyVel = rb.linearVelocity;
             Vector3 bodyAngVel = rb.angularVelocity;
@@ -998,6 +1006,7 @@ namespace CedarRally
 
         public void ResetState()
         {
+            DebrisDamage = 0f;
             reverse = shiftUp = shiftDown = false;
             tractionScale = 1f;
             escLeft = escRight = smoothedThrottle = smoothedBrake = smoothedHandbrake = 0f;

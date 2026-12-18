@@ -5,6 +5,7 @@ using UnityEngine;
 
 namespace AlliantTower
 {
+    [Serializable]
     public struct CutVertex
     {
         public Vector3 p;
@@ -15,6 +16,7 @@ namespace AlliantTower
     }
 
     /// <summary>A flat convex patch of the building's original surface, with the material it had.</summary>
+    [Serializable]
     public class CutPolygon
     {
         public List<CutVertex> v = new List<CutVertex>();
@@ -166,7 +168,9 @@ namespace AlliantTower
         public List<int> restsOn = new List<int>();
         public int minSupport = 1;
         public bool anchored;
-        public ShatteredWall shattered;                                           // walls only, worked out ahead of the first hit
+        // Only walls that actually break need a fragment mesh. Most never do.
+        ShatteredWall fragments;
+        public ShatteredWall shattered => fragments ??= new ShatteredWall(this);
     }
 
     /// <summary>A wall in fragments, all in one mesh. Each vertex follows the bone of its fragment.</summary>
@@ -416,7 +420,6 @@ namespace AlliantTower
             CutWalls();
             foreach (var u in undersides) AttachUnderside(u);
             foreach (var s in loose) AttachLoose(s);
-            foreach (var p in Pieces) if (p.outer != null) p.shattered = new ShatteredWall(p);
         }
 
         readonly Dictionary<int, Cell[,]> slabs = new Dictionary<int, Cell[,]>();

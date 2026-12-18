@@ -11,7 +11,8 @@ namespace AlliantTower
         public int maxParticles = 3000;
         public int maxImpactsPerFrame = 6;
 
-        ParticleSystem ps;
+        ParticleSystem ps, chips;
+        Material chipMaterial;
         int impacts, impactFrame;
 
         void Awake()
@@ -56,10 +57,71 @@ namespace AlliantTower
             }
         }
 
-        public void Impact(Vector3 at, float speed)
+        // One shared mesh particle system keeps small chips out of the rigidbody budget.
+        void Spray(Vector3 at, float momentum)
+        {
+            if (!chips)
+            {
+                var go = new GameObject("Impact chips");
+                go.transform.SetParent(transform, false);
+                chips = go.AddComponent<ParticleSystem>();
+                var main = chips.main;
+                main.simulationSpace = ParticleSystemSimulationSpace.World;
+                main.maxParticles = 480;
+                main.startSize3D = true;
+                main.startRotation3D = true;
+                main.gravityModifier = 1f;
+                var emission = chips.emission;
+                emission.enabled = false;
+                var shape = chips.shape;
+                shape.enabled = false;
+                var renderer = go.GetComponent<ParticleSystemRenderer>();
+                renderer.renderMode = ParticleSystemRenderMode.Mesh;
+                renderer.mesh = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
+                chipMaterial = new Material(Shader.Find("Alliant/VertexColor"));
+                renderer.sharedMaterial = chipMaterial;
+            }
+
+            float scale = Mathf.Clamp01(momentum / 90000f);
+            int count = 8 + Mathf.RoundToInt(16f * scale);
+            for (int i = 0; i < count; i++)
+            {
+                Vector2 radial = Random.insideUnitCircle.normalized;
+                Vector3 v = new Vector3(radial.x, 0f, radial.y) * Random.Range(3f, 9f + scale * 6f);
+                v.y = Random.Range(2f, 5f + scale * 3f);
+                chips.Emit(new ParticleSystem.EmitParams
+                {
+                    position = at + Vector3.up * .12f,
+                    velocity = v,
+                    startSize3D = new Vector3(1f, .44f, .7f) * Random.Range(.08f, .34f),
+                    startLifetime = 2f * v.y / Mathf.Max(1f, -Physics.gravity.y),
+                    rotation3D = Random.insideUnitSphere * 180f,
+                    angularVelocity3D = Random.onUnitSphere * 620f,
+                    startColor = Dust(.1f) * Random.Range(.4f, .95f)
+                }, 1);
+            }
+        }
+
+        void OnDestroy()
+        {
+            if (chipMaterial) Destroy(chipMaterial);
+        }
+
+        public void Impact(Vector3 at, float speed, float groundMomentum = 0f)
         {
             if (Time.frameCount != impactFrame) { impactFrame = Time.frameCount; impacts = 0; }
             if (impacts++ >= maxImpactsPerFrame) return;
+            if (groundMomentum > 0f)
+            {
+                Spray(at, groundMomentum);
+                float radius = Mathf.Clamp(speed * .35f, 3f, 13f);
+                for (int i = 0; i < 8; i++)
+                {
+                    Vector3 dir = Quaternion.AngleAxis(i * 45f, Vector3.up) * Vector3.forward;
+                    Emit(at + dir * .6f + Vector3.up * .3f, dir * radius + Vector3.up,
+                        radius * .8f, Random.Range(1.3f, 2.8f), Dust(.38f));
+                }
+            }
             for (int i = 0; i < 3; i++)
             {
                 Vector3 v = Random.insideUnitSphere * (speed * .5f);

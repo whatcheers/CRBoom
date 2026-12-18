@@ -11,7 +11,8 @@ namespace CedarRally
     [RequireComponent(typeof(PlayerWalk), typeof(PlayerRagdoll), typeof(PlayerCamera))]
     public class Player : MonoBehaviour
     {
-        public enum State { OnFoot, GettingIn, InCar, Down }
+        public enum State { OnFoot, GettingIn, InCar, Down, Artillery }
+        public SummitGun Gun { get; private set; }
 
         public static Player Instance { get; private set; }
 
@@ -56,6 +57,7 @@ namespace CedarRally
 
         void Start()
         {
+            Gun = SummitGun.Install(this);
             cars = FindObjectsByType<RallyCar>();
             foreach (var c in cars) c.occupied = c.playerControl = false;
             Apply();
@@ -81,7 +83,7 @@ namespace CedarRally
 
             if (Now != State.GettingIn) near = Now == State.OnFoot ? NearestCar() : null;
             if (!keyboard) return;
-            if (Input.GetKeyDown(KeyCode.Tab)) ToggleFly();
+            if (Now != State.Artillery && Input.GetKeyDown(KeyCode.Tab)) ToggleFly();
             if (!Flying && Input.GetKeyDown(KeyCode.E)) UseCar();
             walk.ReadKeyboard(Aiming);
         }
@@ -121,13 +123,33 @@ namespace CedarRally
         /// <summary>Gets in the nearest car, or out of this one.</summary>
         public void UseCar()
         {
+            if (Now == State.Artillery) { LeaveGun(); return; }
             if (Now == State.InCar) { GetOut(); return; }
             if (Now != State.OnFoot || ragdoll.Rising) return;
+            if (Gun && Gun.InReach)
+            {
+                Now = State.Artillery;
+                walk.Stop();
+                Show(false);
+                shoulder.enabled = false;
+                Gun.Mount();
+                return;
+            }
             near = NearestCar();
             if (!near) return;
             Now = State.GettingIn;
             float side = near.transform.InverseTransformPoint(transform.position).x < 0 ? -1 : 1;
             walk.StepTo(near.transform, new Vector3(side * 1.15f, 0, 0), Sit);
+        }
+
+        void LeaveGun()
+        {
+            Gun.Dismount();
+            Now = State.OnFoot;
+            Show(true);
+            walk.Place(transform.position, Vector3.zero);
+            shoulder.Face(Gun.transform.eulerAngles.y);
+            Apply();
         }
 
         void Sit()
@@ -171,6 +193,7 @@ namespace CedarRally
         /// <summary>Goes limp, moving at this velocity.</summary>
         public void Knock(Vector3 velocity, bool sweptLegs = false)
         {
+            if (Now == State.Artillery) LeaveGun();
             if (Now == State.InCar) return;
             if (Now == State.Down) { ragdoll.Push(velocity); return; }
             Now = State.Down;
@@ -243,6 +266,7 @@ namespace CedarRally
         /// <summary>Teleports the player (or active car / fly camera) to a Cedar Rapids world XZ coordinate.</summary>
         public void TeleportTo(Vector3 targetXZ, float yaw = 0f)
         {
+            if (Now == State.Artillery) LeaveGun();
             Vector3 probe = new Vector3(targetXZ.x, 220f, targetXZ.z);
             Vector3 ground = new Vector3(targetXZ.x, 5f, targetXZ.z);
             if (Physics.Raycast(probe, Vector3.down, out var hit, 320f, World, QueryTriggerInteraction.Ignore))

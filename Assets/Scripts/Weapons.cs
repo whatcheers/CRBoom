@@ -76,7 +76,7 @@ namespace CedarRally
 
         void Update()
         {
-            if (GameMenu.Open || GameHUD.BlocksGameplay || !player.keyboard) return;
+            if (player.Now == Player.State.Artillery || GameMenu.Open || GameHUD.BlocksGameplay || !player.keyboard) return;
             if (Now == Weapon.Rockets && Input.GetMouseButtonDown(0)) fire = true;
             view.Zoomed = Now == Weapon.Rockets && player.Aiming && Input.GetMouseButton(1);
             if (player.Now == Player.State.InCar && !player.Flying) return;

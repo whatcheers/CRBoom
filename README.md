@@ -24,6 +24,10 @@ In Unity, **Alliant Tower > Build Windows Game** writes `Build/CRBoom/`. From th
 | Driving: X/Z, N | Shift up/down in semi-auto or sequential mode, select neutral |
 | Flying: hold right mouse, WASD, Q/E, Shift, R | Look, move, down/up, faster, restart the city |
 
+## Mount Trashmore howitzer
+
+Press **M** and select **Mount Trashmore** on foot. Press **E** at the gun to take the sight. Move the mouse to aim and use the predicted impact marker to line up the shot. Right-click to zoom and left-click to fire. The sight stays on the summit through impact. Press **R** to start a ten-second reload. Ammunition is unlimited. Press **E** to step away.
+
 ## The cars
 - `Assets/CarPhysics`: the cars' handling data, taken from the NGP physics mod for Richard Burns Rally.
 - `Assets/Impreza555`: the rally car model and its six paint jobs.
@@ -122,3 +126,14 @@ Edit `Assets/CarPhysics/Resources/RbrControls.asset` in Unity before building. A
 In sequential mode, downshift from first at a stop to reverse. In H-pattern mode, use numpad 0 for reverse and 1 through 6 for forward gears. Hold Left Ctrl to disengage a manual clutch. Separate pedal axes must exist in Unity's Input Manager. Clutch reads 0 fully depressed and 1 released.
 
 Wheel integrations can read RallyCar.ForceFeedback (signed, normalized) or SteeringRackTorqueNm. Hardware output requires a device driver integration.
+
+### Summit performance checks
+
+Run the Windows player with `-summitTest -logFile summit.log` from a writable capture directory. Use a graphics-enabled player with continuous rendering for FPS measurements. Batch mode is useful for checking game logic, but it skips normal frame rendering. The test writes arrival, sight and blast PNGs to the working directory. Use separate folders to preserve each run.
+
+- Add `-summitQuaker` to aim at the tallest Quaker section and `-summitWide` to keep the wide sight.
+- Add `-summitFull` for three rounds and two minutes of recovery. Add `-summitNoCapture` for timing without screenshots.
+- Inspect `SUMMIT PERF` by phase. A successful process exit checks gameplay, while timing misses are reported independently. Use the full run for aftermath statistics.
+
+The mounted gun limits active structural and fragment bodies to 96 and 48 respectively, with overflow using ballistic motion. Each shot selects at most one intact building within 64 m for detailed destruction. Distant landmarks tip in textured sections. The shared atmospheric field uses 48 m horizontal cells and 24 m vertical cells, advances four times per second and fades out 120 seconds after the last shot.
+On displays taller than 1440 pixels, the wide mounted view renders at 1440p and upscales behind the native UI. Zoom and dismount restore native rendering. The benchmark uncaps VSync for the test process only.

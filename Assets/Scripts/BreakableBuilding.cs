@@ -38,7 +38,10 @@ namespace AlliantTower
         public StructureGraph Graph { get; private set; }
 
         readonly List<Blast> waiting = new List<Blast>();
+        [SerializeField, HideInInspector] StructureGraph baked;
         bool started;
+        public bool Started => started;
+        public bool Collapsed { get; set; }
         static int splitting;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -46,14 +49,23 @@ namespace AlliantTower
 
         public void Prepare()
         {
-            if (started) return;
+            if (started || Collapsed) return;
             started = true;
-            StartCoroutine(Split());
+            if (baked)
+            {
+                Graph = baked;
+                baked.gameObject.SetActive(true);
+                Swap();
+            }
+            else StartCoroutine(Split());
         }
 
         /// <summary>Sets off a blast now, or as soon as the split is done.</summary>
         public void Hit(Vector3 center, float radius, float damage, float push)
         {
+            // A baked landmark becomes queryable immediately. Queue direct hits for Update
+            // so collision callbacks never fracture objects in the middle of a physics step.
+            if (Collapsed) return;
             Prepare();
             waiting.Add(new Blast { center = center, radius = radius, damage = damage, push = push });
         }
@@ -117,7 +129,7 @@ namespace AlliantTower
             foreach (var group in pieces.GroupBy(p => p.floor))
             {
                 floors[group.Key].Build(group.ToArray());
-                yield return null;
+                if (clock.Elapsed.TotalMilliseconds > FrameMilliseconds) { yield return null; clock.Restart(); }
             }
             MakePad(cut, root.transform);
             Graph = root.AddComponent<StructureGraph>();
@@ -128,12 +140,17 @@ namespace AlliantTower
 
             // Swap: everything from here to the end happens in one frame
             foreach (var f in floors) if (f) f.Show();
+            Swap();
+            EndTurn();
+        }
+
+        void Swap()
+        {
             GetComponent<MeshRenderer>().enabled = false;
             if (details) details.enabled = false;
             GetComponent<MeshCollider>().enabled = false;
             foreach (var charge in GetComponentsInChildren<Explosive>()) Restick(charge.transform);
             Ready = true;
-            EndTurn();
         }
 
         void Update()
@@ -142,6 +159,46 @@ namespace AlliantTower
             foreach (var b in waiting) Explosive.Damage(b.center, b.radius, b.damage, b.push, Graph);
             waiting.Clear();
         }
+
+#if UNITY_EDITOR
+        // Called only on the build pipeline's temporary copy of the scene.
+        public void BakeLandmark()
+        {
+            var skin = new CutSource(GetComponent<MeshFilter>().sharedMesh, transform.localToWorldMatrix, core);
+            var cut = new BuildingCutter(new CutSource(core, Matrix4x4.identity), skin, ground, coreBottom,
+                new CutSource(footprint, Matrix4x4.identity), maxPieces);
+            var root = new GameObject(name + " (pieces)");
+            UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(root, gameObject.scene);
+            root.SetActive(false);
+            var middle = GetComponent<MeshRenderer>().bounds.center;
+            root.transform.position = new Vector3(middle.x, 0, middle.z);
+            var own = new[] { innerMaterial }.Concat(GetComponent<MeshRenderer>().sharedMaterials).ToArray();
+            var floors = new Transform[cut.Levels.Length];
+            var pieces = new Piece[cut.Pieces.Count];
+            for (int i = 0; i < pieces.Length; i++)
+            {
+                var c = cut.Pieces[i];
+                if (!floors[c.floor])
+                {
+                    var floor = new GameObject($"Floor {c.floor:00}");
+                    floor.transform.SetParent(root.transform, false);
+                    floor.AddComponent<FloorMesh>();
+                    floors[c.floor] = floor.transform;
+                }
+                var piece = pieces[i] = Make(c, own, floors[c.floor]);
+                piece.ownsMesh = false;
+                piece.GetComponent<MeshRenderer>().enabled = true;
+                if (piece.TryGetComponent(out BreakableWall wall)) wall.BakeSurface(c);
+            }
+            for (int i = 0; i < pieces.Length; i++) pieces[i].restsOn = cut.Pieces[i].restsOn.Select(j => pieces[j]).ToArray();
+            MakePad(cut, root.transform);
+            baked = root.AddComponent<StructureGraph>();
+            baked.storeyFails = storeyFails;
+            baked.crushing = true;
+            baked.leanPerMetre = .2f;
+            baked.pieces = pieces;
+        }
+#endif
 
         Piece Make(CutPiece c, Material[] own, Transform parent)
         {
