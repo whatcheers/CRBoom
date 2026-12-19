@@ -20,6 +20,7 @@ namespace AlliantTower
         [SerializeField, HideInInspector] List<CutPolygon> outer, detail;
         [SerializeField, HideInInspector] int[] materials;
         [SerializeField, HideInInspector] Vector3 originalCenter, originalSize;
+        [SerializeField, HideInInspector] bool opened;                            // glass was cut out of this wall
         public CutPiece Cut { get; set; }
 
 #if UNITY_EDITOR
@@ -29,6 +30,7 @@ namespace AlliantTower
             originalSize = c.size;
             outer = c.outer;
             detail = c.detail;
+            opened = c.opened;
             materials = c.mesh.tris.Keys.ToArray();
         }
 #endif
@@ -50,7 +52,7 @@ namespace AlliantTower
             piece.Wall = this;
             if (materials != null && materials.Length > 0)
             {
-                Cut = new CutPiece { center = originalCenter, size = originalSize, outer = outer, detail = detail };
+                Cut = new CutPiece { center = originalCenter, size = originalSize, outer = outer, detail = detail, opened = opened };
                 foreach (int id in materials) Cut.mesh.tris[id] = new List<int>();
             }
         }

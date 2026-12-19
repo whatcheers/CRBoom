@@ -168,6 +168,7 @@ namespace AlliantTower
         public List<int> restsOn = new List<int>();
         public int minSupport = 1;
         public bool anchored;
+        public bool opened;                                                       // walls only: glass was cut out of it, so its fragments must keep that glass
         // Only walls that actually break need a fragment mesh. Most never do.
         ShatteredWall fragments;
         public ShatteredWall shattered => fragments ??= new ShatteredWall(this);
@@ -227,7 +228,7 @@ namespace AlliantTower
 
         public ShatteredWall(CutPiece wall)
         {
-            parts = BuildingCutter.Shatter(wall, wall.center.GetHashCode(), out _, out rows);
+            parts = BuildingCutter.Shatter(wall, wall.center.GetHashCode(), out _, out rows, wall.opened);
             foreach (int id in wall.mesh.tris.Keys) mesh.tris[id] = new List<int>();   // keep the submesh order the materials use
             for (int i = 0; i < parts.Count; i++)
             {
@@ -255,6 +256,7 @@ namespace AlliantTower
         public float Yaw { get; private set; }
         public Rect Extent { get; private set; }                                  // footprint bounds in the building's own frame
 
+        int glassMaterial = -1;
         readonly List<CutPolygon> walls = new List<CutPolygon>(), undersides = new List<CutPolygon>();
         readonly List<Tier> tiers = new List<Tier>();
         Vector3 ax, az;                                                           // the building's own horizontal axes
@@ -293,8 +295,10 @@ namespace AlliantTower
         /// </summary>
         /// <param name="bottom">Where the core starts, which is in the air for a bridge on legs.</param>
         /// <param name="footprint">The hole in the ground to fill.</param>
-        public BuildingCutter(CutSource core, CutSource skin, Vector3[] ground, float bottom, CutSource footprint, int maxPieces) : this(core)
+        /// <param name="glass">Material number of the skin's glass (core materials come first), or -1. The wall pieces are open behind it.</param>
+        public BuildingCutter(CutSource core, CutSource skin, Vector3[] ground, float bottom, CutSource footprint, int maxPieces, int glass = -1) : this(core)
         {
+            glassMaterial = glass;
             FindAxes();
             FindLevels(ground.Min(g => g.y), bottom);
             HangSkin(skin, core.submeshes.Length);
@@ -838,9 +842,81 @@ namespace AlliantTower
                                 part.detail.Add(d);
                                 part.mesh.Face(d.v, d.normal, d.material);
                             }
+                            if (glassMaterial >= 0) OpenGlass(part);
                         }
                     }
                 }
+            }
+        }
+
+        const float GlassBorder = .12f;
+
+        /// <summary>
+        /// Takes the glass hung on a wall piece out of the wall behind it, looking straight along the wall's normal.
+        /// The piece keeps its size and place; a border of wall is always left all round so it stays in one piece.
+        /// </summary>
+        void OpenGlass(CutPiece part)
+        {
+            float hx = part.size.x / 2 - GlassBorder, hy = part.size.y / 2 - GlassBorder;
+            if (hx <= 0 || hy <= 0) return;
+            var outer = part.outer;
+            bool changed = false;
+            foreach (var g in part.detail)
+            {
+                if (g.material != glassMaterial || g.normal.z < .9f) continue;
+                var shape = g.Clip(Vector3.right, -hx, false)?.Clip(Vector3.right, hx, true)?.Clip(Vector3.up, -hy, false)?.Clip(Vector3.up, hy, true);
+                if (shape == null) continue;
+                Vector2 mid = Vector2.zero, lo = new Vector2(shape.v[0].p.x, shape.v[0].p.y), hi = lo;
+                foreach (var c in shape.v) { var q = new Vector2(c.p.x, c.p.y); mid += q / shape.v.Count; lo = Vector2.Min(lo, q); hi = Vector2.Max(hi, q); }
+                var sides = new List<(Vector3, float, bool)>();
+                for (int k = 0; k < shape.v.Count; k++)
+                {
+                    Vector2 a = new Vector2(shape.v[k].p.x, shape.v[k].p.y), e = new Vector2(shape.v[(k + 1) % shape.v.Count].p.x, shape.v[(k + 1) % shape.v.Count].p.y) - a;
+                    if (e.magnitude < 1e-4f) continue;
+                    var m = new Vector2(e.y, -e.x).normalized;
+                    float limit = Vector2.Dot(m, a);
+                    sides.Add((new Vector3(m.x, m.y, 0), limit, Vector2.Dot(m, mid) < limit));
+                }
+                if (sides.Count < 3) continue;
+                var side = sides.ToArray();
+                var next = new List<CutPolygon>(outer.Count + 4);
+                foreach (var q in outer)
+                {
+                    float x0 = q.v.Min(c => c.p.x), x1 = q.v.Max(c => c.p.x), y0 = q.v.Min(c => c.p.y), y1 = q.v.Max(c => c.p.y);
+                    if (x1 <= lo.x || x0 >= hi.x || y1 <= lo.y || y0 >= hi.y) { next.Add(q); continue; }
+                    var left = new List<CutPolygon>();
+                    Take(q, side, left);
+                    if (left.Sum(p => p.Area()) > q.Area() - 1e-4f) { next.Add(q); continue; }   // the glass misses it
+                    changed = true;
+                    foreach (var p in left) if (!Hairline(p)) next.Add(p);
+                }
+                outer = next;
+            }
+            if (!changed || outer.Count == 0) return;
+            part.outer = outer;
+            part.opened = true;
+            part.mesh = new CutMesh();
+            foreach (var p in outer) part.mesh.Prism(p, Vector3.back * WallThickness);
+            foreach (var d in part.detail) part.mesh.Face(d.v, d.normal, d.material);
+        }
+
+        // Cutting leaves slivers too thin to tell which way they face, as in Sort
+        static bool Hairline(CutPolygon p)
+        {
+            float edge = 0;
+            for (int i = 0; i < p.v.Count; i++) edge = Mathf.Max(edge, (p.v[(i + 1) % p.v.Count].p - p.v[i].p).magnitude);
+            return p.Area() * 2 / Mathf.Max(edge, 1e-6f) < .004f;
+        }
+
+        /// <summary>Adds the parts of a polygon outside a convex shape, which is given by its sides.</summary>
+        public static void Take(CutPolygon p, (Vector3 axis, float limit, bool below)[] sides, List<CutPolygon> outside)
+        {
+            foreach (var (axis, limit, below) in sides)
+            {
+                var o = p.Clip(axis, limit, !below);
+                if (o != null) outside.Add(o);
+                p = p.Clip(axis, limit, below);
+                if (p == null) return;
             }
         }
 
@@ -967,7 +1043,7 @@ namespace AlliantTower
         public class Fragment { public int x, y; public Vector3 center, size; public List<CutPolygon> outer = new List<CutPolygon>(), detail; }
 
         /// <summary>Breaks a wall into about 20 uneven chunks. The grid lines wander, so the cracks are not straight.</summary>
-        public static List<Fragment> Shatter(CutPiece wall, int seed, out int columns, out int rows)
+        public static List<Fragment> Shatter(CutPiece wall, int seed, out int columns, out int rows, bool keepDetail = false)
         {
             var rnd = new System.Random(seed);
             float w = wall.size.x, h = wall.size.y;
@@ -981,6 +1057,7 @@ namespace AlliantTower
                     node[i, k] = new Vector3((i + jx) * w / nx - w / 2, (k + jy) * h / ny - h / 2, 0);
                 }
             var list = new List<Fragment>();
+            var stray = new List<CutPolygon>();                                   // detail over cells that have no wall
             for (int i = 0; i < nx; i++)
                 for (int k = 0; k < ny; k++)
                 {
@@ -997,7 +1074,7 @@ namespace AlliantTower
                         return part;
                     }
                     f.outer = wall.outer.Select(Inside).Where(p => p != null).ToList();
-                    if (f.outer.Count == 0) continue;
+                    if (f.outer.Count == 0) { if (keepDetail) stray.AddRange(wall.detail.Select(Inside).Where(p => p != null)); continue; }
                     f.detail = wall.detail.Select(Inside).Where(p => p != null).ToList();
                     Vector3 lo = f.outer[0].v[0].p, hi = lo;
                     foreach (var p in f.outer) foreach (var c in p.v) { lo = Vector3.Min(lo, c.p); hi = Vector3.Max(hi, c.p); }
@@ -1005,6 +1082,22 @@ namespace AlliantTower
                     f.size = new Vector3(hi.x - lo.x, hi.y - lo.y, WallThickness);
                     list.Add(f);
                 }
+            if (keepDetail && list.Count > 0)
+            {
+                // Glass over little or no wall goes with the nearest fragment that has wall
+                const float little = .1f;
+                var area = list.Select(f => f.outer.Sum(p => p.Area())).ToList();
+                var solid = Enumerable.Range(0, list.Count).Where(i => area[i] >= little).DefaultIfEmpty(Enumerable.Range(0, list.Count).OrderByDescending(i => area[i]).First()).ToList();
+                Fragment Nearest(Vector3 at) => list[solid.OrderBy(i => ((Vector2)(list[i].center - at)).sqrMagnitude).First()];
+                for (int i = 0; i < list.Count; i++)
+                    if (!solid.Contains(i) && list[i].detail.Count > 0) { stray.AddRange(list[i].detail); list[i].detail = new List<CutPolygon>(); }
+                foreach (var d in stray)
+                {
+                    Vector3 mid = Vector3.zero;
+                    foreach (var c in d.v) mid += c.p / d.v.Count;
+                    Nearest(mid).detail.Add(d);
+                }
+            }
             columns = nx; rows = ny;
             return list;
         }

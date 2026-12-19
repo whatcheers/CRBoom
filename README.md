@@ -138,6 +138,13 @@ Every ordinary downtown building has real openings in its walls, separate glass,
 - The saved scene and `TowerMeshes.asset` keep the old dark glass, and **G** does not change the tower.
 - The build log line starting `Tower rooms:` must report 0 for openings with no room, overlaps and missing slabs.
 
+**The landmarks** (`Assets/Editor/LandmarkRooms.cs`, run by `RealRooms.Apply` after the ordinary buildings) are modelled in detail, and their surface is already open behind the glass.
+- The surface keeps its mesh and its material order. Only the `Detailed_Glass` slot changes, to clear glass. **G** switches it back to the fake rooms.
+- The rooms are planned and furnished by the downtown code. The inner sides of each window belong to the room mesh. The CRST garage gets parking decks.
+- `LandmarkBake` cuts the pieces during the build. `BuildingCutter.OpenGlass` then takes the glass area out of each wall piece and always leaves a 12 cm border, so piece sizes and supports do not change.
+- `BuildingInterior.Bake` hangs the rooms on the floor slabs, hidden until the first hit.
+- `CheckRooms` logs `Check landmarks:`, which must report 0 landmarks that differ. The `Landmark rooms:` line lists windows and rooms for each one.
+
 **In the game**
 - `BuildingInterior`: when a building splits, each room is attached to the floor piece under it and falls with it.
 - `RoomView`: draws furniture only within 130 m of the camera (`furnitureReach`). The rooms themselves are always drawn.
@@ -155,10 +162,14 @@ Every ordinary downtown building has real openings in its walls, separate glass,
 
 **Alliant Tower, 2026-12-19:** 338 panels, 834 panes, 396 rooms, 101,474 triangles. At 4K on an RTX 3060 the tower views averaged 8.5 to 8.7 ms a frame. At 1920x1080 the worst frame was 13 ms when one panel was smashed and 38 ms when the tower was brought down. Furniture still touches a column in 6 rooms. The slits on floor 4 are still dark slots, not windows.
 
+**Landmarks, 2026-12-19:** 39 sections (Quaker Oats is 25 of them), 2,685 panes opened, 2,604 rooms, 421,340 triangles, 5 openings with no room. All 26,251 pieces are the same with and without the openings. At 4K the worst frame was 54 ms when a landmark wall was blown open and 33 ms while the CRST Building collapsed. The wide view of Quaker Oats took 14.0 ms a frame with the rooms and 13.9 ms without them, so its cost is the plant itself.
+
 **Not done yet**
-- The outer areas and the detailed landmarks. For the outer areas, `downtown-walk/data/tiles/*/atlas_uvs.npz` should be enough to find the painted windows without exporting the tiles again, which would wipe the landmarks.
+- The outer areas. For the outer areas, `downtown-walk/data/tiles/*/atlas_uvs.npz` should be enough to find the painted windows without exporting the tiles again, which would wipe the landmarks.
 - Nobody can walk or drive in through an opening: the collider is still the solid building.
-- 909 rooms are only half a metre deep, mostly where rooms meet at a corner. 56 painted windows could not be opened and keep the fake rooms.
+- 909 downtown rooms and 337 landmark rooms are only half a metre deep, mostly where rooms meet at a corner or there is no roof above.
+- Quaker Oats has 286 window-like panels with no glass in the model. They stay solid. McGrath Amphitheatre has no glass at all.
+- 56 painted windows could not be opened and keep the fake rooms.
 
 **Trap:** cutting leaves hairline slivers of wall. `BuildingCutter.Sort` skips them. Without that it takes some for roofs, and 96 buildings had pieces resting on nothing.
 

@@ -72,22 +72,24 @@ namespace AlliantTower.EditorTools
             var made = new List<BuildingInterior>();
             foreach (var group in entries.GroupBy(e => e.building))
             {
-                if (group.Key.core) continue;                                     // landmarks are cut another way
+                if (group.Key.core) continue;                                     // landmarks come after, with their own report
                 var b = new Builder { b = group.Key, glass = glass, inside = inside, store = store };
                 try { var i = b.Run(group.ToArray()); if (i) made.Add(i); }
                 catch (System.Exception x) { Debug.LogError($"Rooms: {group.Key.name} failed: {x}"); }
             }
-            root.gameObject.AddComponent<RoomView>().all = made.ToArray();
             AssetDatabase.SaveAssets();
             long tris = made.Sum(i => (long)(i.roomStart.Last() + i.furnitureStart.Last()) / 3);
             Debug.Log($"Real rooms: {made.Count} buildings, {cut} painted windows opened, {skipped} left painted, {modelled} modelled panes ({hidden} more were buried in walls), {roomCount} rooms ({shallow} shallow), {tris} interior triangles, {gaps / windows:P1} of the window area shows plain wall. Shallow because: {string.Join(", ", why.OrderByDescending(w => w.Value).Select(w => w.Key + " " + w.Value))}");
+            made.AddRange(ApplyLandmarks(entries, glass, inside, store));
+            root.gameObject.AddComponent<RoomView>().all = made.ToArray();
+            AssetDatabase.SaveAssets();
         }
 
         /// <summary>Cuts up every building with its old and its new walls, and reports pieces that rest on nothing.</summary>
         public static void Check(WindowCompare.Entry[] entries, Dictionary<Renderer, Mesh> before)
         {
             int n = 0, oldBad = 0, newBad = 0; float worst = 0; string slow = "";
-            foreach (var b in entries.Select(e => e.building).Distinct().Where(b => b.interior))
+            foreach (var b in entries.Select(e => e.building).Distinct().Where(b => b.interior && !b.core))
             {
                 int Bad(bool old)
                 {
@@ -108,6 +110,7 @@ namespace AlliantTower.EditorTools
                 if (clock.Elapsed.TotalSeconds > worst) { worst = (float)clock.Elapsed.TotalSeconds; slow = b.name; }
             }
             Debug.Log($"Check: {n} buildings cut up, with pieces on nothing: {oldBad} before, {newBad} now. Slowest {worst:F1} s ({slow})");
+            CheckLandmarks(entries);
         }
 
         static float Fract(float x) => x - Mathf.Floor(x);
@@ -366,16 +369,7 @@ namespace AlliantTower.EditorTools
             }
 
             // Adds the parts outside a convex shape, given by its sides
-            static void Take(CutPolygon p, (Vector3 axis, float limit, bool below)[] sides, List<CutPolygon> outside)
-            {
-                foreach (var (axis, limit, below) in sides)
-                {
-                    var o = p.Clip(axis, limit, !below);
-                    if (o != null) outside.Add(o);
-                    p = p.Clip(axis, limit, below);
-                    if (p == null) return;
-                }
-            }
+            static void Take(CutPolygon p, (Vector3 axis, float limit, bool below)[] sides, List<CutPolygon> outside) => BuildingCutter.Take(p, sides, outside);
 
             // ---- frames and glass
             static float Front(Opening o) => Mathf.Max(0, o.glass) + Inset;       // where the room starts, behind the wall's face
@@ -628,6 +622,12 @@ namespace AlliantTower.EditorTools
                         windows += (o.s1 - o.s0) * (o.y1 - o.y0);
                     }
                 a.Add(shell.t.Count); c.Add(things.t.Count);
+                return Assemble(shell, things, a, c);
+            }
+
+            // The interior object, with the room meshes and where each room starts
+            BuildingInterior Assemble(Soft shell, Soft things, List<int> a, List<int> c)
+            {
                 var go = new GameObject("Interior");
                 go.transform.SetParent(b.transform, false);
                 var made = go.AddComponent<BuildingInterior>();

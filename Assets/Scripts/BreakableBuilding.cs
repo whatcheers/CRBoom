@@ -101,7 +101,8 @@ namespace AlliantTower
             var hole = core ? new CutSource(footprint, Matrix4x4.identity) : null;
             float bottom = coreBottom;
             int most = maxPieces;
-            var job = Task.Run(() => solid != null ? new BuildingCutter(solid, model, around, bottom, hole, most) : new BuildingCutter(model, trim, around));
+            int clear = GlassIndex();
+            var job = Task.Run(() => solid != null ? new BuildingCutter(solid, model, around, bottom, hole, most, clear) : new BuildingCutter(model, trim, around));
             while (!job.IsCompleted) yield return null;
             if (job.IsFaulted) { Debug.LogException(job.Exception.InnerException, this); EndTurn(); yield break; }
             var cut = job.Result;
@@ -149,6 +150,16 @@ namespace AlliantTower
             EndTurn();
         }
 
+        /// <summary>Landmarks with real rooms: the material number of the skin's clear glass in the cutter, which opens the walls behind it. Otherwise -1.</summary>
+        public int GlassIndex()
+        {
+            if (!core || !interior) return -1;
+            var mats = GetComponent<MeshRenderer>().sharedMaterials;
+            for (int i = 0; i < mats.Length; i++)
+                if (mats[i] && mats[i].shader && mats[i].shader.name == "CRBoom/Room Glass") return core.subMeshCount + i;
+            return -1;
+        }
+
         void Swap()
         {
             GetComponent<MeshRenderer>().enabled = false;
@@ -172,7 +183,7 @@ namespace AlliantTower
         {
             var skin = new CutSource(GetComponent<MeshFilter>().sharedMesh, transform.localToWorldMatrix, core);
             var cut = new BuildingCutter(new CutSource(core, Matrix4x4.identity), skin, ground, coreBottom,
-                new CutSource(footprint, Matrix4x4.identity), maxPieces);
+                new CutSource(footprint, Matrix4x4.identity), maxPieces, GlassIndex());
             var root = new GameObject(name + " (pieces)");
             UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(root, gameObject.scene);
             root.SetActive(false);
@@ -197,6 +208,7 @@ namespace AlliantTower
                 if (piece.TryGetComponent(out BreakableWall wall)) wall.BakeSurface(c);
             }
             for (int i = 0; i < pieces.Length; i++) pieces[i].restsOn = cut.Pieces[i].restsOn.Select(j => pieces[j]).ToArray();
+            if (interior) interior.Bake(pieces);
             MakePad(cut, root.transform);
             baked = root.AddComponent<StructureGraph>();
             baked.storeyFails = storeyFails;

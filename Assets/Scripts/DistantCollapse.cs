@@ -22,6 +22,7 @@ namespace AlliantTower
             shell.enabled = false;
             SummitDust.Emit(bounds.center, bounds.size.magnitude);
             SummitFracture.Burst(building, skin, origin, Mathf.Clamp01(severity));
+            if (building.core && building.interior) building.interior.Swap();     // a landmark's rooms go with its skin
             return true;
         }
     }

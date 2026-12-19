@@ -21,9 +21,48 @@ namespace AlliantTower
         /// <summary>Hangs the rooms on the floor pieces, hidden until Swap. Yields after each piece.</summary>
         public IEnumerable<int> Split(IList<Piece> pieces)
         {
+            var bySlab = Assign(pieces, false);
+            if (bySlab == null) yield break;
+            yield return 0;
+            var sources = new[] { new Source(rooms, roomStart), new Source(furniture, furnitureStart) };
+            foreach (var pair in bySlab)
+            {
+                foreach (var s in sources)
+                {
+                    var go = s.Part(pair.Value, pair.Key.transform, true);
+                    if (go) split.Add(go);
+                }
+                yield return 0;
+            }
+        }
+
+        /// <summary>
+        /// The same as Split, done in the editor for a baked building: the parts are saved in the scene, inactive until Swap.
+        /// Their meshes belong to the scene, so nothing destroys them. Without slabs the rooms go on the nearest piece.
+        /// </summary>
+        public int Bake(IList<Piece> pieces)
+        {
+            var bySlab = Assign(pieces, true);
+            if (bySlab == null) return 0;
+            var sources = new[] { new Source(rooms, roomStart), new Source(furniture, furnitureStart) };
+            var made = new List<GameObject>(baked ?? new GameObject[0]);
+            foreach (var pair in bySlab)
+                foreach (var s in sources)
+                {
+                    var go = s.Part(pair.Value, pair.Key.transform, false);
+                    if (go) made.Add(go);
+                }
+            baked = made.ToArray();
+            return bySlab.Count;
+        }
+
+        // The piece each room hangs on: the slab nearest to it, or any piece if there is no slab and `any` is set
+        Dictionary<Piece, List<int>> Assign(IList<Piece> pieces, bool any)
+        {
             var slabs = new List<Piece>();
             foreach (var p in pieces) if (p && p.kind == PieceKind.Slab) slabs.Add(p);
-            if (slabs.Count == 0) yield break;
+            if (slabs.Count == 0 && any) foreach (var p in pieces) if (p) slabs.Add(p);
+            if (slabs.Count == 0) return null;
             var bySlab = new Dictionary<Piece, List<int>>();
             for (int i = 0; i < at.Length; i++)
             {
@@ -39,17 +78,7 @@ namespace AlliantTower
                 if (!bySlab.TryGetValue(best, out var list)) bySlab[best] = list = new List<int>();
                 list.Add(i);
             }
-            yield return 0;
-            var sources = new[] { new Source(rooms, roomStart), new Source(furniture, furnitureStart) };
-            foreach (var pair in bySlab)
-            {
-                foreach (var s in sources)
-                {
-                    var go = s.Part(pair.Value, pair.Key.transform);
-                    if (go) split.Add(go);
-                }
-                yield return 0;
-            }
+            return bySlab;
         }
 
         public void Swap()
@@ -78,7 +107,7 @@ namespace AlliantTower
                 m.GetUVs(0, uv);
             }
 
-            public GameObject Part(List<int> rooms, Transform parent)
+            public GameObject Part(List<int> rooms, Transform parent, bool owned)
             {
                 var v = new List<Vector3>(); var n = new List<Vector3>(); var c = new List<Color32>(); var u = new List<Vector4>(); var t = new List<int>();
                 var moved = new Dictionary<int, int>();
@@ -104,7 +133,7 @@ namespace AlliantTower
                 var r = go.AddComponent<MeshRenderer>();
                 r.sharedMaterial = from.sharedMaterial;
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                go.AddComponent<Owned>().mesh = mesh;
+                if (owned) go.AddComponent<Owned>().mesh = mesh;
                 return go;
             }
         }
