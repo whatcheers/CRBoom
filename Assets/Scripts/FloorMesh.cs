@@ -12,6 +12,7 @@ namespace AlliantTower
     public class FloorMesh : MonoBehaviour
     {
         [HideInInspector] public bool mergeOnStart = true;                        // off when the pieces are made during play
+        public BuildingInterior interior;                                         // rooms hung on this floor's slabs, shown loose on the first break
 
         MeshRenderer[] parts;
         GameObject merged;
@@ -21,7 +22,7 @@ namespace AlliantTower
         {
             if (!mergeOnStart) return;
             var pieces = GetComponentsInChildren<Piece>();
-            if (pieces.Length == 0 || pieces.Any(p => p.IsBroken || p.IsFragment || (p.Wall && p.Wall.Shattered))) return;        // hit before the first frame: leave it split
+            if (pieces.Length == 0 || pieces.Any(p => p.IsBroken || p.IsFragment || (p.Wall && p.Wall.Shattered))) { if (interior) interior.Swap(); return; }        // hit before the first frame: leave it split
             Build(pieces);
             Show();
         }
@@ -68,6 +69,7 @@ namespace AlliantTower
 
         public void Unmerge()
         {
+            if (interior) { interior.Swap(); interior = null; }
             if (!merged) return;
             foreach (var r in parts) if (r) r.enabled = true;
             merged.SetActive(false);                                              // Destroy only takes effect at the end of the frame

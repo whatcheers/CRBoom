@@ -8,31 +8,41 @@ namespace AlliantTower.EditorTools
     {
         // alpha is smoothness
         static readonly Color White = new Color(.88f, .87f, .84f, .35f), Brick = new Color(.82f, .80f, .75f, .15f), CoreBrick = new Color(.80f, .77f, .72f, .15f),
+            Spandrel = new Color(.07f, .08f, .09f, .2f),                          // dull, or it mirrors the sky as a blue band behind the clear glass
             Glass = new Color(.10f, .13f, .16f, .92f), Bar = new Color(.45f, .46f, .47f, .5f), Granite = new Color(.36f, .36f, .37f, .4f),
             Dark = new Color(.16f, .16f, .15f, .2f), Concrete = new Color(.55f, .54f, .51f, .1f), Red = new Color(.70f, .10f, .08f, .4f);
 
         public readonly List<Vector3> verts = new List<Vector3>(), normals = new List<Vector3>();
         public readonly List<Color> colors = new List<Color>();
         public readonly List<int> tris = new List<int>();
+        public readonly List<int> glassTris = new List<int>();                    // open windows only: the second submesh
+        public readonly List<Vector4> windows = new List<Vector4>();               // x0, x1, y0, y1 of each window in panel corner coordinates, as seen through
+        public readonly List<float> bays = new List<float>();                      // x of the strips between windows, panel edges included
         readonly float w, h, d;
+        readonly bool open;                                                        // clear panes with nothing but a spandrel behind them, glass in its own submesh
+        readonly List<(float x0, float x1, float y0, float y1, float z0, float z1)> panes = new List<(float, float, float, float, float, float)>();
 
         public static string Key(PieceSpec p) => $"{p.style} {p.size.x:0.00}x{p.size.y:0.00}x{p.size.z:0.00}";
 
-        public static Mesh Build(PieceSpec p)
+        public static Mesh Build(PieceSpec p, bool open = false) => new PieceMeshes(p.style, p.size, open).ToMesh(Key(p));
+
+        public Mesh ToMesh(string name)
         {
-            var b = new PieceMeshes(p.style, p.size);
-            var m = new Mesh { name = Key(p) };
-            m.SetVertices(b.verts);
-            m.SetNormals(b.normals);
-            m.SetColors(b.colors);
-            m.SetTriangles(b.tris, 0);
+            var m = new Mesh { name = name };
+            m.SetVertices(verts);
+            m.SetNormals(normals);
+            m.SetColors(colors);
+            if (glassTris.Count > 0) m.subMeshCount = 2;
+            m.SetTriangles(tris, 0);
+            if (glassTris.Count > 0) m.SetTriangles(glassTris, 1);
             m.RecalculateBounds();
             return m;
         }
 
-        public PieceMeshes(PieceStyle style, Vector3 size)
+        public PieceMeshes(PieceStyle style, Vector3 size, bool open = false)
         {
             w = size.x; h = size.y; d = size.z;
+            this.open = open;
             switch (style)
             {
                 case PieceStyle.Fins: Fins(h); break;
@@ -53,12 +63,20 @@ namespace AlliantTower.EditorTools
                     Box(0, w, 0, h, 0, d, style == PieceStyle.Core ? CoreBrick : style == PieceStyle.Penthouse ? Brick : Concrete);
                     break;
             }
+            if (panes.Count == 0) return;
+            int opaque = tris.Count;                                               // glass goes last, so it is the second submesh
+            foreach (var g in panes) Box(g.x0, g.x1, g.y0, g.y1, g.z0, g.z1, Glass);
+            glassTris.AddRange(tris.GetRange(opaque, tris.Count - opaque));
+            tris.RemoveRange(opaque, tris.Count - opaque);
         }
 
         // Recessed glass with a granite band on top and half a pier at each end
         void Framed(float band, float pier, float glassDepth)
         {
-            Box(0, w, 0, h - band, 0, glassDepth, Glass);
+            if (open) panes.Add((pier, w - pier, 0, h - band, glassDepth - .02f, glassDepth));
+            else Box(0, w, 0, h - band, 0, glassDepth, Glass);
+            windows.Add(new Vector4(pier, w - pier, 0, h - band));
+            bays.Add(0); bays.Add(w);
             Box(0, w, h - band, h, 0, d, Granite);
             Box(0, pier, 0, h - band, 0, d, Granite);
             Box(w - pier, w, 0, h - band, 0, d, Granite);
@@ -69,12 +87,22 @@ namespace AlliantTower.EditorTools
         {
             int n = Mathf.Max(1, Mathf.RoundToInt(w / 2.487f));
             float pitch = w / n, glassHalf = .5f;
-            Box(0, w, 0, windowTop, 0, d * .5f, Glass);
+            if (!open) Box(0, w, 0, windowTop, 0, d * .5f, Glass);
             if (windowTop < h) Box(0, w, windowTop, h, 0, d * .62f, White);
+            float seeTop = open && windowTop >= h ? h - .45f : windowTop;         // an opaque spandrel hides the slab edge
+            for (int i = 0; i < n; i++)
+            {
+                float c = (i + .5f) * pitch;
+                windows.Add(new Vector4(c - glassHalf, c + glassHalf, 0, seeTop));
+                if (!open) continue;
+                panes.Add((c - glassHalf, c + glassHalf, 0, windowTop, d * .46f, d * .5f));
+                if (windowTop >= h) Box(c - glassHalf, c + glassHalf, h - .45f, h, 0, d * .4f, Spandrel);
+            }
             for (int i = 0; i <= n; i++)                                          // solid strip between windows, half width at the panel edges
             {
                 float x0 = i == 0 ? 0 : (i - .5f) * pitch + glassHalf, x1 = i == n ? w : (i + .5f) * pitch - glassHalf;
-                Box(x0, x1, 0, h, d * .4f, d * .68f, White);
+                bays.Add(i == 0 ? 0 : i == n ? w : i * pitch);
+                Box(x0, x1, 0, h, open ? 0 : d * .4f, d * .68f, White);
                 if (i > 0) Box(x0, x0 + .13f, 0, h, d * .6f, d, White);
                 if (i < n) Box(x1 - .13f, x1, 0, h, d * .6f, d, White);
             }

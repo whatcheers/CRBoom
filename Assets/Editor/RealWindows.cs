@@ -112,7 +112,7 @@ namespace AlliantTower.EditorTools
             var entries = Entries(chosen);
             var root = Apply(chosen);
             foreach (var e in entries) { e.newMesh = e.renderer.GetComponent<MeshFilter>().sharedMesh; e.newMaterials = e.renderer.sharedMaterials; }
-            if (rooms) RealRooms.Apply(entries, root.transform);
+            if (rooms) { RealRooms.Apply(entries, root.transform); RealRooms.ApplyTower(root.transform); }
             root.gameObject.AddComponent<WindowCompare>().entries = entries;
             // Same scene name, because some scripts look for it
             const string temp = Folder + "/DowntownWalk.unity";
@@ -153,6 +153,7 @@ namespace AlliantTower.EditorTools
             var root = Apply(chosen);
             foreach (var e in entries) { e.newMesh = e.renderer.GetComponent<MeshFilter>().sharedMesh; e.newMaterials = e.renderer.sharedMaterials; }
             RealRooms.Apply(entries, root.transform);
+            RealRooms.ApplyTower(root.transform);
             RealRooms.Check(entries, before);
             if (Application.isBatchMode) EditorApplication.Exit(0);
         }

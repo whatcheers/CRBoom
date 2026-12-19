@@ -130,6 +130,14 @@ Every ordinary downtown building has real openings in its walls, separate glass,
 3. Places rooms behind the openings, under the roof and clear of each other. Windows at a corner share one room. Any part of an opening with no room behind it gets a plain wall, so nobody can see through a building.
 4. Furnishes each room as an office, meeting room, sitting room, shop or parking deck. The choice comes from the room's position, so it is the same in every build.
 
+**The Alliant Tower** (`Assets/Editor/TowerRooms.cs`, called right after `RealRooms.Apply`) is made of coloured boxes instead of painted walls, so it has its own way in.
+- `PieceMeshes` with `open` on builds the same panels with clear panes as a second submesh. Every pane must stay a whole box of 24 vertices, added after all the solid ones, because `ShatteredWall` tells glass from wall by that order.
+- A dull strip behind the glass hides the edge of each floor slab.
+- Rooms are planned from the panels on each floor and furnished by the same code as downtown. The ground floor is a lobby. The long sides own the corner rooms.
+- Each room hangs on the floor slab under it, and the ground floor on the slab above. An untouched floor draws its rooms as one mesh; `FloorMesh.Unmerge` swaps in the separate ones at the first break on that floor.
+- The saved scene and `TowerMeshes.asset` keep the old dark glass, and **G** does not change the tower.
+- The build log line starting `Tower rooms:` must report 0 for openings with no room, overlaps and missing slabs.
+
 **In the game**
 - `BuildingInterior`: when a building splits, each room is attached to the floor piece under it and falls with it.
 - `RoomView`: draws furniture only within 130 m of the camera (`furnitureReach`). The rooms themselves are always drawn.
@@ -145,8 +153,10 @@ Every ordinary downtown building has real openings in its walls, separate glass,
 
 **Results on 2026-12-19:** 382 buildings, 20,766 painted windows and 6,666 modelled panes opened, 13,214 rooms, 4.25 million triangles. At 4K on an RTX 3060, one street view took 10.4 ms a frame with real rooms and 9.9 ms with fake ones. One building was broken in the game, with a worst frame of 47 ms while it split. Frame rate during the collapse was not measured.
 
+**Alliant Tower, 2026-12-19:** 338 panels, 834 panes, 396 rooms, 101,474 triangles. At 4K on an RTX 3060 the tower views averaged 8.5 to 8.7 ms a frame. At 1920x1080 the worst frame was 13 ms when one panel was smashed and 38 ms when the tower was brought down. Furniture still touches a column in 6 rooms. The slits on floor 4 are still dark slots, not windows.
+
 **Not done yet**
-- The outer areas, the detailed landmarks and the Alliant Tower. For the outer areas, `downtown-walk/data/tiles/*/atlas_uvs.npz` should be enough to find the painted windows without exporting the tiles again, which would wipe the landmarks.
+- The outer areas and the detailed landmarks. For the outer areas, `downtown-walk/data/tiles/*/atlas_uvs.npz` should be enough to find the painted windows without exporting the tiles again, which would wipe the landmarks.
 - Nobody can walk or drive in through an opening: the collider is still the solid building.
 - 909 rooms are only half a metre deep, mostly where rooms meet at a corner. 56 painted windows could not be opened and keep the fake rooms.
 

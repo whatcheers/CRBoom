@@ -7,6 +7,7 @@ namespace AlliantTower
     public class BuildingInterior : MonoBehaviour
     {
         public MeshRenderer rooms, furniture;
+        public GameObject[] baked;                                                // parts already hung on the slabs in the editor, inactive until Swap
         [HideInInspector] public Vector3[] at;                                    // middle of each room's floor, world space
         [HideInInspector] public int[] roomStart, furnitureStart;                 // first index of each room, and the end
         readonly List<GameObject> split = new List<GameObject>();
@@ -57,6 +58,8 @@ namespace AlliantTower
             enabled = false;
             foreach (var go in split) if (go) go.SetActive(true);
             split.Clear();
+            if (baked == null) return;
+            foreach (var go in baked) if (go) go.SetActive(true);
         }
 
         class Source

@@ -192,6 +192,8 @@ namespace AlliantTower
             var colors = boxes.colors;
             mesh.coloured = true;
             mesh.tris[0] = new List<int>();
+            int glassFrom = int.MaxValue;                                         // panels with open windows: opaque boxes first, then the glass as the second submesh
+            if (boxes.subMeshCount > 1) { glassFrom = (int)boxes.GetSubMesh(1).firstVertex; mesh.tris[1] = new List<int>(); }
             for (int i = 0; i < parts.Count; i++)
             {
                 parts[i].size.z = size.z;
@@ -205,8 +207,9 @@ namespace AlliantTower
                     CutVertex At(CutVertex v, float z) => new CutVertex { p = new Vector3(v.p.x, v.p.y, z), a = new Vector2(c.r, c.g), b = new Vector2(c.b, c.a) };
                     var front = cell.v.Select(v => At(v, hi.z)).ToList();
                     var back = cell.v.Select(v => At(v, lo.z)).ToList();
-                    mesh.Face(front, Vector3.forward, 0);
-                    mesh.Face(back, Vector3.back, 0);
+                    int material = b >= glassFrom ? 1 : 0;
+                    mesh.Face(front, Vector3.forward, material);
+                    mesh.Face(back, Vector3.back, material);
                     Vector3 mid = Vector3.zero;
                     foreach (var v in front) mid += v.p / front.Count;
                     for (int k = 0; k < front.Count; k++)
@@ -215,7 +218,7 @@ namespace AlliantTower
                         Vector3 d = front[j].p - front[k].p, n = new Vector3(d.y, -d.x, 0);
                         if (n.sqrMagnitude < 1e-8f) continue;
                         if (Vector3.Dot(n, front[k].p - mid) < 0) n = -n;
-                        mesh.Face(new[] { front[k], front[j], back[j], back[k] }, n.normalized, 0);
+                        mesh.Face(new[] { front[k], front[j], back[j], back[k] }, n.normalized, material);
                     }
                 }
                 while (bones.Count < mesh.verts.Count) bones.Add(new BoneWeight { boneIndex0 = i, weight0 = 1 });

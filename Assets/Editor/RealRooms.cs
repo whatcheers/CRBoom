@@ -12,7 +12,7 @@ namespace AlliantTower.EditorTools
     /// Real windows: cuts an opening in the wall for each one, puts frames and clear glass in it and a furnished room behind it.
     /// Works on an open copy of the scene. Frames and glass go in the building's details, so they break along with its walls.
     /// </summary>
-    public static class RealRooms
+    public static partial class RealRooms
     {
         public const string Folder = "Assets/Generated/Rooms";
         const float Inset = .32f, GlassDepth = .1f;                               // rooms start behind the wall pieces, which are .3 thick
@@ -39,7 +39,7 @@ namespace AlliantTower.EditorTools
 
         class Room
         {
-            public Plane plane; public float s0, s1, y0, y1, front, depth; public int seed; public bool shop, deck;
+            public Plane plane; public float s0, s1, y0, y1, front, depth; public int seed; public bool shop, deck, lobby; public int floor;
             public Vector3 At(float s, float y, float d) => plane.At(s, y, front + d);
             public bool Holds(Vector3 p)
             {
@@ -49,6 +49,7 @@ namespace AlliantTower.EditorTools
         }
 
         static float[][] wallRows;
+        static Material glassMat, insideMat; static MeshStore meshStore;           // kept for the tower rooms
         static float gaps, windows;
         static int cut, skipped, modelled, hidden, roomCount, shallow;
         static readonly Dictionary<string, int> why = new Dictionary<string, int>();
@@ -67,6 +68,7 @@ namespace AlliantTower.EditorTools
             AssetDatabase.CreateAsset(glass, Folder + "/Glass.mat");
             var inside = new Material(Shader.Find("CRBoom/Room Interior"));
             AssetDatabase.CreateAsset(inside, Folder + "/Interior.mat");
+            glassMat = glass; insideMat = inside; meshStore = store;
             var made = new List<BuildingInterior>();
             foreach (var group in entries.GroupBy(e => e.building))
             {
@@ -123,10 +125,11 @@ namespace AlliantTower.EditorTools
             public List<CutPolygon> polys = new List<CutPolygon>();
         }
 
-        class Builder
+        partial class Builder
         {
             public BreakableBuilding b; public Material glass, inside; public MeshStore store;
-            readonly List<Plane> planes = new List<Plane>();
+            public List<Bounds> columns; public int clash;                        // tower only: columns that furniture must keep clear of, and the boxes that hit one
+            public readonly List<Plane> planes = new List<Plane>();
             readonly List<CutPolygon> rest = new List<CutPolygon>(), roofs = new List<CutPolygon>(), panes = new List<CutPolygon>();
             readonly HashSet<CutPolygon> buried = new HashSet<CutPolygon>();
             readonly List<Room> rooms = new List<Room>();
@@ -554,7 +557,7 @@ namespace AlliantTower.EditorTools
                 return (Mathf.Min(Mathf.Min(a, b), Mathf.Min(c, d)), Mathf.Max(Mathf.Max(a, b), Mathf.Max(c, d)));
             }
 
-            static bool Apart(Room a, Room b, Plane axes)
+            public static bool Apart(Room a, Room b, Plane axes)
             {
                 foreach (var axis in new[] { axes.along, axes.n })
                 {
@@ -579,7 +582,7 @@ namespace AlliantTower.EditorTools
             }
 
             // ---- the room meshes
-            class Soft
+            public class Soft
             {
                 public readonly List<Vector3> v = new List<Vector3>(), n = new List<Vector3>();
                 public readonly List<Color32> c = new List<Color32>();
@@ -647,7 +650,7 @@ namespace AlliantTower.EditorTools
                 return made;
             }
 
-            void Build(Room r, Soft shell, Soft things)
+            public void Build(Room r, Soft shell, Soft things)
             {
                 var rnd = new System.Random(r.seed * 7 + 3);
                 float R() => (float)rnd.NextDouble();
@@ -684,6 +687,14 @@ namespace AlliantTower.EditorTools
                 void Box(float x0, float x1, float y0, float y1, float z0, float z1, Color col, float glow = 0)
                 {
                     if (x0 < .02f || x1 > W - .02f || y1 > H - .005f || z1 > D - .005f || z0 < .02f) return;
+                    if (columns != null && glow == 0)
+                    {
+                        var lo = V(x0, y0, z0, 0, 0).p; var hi = lo;
+                        foreach (var q in new[] { V(x1, y0, z0, 0, 0).p, V(x0, y1, z0, 0, 0).p, V(x1, y1, z0, 0, 0).p, V(x0, y0, z1, 0, 0).p, V(x1, y0, z1, 0, 0).p, V(x0, y1, z1, 0, 0).p, V(x1, y1, z1, 0, 0).p })
+                        { lo = Vector3.Min(lo, q); hi = Vector3.Max(hi, q); }
+                        foreach (var c in columns)
+                            if (lo.x < c.max.x - .001f && hi.x > c.min.x + .001f && lo.y < c.max.y - .001f && hi.y > c.min.y + .001f && lo.z < c.max.z - .001f && hi.z > c.min.z + .001f) { clash++; break; }
+                    }
                     void F(Vector3 n, float ax, float ay, float az, float bx, float by, float bz, float cx, float cy, float cz, float dx, float dy, float dz) =>
                         things.Face(new[] { V(ax, ay, az, 0, 0), V(bx, by, bz, 0, 0), V(cx, cy, cz, 0, 0), V(dx, dy, dz, 0, 0) }, n, col, glow, lottery);
                     F(Vector3.up, x0, y1, z0, x1, y1, z0, x1, y1, z1, x0, y1, z1);
@@ -740,6 +751,7 @@ namespace AlliantTower.EditorTools
                 }
                 Color cloth = Color.HSVToRGB(R(), .45f, .22f + .2f * R());
                 float style = R();
+                if (r.lobby) style = .9f;                                         // an office lobby is a sitting room, not a shop or an office floor
                 if (style < .62f)                                                 // office: a desk for every 2.6 m
                     for (float x = .35f + R() * .5f; x + 1.5f < W; x += 2.6f)
                     {
