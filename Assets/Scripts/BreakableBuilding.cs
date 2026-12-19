@@ -22,6 +22,8 @@ namespace AlliantTower
         [Tooltip("Windows and trim of this building, broken along with its walls.")]
         public MeshRenderer details;
         public Material innerMaterial, padMaterial;
+        [Tooltip("Real rooms behind the windows, if it has them.")]
+        public BuildingInterior interior;
         [Tooltip("Detailed landmarks only: the plain solid inside, which is what gets cut, and the hole in the ground under it.")]
         public Mesh core, footprint;
         public float coreBottom;
@@ -131,6 +133,9 @@ namespace AlliantTower
                 floors[group.Key].Build(group.ToArray());
                 if (clock.Elapsed.TotalMilliseconds > FrameMilliseconds) { yield return null; clock.Restart(); }
             }
+            if (interior)
+                foreach (int _ in interior.Split(pieces))
+                    if (clock.Elapsed.TotalMilliseconds > FrameMilliseconds) { yield return null; clock.Restart(); }
             MakePad(cut, root.transform);
             Graph = root.AddComponent<StructureGraph>();
             Graph.storeyFails = storeyFails;
@@ -148,6 +153,7 @@ namespace AlliantTower
         {
             GetComponent<MeshRenderer>().enabled = false;
             if (details) details.enabled = false;
+            if (interior) interior.Swap();
             GetComponent<MeshCollider>().enabled = false;
             foreach (var charge in GetComponentsInChildren<Explosive>()) Restick(charge.transform);
             Ready = true;

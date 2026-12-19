@@ -20,3 +20,9 @@
 sysinfo.txt
 Thumbs.db
 .DS_Store
+
+# Made again by every game build, about 1 GB
+/Assets/Generated/Windows/
+/Assets/Generated/Windows.meta
+/Assets/Generated/Rooms/
+/Assets/Generated/Rooms.meta

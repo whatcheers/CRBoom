@@ -1,0 +1,138 @@
+// TEMPORARY test: env ROOMTEST=folder. Delete before any release build.
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using UnityEngine;
+
+namespace AlliantTower
+{
+    public class TempRooms : MonoBehaviour
+    {
+        static string Dir => System.Environment.GetEnvironmentVariable("ROOMTEST");
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void Go() { if (!string.IsNullOrEmpty(Dir)) new GameObject("TempRooms").AddComponent<TempRooms>(); }
+
+        Camera cam;
+
+        IEnumerator Shot(string name)
+        {
+            yield return new WaitForSecondsRealtime(.6f);
+            yield return new WaitForEndOfFrame();
+            var t = new Texture2D(Screen.width, Screen.height, TextureFormat.RGB24, false);
+            t.ReadPixels(new Rect(0, 0, Screen.width, Screen.height), 0, 0); t.Apply();
+            File.WriteAllBytes($"{Dir}/{name}.jpg", t.EncodeToJPG(90));
+            Destroy(t);
+        }
+
+        IEnumerator Time_(string name)
+        {
+            var f = new List<float>();
+            yield return new WaitForSecondsRealtime(.7f);
+            for (float end = Time.unscaledTime + 2; Time.unscaledTime < end;) { yield return null; f.Add(Time.unscaledDeltaTime); }
+            f.Sort();
+            Debug.Log($"ROOM time {name}: avg {f.Average() * 1000:F1} ms, p95 {f[(int)(f.Count * .95f)] * 1000:F1} ms");
+        }
+
+        // A clear spot on the ground that far from a wall of the building, and the point looked at
+        bool Spot(BreakableBuilding b, float away, float eye, out Vector3 from, out Vector3 at)
+        {
+            foreach (var room in b.interior.at.Where(r => r.y < b.streetY + 4).OrderBy(r => r.x * 7.3f % 1))
+                for (int a = 0; a < 24; a++)
+                {
+                    var d = Quaternion.Euler(0, a * 15, 0) * Vector3.forward;
+                    var target = room + Vector3.up * 1.5f;
+                    if (!Physics.Raycast(target + d * 12, -d, out var h, 12) || h.collider.gameObject != b.gameObject || h.distance < 6 || Vector3.Dot(h.normal, d) < .97f) continue;
+                    var p = h.point + h.normal * away; p.y = b.streetY + eye;
+                    if (Physics.CheckSphere(p, .5f) || Physics.Linecast(p, h.point + h.normal * .3f)) continue;
+                    from = p; at = h.point;
+                    return true;
+                }
+            var box = b.GetComponent<Renderer>().bounds;
+            from = at = default;
+            for (int a = 0; a < 48; a++)
+            {
+                var d = Quaternion.Euler(0, a * 7.5f, 0) * Vector3.forward;
+                var c = new Vector3(box.center.x, b.streetY + eye, box.center.z);
+                foreach (var h in Physics.RaycastAll(c - d * 250, d, 250).OrderBy(h => -h.distance))
+                {
+                    if (h.collider.gameObject != b.gameObject || Vector3.Dot(-h.normal, d) < .8f) continue;
+                    var p = h.point + h.normal * away;
+                    if (Physics.CheckSphere(p, .6f) || Physics.Linecast(p, h.point + h.normal * .3f)) continue;
+                    from = p; at = h.point;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        IEnumerator Start()
+        {
+            Application.runInBackground = true;
+            QualitySettings.vSyncCount = 0; Application.targetFrameRate = -1;
+            yield return new WaitForSecondsRealtime(5);
+            var old = Camera.main;
+            cam = new GameObject("Test camera").AddComponent<Camera>();
+            cam.CopyFrom(old); cam.tag = "MainCamera"; cam.fieldOfView = 60;
+            foreach (var c in FindObjectsByType<Camera>(FindObjectsInactive.Exclude)) if (c != cam) c.enabled = false;
+            old.tag = "Untagged";
+            foreach (var hud in FindObjectsByType<MonoBehaviour>(FindObjectsInactive.Exclude)) if (hud is GameHUD || hud is DevWheel) hud.enabled = false;
+            var all = FindAnyObjectByType<RoomView>().all.OrderByDescending(i => i.at.Length).ToArray();
+            var compare = FindAnyObjectByType<WindowCompare>();
+            Debug.Log($"ROOM {all.Length} buildings, {Screen.width}x{Screen.height}");
+            foreach (int k in new[] { 0, 3, 8, 20, 45, 90, 160, 260, 380 })
+            {
+                if (k >= all.Length) break;
+                var b = all[k].GetComponentInParent<BreakableBuilding>();
+                if (!Spot(b, 14, 1.7f, out var from, out var at) && !Spot(b, 7, 1.7f, out from, out at)) { Debug.Log($"ROOM no spot for {b.name}"); continue; }
+                Debug.Log($"ROOM {k:000} {b.name}, {all[k].at.Length} rooms");
+                cam.transform.position = from; cam.transform.LookAt(at + Vector3.up * 3);
+                yield return new WaitForSecondsRealtime(2);                       // reflections
+                yield return Shot($"{k:000}_street");
+                if (k < 10)
+                {
+                    yield return Time_($"{k} real");
+                    compare.Show(false); foreach (var i in all) i.gameObject.SetActive(false);
+                    yield return Shot($"{k:000}_fake"); yield return Time_($"{k} fake");
+                    compare.Show(true); foreach (var i in all) i.gameObject.SetActive(true);
+                }
+                cam.transform.position = at + (from - at).normalized * 2.2f + Vector3.up * .2f;
+                cam.transform.LookAt(at + Vector3.Cross(Vector3.up, from - at).normalized * 1.2f);
+                yield return Shot($"{k:000}_close");
+            }
+            var middle = all[0].GetComponentInParent<BreakableBuilding>().GetComponent<Renderer>().bounds.center;
+            cam.transform.position = new Vector3(middle.x + 130, 90, middle.z + 130); cam.transform.LookAt(middle);
+            yield return new WaitForSecondsRealtime(2);
+            yield return Shot("air"); yield return Time_("air real");
+            compare.Show(false); foreach (var i in all) i.gameObject.SetActive(false);
+            yield return Time_("air fake");
+            compare.Show(true); foreach (var i in all) i.gameObject.SetActive(true);
+
+            // Break one
+            foreach (var i in all.Skip(12))
+            {
+                var b = i.GetComponentInParent<BreakableBuilding>();
+                if (!Spot(b, 26, 1.7f, out var from, out var at)) continue;
+                cam.transform.position = from + Vector3.up * 3; cam.transform.LookAt(at + Vector3.up * 4);
+                float t0 = Time.realtimeSinceStartup;
+                b.Prepare();
+                float worst = 0;
+                while (!b.Ready && Time.realtimeSinceStartup - t0 < 60) { yield return null; worst = Mathf.Max(worst, Time.unscaledDeltaTime); }
+                Debug.Log($"ROOM break {b.name}: ready {b.Ready} after {Time.realtimeSinceStartup - t0:F1} s, worst frame {worst * 1000:F0} ms, pieces {(b.Ready ? b.Graph.pieces.Length : 0)}");
+                yield return Shot("break0_split");
+                if (!b.Ready) break;
+                b.Hit(at + Vector3.up * 3, 5, 400, 8);
+                yield return new WaitForSeconds(5);
+                yield return Shot("break1_hole");
+                b.Hit(at - (from - at).normalized * 6, 14, 3000, 8);
+                yield return new WaitForSeconds(1.2f);
+                yield return Shot("break2_falling");
+                yield return new WaitForSeconds(8);
+                yield return Shot("break3_after");
+                break;
+            }
+            Debug.Log("ROOM done");
+            Application.Quit();
+        }
+    }
+}

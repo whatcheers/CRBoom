@@ -337,6 +337,9 @@ namespace AlliantTower
                 {
                     var p = model.Triangle(m, i);
                     if (p.normal.magnitude < 1e-5f) continue;
+                    // Cutting windows leaves hairline slivers, too thin to tell which way they face
+                    float edge = Mathf.Max((p.v[1].p - p.v[0].p).magnitude, (p.v[2].p - p.v[1].p).magnitude, (p.v[0].p - p.v[2].p).magnitude);
+                    if (p.normal.magnitude / edge < .004f) continue;
                     p.normal.Normalize();
                     if (Mathf.Abs(p.normal.y) < .1f) walls.Add(p);
                     else if (p.normal.y < 0) undersides.Add(p);
@@ -647,7 +650,7 @@ namespace AlliantTower
         public float Fit(DetailUnit u) { Match(u, out float fit); return fit; }
 
         // The closest wall it lies along without facing away from it. The model places some up to a metre off their wall.
-        Plane Match(DetailUnit u, out float fit)
+        Plane Match(DetailUnit u, out float fit, float reach = 0)
         {
             Plane best = null;
             fit = float.PositiveInfinity;
@@ -658,7 +661,7 @@ namespace AlliantTower
                 plane.spans ??= plane.polys.Select(p => Rect.MinMaxRect(
                     p.v.Min(c => Vector3.Dot(c.p, plane.along)) - .3f, p.v.Min(c => c.p.y) - .3f, p.v.Max(c => Vector3.Dot(c.p, plane.along)) + .3f, p.v.Max(c => c.p.y) + .3f)).ToArray();
                 var at = new Vector2(Vector3.Dot(u.mid, plane.along), u.mid.y);
-                if (plane.spans.Any(r => r.Contains(at))) { best = plane; fit = d; }
+                if (plane.spans.Any(r => at.x > r.xMin - reach && at.x < r.xMax + reach && at.y > r.yMin - reach && at.y < r.yMax + reach)) { best = plane; fit = d; }
             }
             return best;
         }
@@ -689,7 +692,7 @@ namespace AlliantTower
         {
             foreach (var unit in Units(detail))
             {
-                var plane = Match(unit, out _);
+                var plane = Match(unit, out _) ?? Match(unit, out _, 2.2f);       // glass in a wide opening is far from any wall
                 if (plane == null && !Over(unit)) continue;
                 foreach (var (m, _, t) in unit.parts)
                 {
@@ -879,7 +882,13 @@ namespace AlliantTower
                 piece.outer.Add(local);
                 piece.mesh.Prism(local, Vector3.back * WallThickness);
             }
-            if (!piece.anchored) piece.restsOn.Add(NearestSlab(Mathf.Max(1, f - 1), piece.center - plane.n * .5f));
+            if (!piece.anchored)
+            {
+                Vector3 inside = piece.center - plane.n * .5f;
+                int on = NearestSlab(Mathf.Max(1, f - 1), inside);
+                if (on < 0) on = NearestSlabAnyFloor(inside);
+                if (on < 0) piece.anchored = true; else piece.restsOn.Add(on);
+            }
             Pieces.Add(piece);
             return piece;
         }

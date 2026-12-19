@@ -18,6 +18,7 @@ In Unity, **Alliant Tower > Build Windows Game** writes `Build/CRBoom/`. From th
 | Left click | Fire a rocket at the crosshair (at the mouse while flying), or stick a charge on a building |
 | Hold right mouse, on foot | Take aim with the launcher |
 | F | Set off the charges. Stand back |
+| G | Swap downtown between real rooms and the older fake ones |
 | Esc | Menu: resume, restart, quit, volume |
 | Driving: WASD, Space, Shift, R | Drive, brake, handbrake, flip the car upright. Hit a wall at about 25 km/h or more to go through it |
 | Driving: C, Q/V, B | Cycle five views, look left/right, look back |
@@ -118,6 +119,38 @@ You start on foot by one of six parked cars. **Build Downtown Scene** removes th
 - The sun is 1.05, not the 3.3 in that README, which is a three.js value.
 - The model's own tower is still there, switched off, under the "Alliant Tower" object.
 - The Blender file is in `Assets/DowntownWalk/Source~`. Unity ignores folders ending in `~`; without Blender installed it could not import the file.
+
+### Real windows and rooms
+
+Every ordinary downtown building has real openings in its walls, separate glass, and furnished rooms with floors, ceilings, walls and lamps. The rooms are made while the game is being built, on a temporary copy of the scene, so `DowntownWalk.unity` keeps the plain painted windows. In the game, **G** swaps between these rooms and the older fake ones, which are only drawn on the glass.
+
+**How it is made** (`Assets/Editor/RealRooms.cs`, called from `RealWindows.Build`)
+1. Finds the windows. Painted ones come from `walls.csv` and the mesh's third and fourth UV sets (position on the wall in metres, and wall number). Modelled ones are the `Detailed_Glass` triangles. Glass buried behind an unbroken wall is left out.
+2. Cuts each opening out of the wall mesh, then adds frames, window bars and clear glass to the building's `details`, so they break off with the wall.
+3. Places rooms behind the openings, under the roof and clear of each other. Windows at a corner share one room. Any part of an opening with no room behind it gets a plain wall, so nobody can see through a building.
+4. Furnishes each room as an office, meeting room, sitting room, shop or parking deck. The choice comes from the room's position, so it is the same in every build.
+
+**In the game**
+- `BuildingInterior`: when a building splits, each room is attached to the floor piece under it and falls with it.
+- `RoomView`: draws furniture only within 130 m of the camera (`furnitureReach`). The rooms themselves are always drawn.
+- `RoomInterior.shader`: sky light fades with distance from the window, the sun comes in through the openings, and about half the rooms have their lamps on, more at night.
+- `RoomGlass.shader`: `_Tint` sets the colour and darkness of the glass.
+
+**Keep these, or the windows will not be found:** the `Facade_*` and `Detailed_Glass*` material names, `walls.csv`, and all four UV sets on the downtown FBX.
+
+**Checking a change**
+- Run Unity in batch mode with `-executeMethod AlliantTower.EditorTools.RealWindows.CheckRooms`. It makes the rooms without building the game, cuts up every building with its old and new walls, and logs the totals. Lines starting `Check:` must report 0 buildings with pieces on nothing.
+- **Alliant Tower > Build Real Rooms Test** writes `Build/RoomTest/`, on the full map.
+- For pictures, frame times and a collapse: copy `Assets/DowntownWalk/Tools~/RoomsTest.cs.txt` to `Assets/Scripts/TempRooms.cs`, build the test, run it with the environment variable `ROOMTEST` set to an existing folder, then delete the copy.
+
+**Results on 2026-12-19:** 382 buildings, 20,766 painted windows and 6,666 modelled panes opened, 13,214 rooms, 4.25 million triangles. At 4K on an RTX 3060, one street view took 10.4 ms a frame with real rooms and 9.9 ms with fake ones. One building was broken in the game, with a worst frame of 47 ms while it split. Frame rate during the collapse was not measured.
+
+**Not done yet**
+- The outer areas, the detailed landmarks and the Alliant Tower. For the outer areas, `downtown-walk/data/tiles/*/atlas_uvs.npz` should be enough to find the painted windows without exporting the tiles again, which would wipe the landmarks.
+- Nobody can walk or drive in through an opening: the collider is still the solid building.
+- 909 rooms are only half a metre deep, mostly where rooms meet at a corner. 56 painted windows could not be opened and keep the fake rooms.
+
+**Trap:** cutting leaves hairline slivers of wall. `BuildingCutter.Sort` skips them. Without that it takes some for roofs, and 96 buildings had pieces resting on nothing.
 
 ## Rally controls
 
