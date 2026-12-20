@@ -14,14 +14,14 @@ namespace AlliantTower
     ///   - Hold MMB -> drag visible cursor to a clock slice -> release MMB: instant mark + clean JPEG screenshot.
     ///   - Tap MMB (< 0.22s): keeps wheel open with an auto-focused description box; type a note, then click any slice.
     ///   - Saves append-only JSONL to <workspace>/dev-marks/scenery-marks.jsonl + screenshots/.
-    ///   - F8 toggles 3D floating pins & map pins for open marks.
+    ///   - F8 toggles all dev tools: the wheel itself plus the 3D floating pins & map pins.
     /// Auto-creates itself on scene load via RuntimeInitializeOnLoadMethod.
     /// </summary>
     public class DevWheel : MonoBehaviour
     {
         public static DevWheel Instance { get; private set; }
         public static bool Open { get; private set; }
-        public static bool ShowPins { get; set; } = true;
+        public static bool ToolsVisible { get; set; } = true;
         public static IReadOnlyList<SceneryMark> ActiveMarks => Instance ? Instance.activeMarks : (IReadOnlyList<SceneryMark>)Array.Empty<SceneryMark>();
 
         [Serializable]
@@ -227,10 +227,11 @@ namespace AlliantTower
 
         void Update()
         {
-            if (!Open && !GameMenu.Open && !GameHUD.MapOpen && Input.GetKeyDown(KeyCode.F8))
+            if (!GameMenu.Open && !GameHUD.MapOpen && Input.GetKeyDown(KeyCode.F8))
             {
-                ShowPins = !ShowPins;
-                ShowToast(ShowPins ? $"DEV PINS: ON ({activeMarks.Count} open)" : "DEV PINS: OFF", ColAmber, 1.8f);
+                ToolsVisible = !ToolsVisible;
+                if (!ToolsVisible) Cancel();
+                ShowToast(ToolsVisible ? $"DEV TOOLS: ON ({activeMarks.Count} open marks)" : "DEV TOOLS: OFF (F8 to show)", ColAmber, 1.8f);
             }
 
             if (GameMenu.Open || GameHUD.MapOpen)
@@ -238,6 +239,8 @@ namespace AlliantTower
                 if (Open) Cancel();
                 return;
             }
+
+            if (!ToolsVisible) return;
 
             if (Input.GetMouseButtonDown(2))
             {
@@ -605,7 +608,7 @@ namespace AlliantTower
             float sh = Screen.height / scale;
 
             // 1. Floating 3D world-space pins for open marks
-            if (GameHUD.HudVisible && ShowPins && !Open && activeMarks.Count > 0)
+            if (GameHUD.HudVisible && ToolsVisible && !Open && activeMarks.Count > 0)
                 DrawWorldPins(sw, sh);
 
             // 2. Active radial Dev Wheel

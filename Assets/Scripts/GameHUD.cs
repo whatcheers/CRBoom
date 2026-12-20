@@ -425,7 +425,7 @@ namespace AlliantTower
                 }
 
                 // Dev Wheel scenery marks
-                if (DevWheel.ShowPins)
+                if (DevWheel.ToolsVisible)
                 {
                     var marks = DevWheel.ActiveMarks;
                     for (int i = 0; i < marks.Count; i++)
@@ -743,7 +743,7 @@ namespace AlliantTower
             }
 
             // Legend at bottom of sidebar
-            string markLegend = DevWheel.ShowPins && DevWheel.ActiveMarks.Count > 0 ? $"  <color=#F25C54>◆</color> Marks ({DevWheel.ActiveMarks.Count})" : "";
+            string markLegend = DevWheel.ToolsVisible && DevWheel.ActiveMarks.Count > 0 ? $"  <color=#F25C54>◆</color> Marks ({DevWheel.ActiveMarks.Count})" : "";
             GUI.Label(new Rect(modal.x + 18f, modal.yMax - 30f, sideW + 40f, 20f),
                 $"<color=#FFFFFF>▲</color> You  <color=#38D9C0>●</color> Cars  <color=#F5A623>◆</color> Landmarks{markLegend}", sSmall);
 
@@ -785,7 +785,7 @@ namespace AlliantTower
                 }
 
                 // Dev Wheel scenery marks
-                if (DevWheel.ShowPins)
+                if (DevWheel.ToolsVisible)
                 {
                     var marks = DevWheel.ActiveMarks;
                     for (int i = 0; i < marks.Count; i++)
@@ -864,7 +864,7 @@ namespace AlliantTower
                 "<color=#F5A623>F6</color>                     Cycle Time of Day (Midday / Dusk)",
                 "<color=#F5A623>M / F1 / Esc</color>           Map & Fast Travel / Hide HUD / Menu",
                 "<color=#F25C54>Middle Click (Hold/Tap)</color> Dev Scenery Wheel & Note",
-                "<color=#F25C54>F8</color>                     Toggle Dev Mark Pins",
+                "<color=#F25C54>F8</color>                     Show / Hide Dev Tools (wheel, pins)",
             };
             foreach (var ln in lines)
             {
