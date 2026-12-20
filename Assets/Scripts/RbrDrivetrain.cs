@@ -44,6 +44,44 @@ namespace CedarRally
         bool revCutActive;
         float blipTimer;
 
+        internal PowertrainSnapshot CaptureState() => new PowertrainSnapshot
+        {
+            Phase = (byte)shiftPhase,
+            EngineOmega = this.EngineOmega,
+            ClutchEngagement = this.ClutchEngagement,
+            TurboBoost = this.TurboBoost,
+            IsRevLimiting = this.IsRevLimiting,
+            ShiftCutPulse = this.ShiftCutPulse,
+            EffectiveThrottleLoad = this.EffectiveThrottleLoad,
+            CurrentGear = this.CurrentGear,
+            Reverse = this.Reverse,
+            targetGear = this.targetGear,
+            shiftTimer = this.shiftTimer,
+            autoShiftCooldown = this.autoShiftCooldown,
+            revLimitClock = this.revLimitClock,
+            revCutActive = this.revCutActive,
+            blipTimer = this.blipTimer,
+        };
+
+        internal void RestoreState(in PowertrainSnapshot state)
+        {
+            shiftPhase = (ShiftPhase)state.Phase;
+            EngineOmega = state.EngineOmega;
+            ClutchEngagement = state.ClutchEngagement;
+            TurboBoost = state.TurboBoost;
+            IsRevLimiting = state.IsRevLimiting;
+            ShiftCutPulse = state.ShiftCutPulse;
+            EffectiveThrottleLoad = state.EffectiveThrottleLoad;
+            CurrentGear = state.CurrentGear;
+            Reverse = state.Reverse;
+            targetGear = state.targetGear;
+            shiftTimer = state.shiftTimer;
+            autoShiftCooldown = state.autoShiftCooldown;
+            revLimitClock = state.revLimitClock;
+            revCutActive = state.revCutActive;
+            blipTimer = state.blipTimer;
+        }
+
         // Cached parameters
         float idleRpm = 1000f;
         float rpmLimit = 8000f;

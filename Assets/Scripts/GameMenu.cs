@@ -29,6 +29,8 @@ namespace AlliantTower
 
         // Display settings state
         bool displayPage;
+        bool networkPage;
+        static CedarRally.SessionManager session;
         List<Vector2Int> resolutions = new List<Vector2Int>();
         int selResIdx;
         int selModeIdx; // 0 = Fullscreen, 1 = Borderless, 2 = Windowed
@@ -49,6 +51,7 @@ namespace AlliantTower
 
         void Awake()
         {
+            session = gameObject.AddComponent<CedarRally.SessionManager>();
             uiFont = null; // use Unity built-in LegacyRuntime font (guaranteed crisp in standalone builds)
             BuildResolutionList();
             LoadSavedDisplay();
@@ -138,17 +141,20 @@ namespace AlliantTower
                 if (DevWheel.Open) { DevWheel.Cancel(); return; }
                 if (GameHUD.MapOpen) { GameHUD.MapOpen = false; return; }
                 if (Open && displayPage) { displayPage = false; return; }
+                if (Open && networkPage) { if (!session.Back()) networkPage = false; return; }
                 Show(!Open);
                 if (Open) { displayPage = false; SyncDisplaySelection(); }
             }
         }
 
+        public void ShowNetwork() { displayPage = false; networkPage = true; Show(true); }
+
         public static void Show(bool open)
         {
             Open = open;
             if (open) { GameHUD.MapOpen = false; DevWheel.Cancel(); }
-            Time.timeScale = open ? 0 : 1;
-            AudioListener.pause = open;
+            Time.timeScale = open && !(session && session.Active) ? 0 : 1;
+            AudioListener.pause = open && !(session && session.Active);
         }
 
         void EnsureStyles()
@@ -180,7 +186,8 @@ namespace AlliantTower
             // Dimmed backdrop
             GameHUD.DrawRect(new Rect(0, 0, sw, sh), new Color(0.02f, 0.03f, 0.05f, 0.72f));
 
-            float mw = displayPage ? 380f : 330f, mh = displayPage ? 350f : 520f;
+            bool browser = networkPage && !displayPage && session.Browsing;
+            float mw = displayPage ? 380f : browser ? 760f : 330f, mh = displayPage ? 350f : 566f;
             var modal = new Rect((sw - mw) * 0.5f, (sh - mh) * 0.5f, mw, mh);
             GameHUD.DrawRect(modal, ColGlass);
             GameHUD.DrawOutline(modal, ColBorder, 1f);
@@ -191,7 +198,7 @@ namespace AlliantTower
             // Header
             GUI.Label(new Rect(x, y, bw, 32f), "CR<color=#F5A623>BOOM</color>", sBrand);
             y += 30f;
-            GUI.Label(new Rect(x, y, bw, 16f), displayPage ? "DISPLAY & VIDEO SETTINGS" : "CEDAR RAPIDS DESTRUCTION SANDBOX", sSub);
+            GUI.Label(new Rect(x, y, bw, 16f), displayPage ? "DISPLAY & VIDEO SETTINGS" : browser ? "SERVER BROWSER" : "CEDAR RAPIDS DESTRUCTION SANDBOX", sSub);
             y += 28f;
             GameHUD.DrawRect(new Rect(x, y, bw, 1f), ColBorder);
             y += 14f;
@@ -202,14 +209,23 @@ namespace AlliantTower
                 return;
             }
 
+            if (networkPage)
+            {
+                if (browser) session.DrawBrowser(this, new Rect(x, y, bw, 410));
+                else session.Draw(new Rect(x, y, bw, 410));
+                if (MenuButton(new Rect(x, y + 416, bw, 38), "BACK", false) && !session.Back()) networkPage = false;
+                return;
+            }
             // Primary actions
             if (MenuButton(new Rect(x, y, bw, 40f), "RESUME", true)) Show(false);
             y += 48f;
+            if (MenuButton(new Rect(x, y, bw, 38f), session.Active ? "PLAYERS & SESSION" : "MULTIPLAYER", false)) networkPage = true;
+            y += 46f;
             if (MenuButton(new Rect(x, y, bw, 38f), "FAST TRAVEL MAP  (M)", false)) { Show(false); GameHUD.MapOpen = true; }
             y += 46f;
             if (MenuButton(new Rect(x, y, bw, 38f), "DISPLAY SETTINGS", false)) { SyncDisplaySelection(); displayPage = true; }
             y += 46f;
-            if (MenuButton(new Rect(x, y, bw, 38f), "RESTART CITY", false)) { Show(false); SceneManager.LoadScene(SceneManager.GetActiveScene().name); }
+            if (!session.Active && MenuButton(new Rect(x, y, bw, 38f), "RESTART CITY", false)) { Show(false); SceneManager.LoadScene(SceneManager.GetActiveScene().name); }
             y += 50f;
 
             // Settings divider
@@ -287,7 +303,7 @@ namespace AlliantTower
                 displayPage = false;
         }
 
-        bool MenuButton(Rect r, string text, bool primary, bool danger = false)
+        internal bool MenuButton(Rect r, string text, bool primary, bool danger = false)
         {
             bool hover = r.Contains(Event.current.mousePosition);
             Color bg = primary

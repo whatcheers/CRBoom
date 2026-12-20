@@ -75,6 +75,7 @@ namespace AlliantTower
                     f.CutRenderer(building.details, 2, true);
                 building.details.enabled = false;
             }
+            foreach (var chunk in f.chunks) CedarRally.StructuralReplication.Section(building, chunk.piece);
             f.ReleaseReady();
         }
 
@@ -85,6 +86,7 @@ namespace AlliantTower
             f.priority = .45f;
             Vector3 axis = f.site.size.x > f.site.size.z ? Vector3.right : Vector3.forward;
             f.AddShell(skin, Vector3.zero, axis * .3f);
+            foreach (var chunk in f.chunks) CedarRally.StructuralReplication.Section(skin.GetComponent<Skywalk>(), chunk.piece);
             f.ReleaseReady();
         }
 
@@ -269,6 +271,7 @@ namespace AlliantTower
 
         void ReleaseReady()
         {
+            if (CedarRally.SessionManager.IsReplica) return;
             foreach (var chunk in chunks)
             {
                 var piece = chunk.piece;

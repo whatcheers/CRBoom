@@ -14,7 +14,7 @@ namespace CedarRally.EditorTools
         const float CarSpacing = 80;
 
         // The other cars get the same paint job in another color. White has no hue, so it is marked by -1
-        static readonly (string name, float hue)[] Paints = { ("Blue", 0), ("Red", 0), ("White", -1), ("Green", .37f), ("Orange", .07f), ("Purple", .78f) };
+        static readonly (string name, float hue)[] Paints = { ("Blue", 0), ("Red", 0), ("White", -1), ("Green", .37f), ("Orange", .07f), ("Purple", .78f), ("Yellow", .15f), ("Cyan", .51f) };
 
         [MenuItem("Tools/Cedar Rally/Add Cars And Player")]
         public static void AddCarsAndPlayer()
@@ -35,7 +35,7 @@ namespace CedarRally.EditorTools
                 var first = AddCar(data, 0);
                 typeof(RallyCar).GetMethod("Start", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(first, null);
                 var spots = FindRoad(start, first, Paints.Length);
-                if (spots.Count == 0) throw new System.Exception("No drivable road found near " + start);
+                if (spots.Count < Paints.Length) throw new System.Exception($"Only {spots.Count} of {Paints.Length} drivable road spots found near {start}");
                 for (int i = 0; i < spots.Count; i++)
                 {
                     var car = i == 0 ? first : AddCar(data, i);

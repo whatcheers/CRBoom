@@ -24,6 +24,7 @@ namespace AlliantTower
 
         void Update()
         {
+            if (CedarRally.SessionManager.IsReplica) return;
             if (fallen || Time.time < nextCheck) return;
             nextCheck = Time.time + Random.Range(.15f, .25f);
             if (carriedBy && carriedBy.distant) { FallDistant(); return; }
@@ -51,6 +52,7 @@ namespace AlliantTower
 
         public void TakeDamage(float amount, Vector3 push)
         {
+            if (CedarRally.SessionManager.IsReplica) return;
             health -= amount;
             if (health <= 0) Fall(push);
         }
@@ -59,6 +61,7 @@ namespace AlliantTower
         {
             if (fallen) return;
             fallen = distant = true;
+            CedarRally.StructuralReplication.Bridge(this, true);
             GetComponent<MeshCollider>().enabled = false;
             SummitFracture.DropSpan(GetComponent<MeshRenderer>());
             enabled = false;
@@ -68,6 +71,7 @@ namespace AlliantTower
         {
             if (fallen) return;
             fallen = true;
+            CedarRally.StructuralReplication.Bridge(this, false);
             var source = new CutSource(GetComponent<MeshFilter>().sharedMesh, transform.localToWorldMatrix);
             var polys = new List<CutPolygon>();
             float c4 = 0, s4 = 0;
@@ -130,6 +134,7 @@ namespace AlliantTower
             var piece = go.AddComponent<Piece>();
             piece.kind = PieceKind.Slab;
             piece.ownsMesh = true;
+            CedarRally.StructuralReplication.Section(this, piece);
             piece.Break(push + Random.insideUnitSphere * .5f);
         }
     }

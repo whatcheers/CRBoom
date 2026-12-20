@@ -1,11 +1,12 @@
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using CedarRally;
 using UnityEngine.SceneManagement;
 
 namespace AlliantTower
 {
-    /// <summary>Left click sticks a charge on the building, F sets them off in the order placed. On foot it goes where the crosshair points. While flying, Space sets them off too, and R starts over.</summary>
+    /// <summary>Left click sticks a charge on the building, F sets them off in the order placed. On foot it goes where the crosshair points. While flying, Space sets them off too, and R starts over in single player.</summary>
     [DefaultExecutionOrder(70)] // Read weapon selection after Weapons.Update.
     public class ChargePlacer : MonoBehaviour
     {
@@ -15,13 +16,11 @@ namespace AlliantTower
         public Material chargeMaterial;
         public float secondsBetweenBlasts = .06f;
 
-        public int ArmedCount => charges.Count;
+        public int ArmedCount => SessionManager.IsReplica ? NetworkWeapons.LocalCharges : Player.Instance ? Player.Instance.Charges.Count : standalone.Count;
 
         FlyCamera fly;                                                            // switched off while walking or driving
         bool Flying => !fly || fly.enabled;
-        static CedarRally.Player Walker => CedarRally.Player.Instance && CedarRally.Player.Instance.Now != CedarRally.Player.State.InCar ? CedarRally.Player.Instance : null;
-
-        readonly List<Explosive> charges = new List<Explosive>();
+        readonly List<Explosive> standalone = new();
 
         void Awake()
         {
@@ -33,30 +32,51 @@ namespace AlliantTower
 
         void Update()
         {
-            if (GameMenu.Open || GameHUD.BlocksGameplay || Walker && Walker.Now == CedarRally.Player.State.Artillery) return;
-            charges.RemoveAll(c => !c);                                           // gone along with the debris it was stuck to
-            if (CedarRally.Weapons.Holstered) return;
-            if (Input.GetMouseButtonDown(0) && !Input.GetMouseButton(1) && CedarRally.Weapons.UsingCharges) Place();
-            if ((Input.GetKeyDown(KeyCode.F) || Flying && Input.GetKeyDown(KeyCode.Space)) && charges.Count > 0)
+            bool blocked = GameMenu.Open || GameHUD.BlocksGameplay;
+            if (!Player.Instance && !blocked)
+                Process(null, LocalPlayerInput.Read(0), standalone);
+            foreach (var owner in PlayerRegistry.ConnectedPlayers)
+            {
+                if (!owner || !owner.IsLocal || blocked) continue;
+                Process(owner, owner.Command, owner.Charges);
+            }
+            if (!SessionManager.Online && !blocked && Flying && LocalPlayerInput.Restart)
+                SceneManager.LoadScene(SceneManager.GetActiveScene().name);
+        }
+
+        void Process(Player owner, PlayerCommand command, List<Explosive> charges)
+        {
+            charges.RemoveAll(c => !c);
+            if (owner && (owner.Now == Player.State.Artillery || !owner.Loadout || owner.Loadout.IsHolstered)) return;
+            bool flying = owner ? owner.Flying : Flying;
+            if (command.Fire && !command.Zoom && (!owner || owner.Loadout.Now == Weapon.Charges))
+            {
+                if (owner && owner.Aiming)
+                {
+                    var view = owner.GetComponent<PlayerCamera>();
+                    Place(new Ray(view.Eye + view.Look * view.Reach, view.Look), charges, owner);
+                }
+                else if ((!owner || owner.IsLocal) && (flying || owner && owner.Now == Player.State.InCar))
+                    Place(cam.ScreenPointToRay(command.Pointer), charges, owner);
+            }
+            if ((command.Detonate || flying && command.Jump) && !NetworkWeapons.Detonate()) Trigger(charges);
+        }
+
+        internal void Trigger(List<Explosive> charges)
+        {
+            if (charges.Count > 0)
             {
                 StartCoroutine(Blast(charges.ToArray()));
                 charges.Clear();
             }
-            if (Flying && Input.GetKeyDown(KeyCode.R)) SceneManager.LoadScene(SceneManager.GetActiveScene().name);
         }
 
-        void Place()
+        internal void Place(Ray aim, List<Explosive> charges, Player owner)
         {
-            Ray aim = cam.ScreenPointToRay(Input.mousePosition);
-            if (!Flying && Walker)
-            {
-                if (!Walker.Aiming) return;
-                aim = cam.ViewportPointToRay(new Vector3(.5f, .5f));
-                aim.origin += aim.direction * Walker.GetComponent<CedarRally.PlayerCamera>().Reach;
-            }
+            if (NetworkWeapons.Request(false, aim)) return;
             if (!Physics.Raycast(aim, out var hit, 1500f)) return;
             if (hit.collider.TryGetComponent(out Piece piece)) { if (piece.Structure) structure = piece.Structure; }
-            else if (!hit.collider.GetComponent<BreakableBuilding>() && !hit.collider.GetComponent<Skywalk>()) return;
+            else if (!hit.collider.GetComponent<BreakableBuilding>() && !hit.collider.GetComponent<Skywalk>() && !hit.collider.GetComponentInParent<RallyCar>()) return;
             var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
             DestroyImmediate(go.GetComponent<Collider>());
             go.name = "Charge";
@@ -66,6 +86,7 @@ namespace AlliantTower
             go.transform.SetParent(hit.transform, true);                          // rides along if its piece comes loose
             var charge = go.AddComponent<Explosive>();
             charges.Add(charge);
+            NetworkWeapons.TrackShot(go.transform, owner, true);
             foreach (var near in Physics.OverlapSphere(go.transform.position, charge.radius))
                 if (near.TryGetComponent(out BreakableBuilding building)) building.Prepare();   // so it is split by the time Space is pressed
         }

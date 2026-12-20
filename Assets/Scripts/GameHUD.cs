@@ -207,6 +207,7 @@ namespace AlliantTower
             bool driving = player && !flying && player.Now == Player.State.InCar && player.Car;
 
             DrawCompass(sw, refPos, refYaw);
+            MultiplayerHUD.Draw(cam, sw, sh);
             if (player && player.Now == Player.State.Artillery)
             {
                 DrawGun(sw, sh, player.Gun, cam);
@@ -334,7 +335,7 @@ namespace AlliantTower
 
             // Header: Citywide destruction summary
             GUI.Label(new Rect(x, y, 140f, 18f), "CRBOOM", sTitle);
-            int debris = DebrisManager.Instance ? DebrisManager.Instance.Count : 0;
+            int debris = SessionManager.IsReplica ? StructuralReplication.LooseCount : DebrisManager.Instance ? DebrisManager.Instance.Count : 0;
             GUI.Label(new Rect(x + 100f, y, w - 100f, 18f), $"<color=#A3B5CC>DEBRIS</color> {debris}", sBoldRight);
             y += 22f;
 
@@ -435,6 +436,7 @@ namespace AlliantTower
                     }
                 }
 
+                MultiplayerHUD.Map(mapRect, view, false);
                 // Player rotated arrow
                 var pSp = toScreen(pos.x, pos.z);
                 if (pSp.HasValue)
@@ -706,7 +708,7 @@ namespace AlliantTower
             // Top bar
             GUI.Label(new Rect(modal.x + 18f, modal.y + 12f, 400f, 24f), "CEDAR RAPIDS  ·  GIS MAP & FAST TRAVEL", sTitle);
             GUI.Label(new Rect(modal.x + modal.width - 280f, modal.y + 14f, 220f, 20f),
-                "<color=#A3B5CC>Click map or landmark to travel</color>", sBoldRight);
+                SessionManager.AllowTravel ? "<color=#A3B5CC>Click map or landmark to travel</color>" : "Fast travel disabled by host", sBoldRight);
             if (DrawStyledButton(new Rect(modal.xMax - 46f, modal.y + 10f, 34f, 26f), "✕", false, true))
                 MapOpen = false;
 
@@ -795,6 +797,7 @@ namespace AlliantTower
                     }
                 }
 
+                MultiplayerHUD.Map(mapRect, world, true);
                 // Player
                 if (player)
                 {

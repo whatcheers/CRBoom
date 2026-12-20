@@ -269,36 +269,7 @@ namespace AlliantTower
                         float yaw = (tint / 255f) * Mathf.PI * 2f;
                         var pos = new Vector3(x, y, z);
 
-                        // Guard against LiDAR wall-hit artifacts next to tall downtown buildings (tall & super skinny)
-                        if (arch != 2 && h > 10.5f && rad < h * 0.28f)
-                        {
-                            h = Mathf.Clamp(rad * 3.1f, 5.2f, 8.6f);
-                            arch = 3;
-                        }
-
-                        // Enforce natural Midwest tree proportions so no tree ever stretches into a skinny pencil
-                        float sx, sy;
-                        if (arch == 2) // Conifer / Spruce
-                        {
-                            sy = Mathf.Clamp(h / 9.2f, 0.50f, 2.25f);
-                            sx = Mathf.Clamp(rad / 2.5f, sy * 0.68f, sy * 1.15f);
-                        }
-                        else if (arch == 3) // Young ReLeaf street tree
-                        {
-                            sy = Mathf.Clamp(h / 6.2f, 0.55f, 1.35f);
-                            sx = Mathf.Clamp(rad / 2.1f, sy * 0.78f, sy * 1.22f);
-                        }
-                        else if (arch == 0) // Mature Broad Shade Tree (Bur Oak / Silver Maple)
-                        {
-                            sy = Mathf.Clamp(h / 9.6f, 0.75f, 2.20f);
-                            sx = Mathf.Clamp(rad / 3.9f, sy * 0.80f, sy * 1.28f);
-                        }
-                        else // Street / Park Tree (Linden / Maple / Locust)
-                        {
-                            sy = Mathf.Clamp(h / 8.8f, 0.65f, 1.85f);
-                            sx = Mathf.Clamp(rad / 3.1f, sy * 0.78f, sy * 1.22f);
-                        }
-
+                        var treeScale = TreeScale(ref arch, ref h, rad);
                         trees[kept] = new TreeItem
                         {
                             Pos = pos,
@@ -307,7 +278,7 @@ namespace AlliantTower
                             Arch = (byte)Mathf.Min(arch, 3),
                             TintSeed = tint,
                             YawRad = yaw,
-                            Matrix = Matrix4x4.TRS(pos, Quaternion.Euler(0f, yaw * Mathf.Rad2Deg, 0f), new Vector3(sx, sy, sx)),
+                            Matrix = Matrix4x4.TRS(pos, Quaternion.Euler(0f, yaw * Mathf.Rad2Deg, 0f), treeScale),
                             FoliageColor = ComputeTreeTint(arch, tint)
                         };
                         GetOrCreateCell(pos).Trees.Add(kept);
@@ -445,6 +416,41 @@ namespace AlliantTower
         // =========================================================================
         // 2. Render loop: Frustum + Distance Culling + GPU Instancing
         // =========================================================================
+        public static Vector3 TreeScale(ref byte arch, ref float h, float rad)
+        {
+            // Guard against LiDAR wall-hit artifacts next to tall downtown buildings (tall & super skinny)
+            if (arch != 2 && h > 10.5f && rad < h * 0.28f)
+            {
+                h = Mathf.Clamp(rad * 3.1f, 5.2f, 8.6f);
+                arch = 3;
+            }
+
+            // Enforce natural Midwest tree proportions so no tree ever stretches into a skinny pencil
+            float sx, sy;
+            if (arch == 2) // Conifer / Spruce
+            {
+                sy = Mathf.Clamp(h / 9.2f, 0.50f, 2.25f);
+                sx = Mathf.Clamp(rad / 2.5f, sy * 0.68f, sy * 1.15f);
+            }
+            else if (arch == 3) // Young ReLeaf street tree
+            {
+                sy = Mathf.Clamp(h / 6.2f, 0.55f, 1.35f);
+                sx = Mathf.Clamp(rad / 2.1f, sy * 0.78f, sy * 1.22f);
+            }
+            else if (arch == 0) // Mature Broad Shade Tree (Bur Oak / Silver Maple)
+            {
+                sy = Mathf.Clamp(h / 9.6f, 0.75f, 2.20f);
+                sx = Mathf.Clamp(rad / 3.9f, sy * 0.80f, sy * 1.28f);
+            }
+            else // Street / Park Tree (Linden / Maple / Locust)
+            {
+                sy = Mathf.Clamp(h / 8.8f, 0.65f, 1.85f);
+                sx = Mathf.Clamp(rad / 3.1f, sy * 0.78f, sy * 1.22f);
+            }
+
+            return new Vector3(sx, sy, sx);
+        }
+
         void Update()
         {
             if (!dataLoaded) return;
@@ -458,6 +464,7 @@ namespace AlliantTower
                 if (old.Go) Destroy(old.Go);
             }
 
+            if (!SystemInfo.supportsInstancing) return;
             Vector3 camPos = cachedCam.transform.position;
             GeometryUtility.CalculateFrustumPlanes(cachedCam, frustumPlanes);
 
@@ -540,10 +547,10 @@ namespace AlliantTower
 
             // Draw glowing streetlight bulbs & live cycling R/Y/G traffic signals!
             // 28-second cycle: 0..11s A=Green/B=Red, 11..14s A=Amber/B=Red, 14..25s A=Red/B=Green, 25..28s A=Red/B=Amber
-            float phase = Time.time % 28f;
+            float phase = SessionManager.Clock % 28f;
             Material matA = phase < 11f ? sigGreenMat : phase < 14f ? sigAmberMat : sigRedMat;
             Material matB = (phase >= 14f && phase < 25f) ? sigGreenMat : (phase >= 25f) ? sigAmberMat : sigRedMat;
-            bool flashOn = ((int)(Time.time * 2.2f) & 1) == 0;
+            bool flashOn = ((int)(SessionManager.Clock * 2.2f) & 1) == 0;
 
             for (int g = 0; g < glowBuckets.Length; g++)
             {
@@ -570,6 +577,7 @@ namespace AlliantTower
         // =========================================================================
         void FixedUpdate()
         {
+            if (SessionManager.IsReplica) return;
             if (!dataLoaded) return;
             if (cachedCars == null || Time.time > nextCarScan)
             {
@@ -654,6 +662,7 @@ namespace AlliantTower
 
         public void Blast(Vector3 center, float radius, float pushSpeed, bool summit = false)
         {
+            if (SessionManager.IsReplica) return;
             if (!dataLoaded) return;
             float reach = radius * 1.45f;
             float reachSq = reach * reach;
@@ -719,9 +728,50 @@ namespace AlliantTower
                 // Only nearby casings need rigidbodies. All outlets follow the wave.
                 if (hit.range < 125)
                     BreakProp(hit.index, (p - origin).normalized * 10 + Vector3.up * 9, true);
-                else props[hit.index].Broken = true;
+                else
+                {
+                    props[hit.index].Broken = true;
+                    StructuralReplication.City(hit.index, false, null);
+                }
                 SummitAftermath.Geyser(p);
                 --remaining;
+            }
+        }
+
+        internal bool Ready => dataLoaded;
+
+        internal bool BreakNearestProp(Vector3 center, float maxRadius, out Vector3 propPos)
+        {
+            propPos = default;
+            if (!dataLoaded || props == null) return false;
+            int best = -1;
+            float bestSq = maxRadius * maxRadius;
+            for (int i = 0; i < props.Length; i++)
+            {
+                if (props[i].Broken) continue;
+                float sq = (props[i].Pos - center).sqrMagnitude;
+                if (sq < bestSq) { bestSq = sq; best = i; }
+            }
+            if (best < 0) return false;
+            propPos = props[best].Pos;
+            BreakProp(best, Vector3.up * 5f + Vector3.right * 3f);
+            return true;
+        }
+
+        internal void ReplicaObject(int idx, bool tree, bool expired, float age)
+        {
+            if (!dataLoaded) return;
+            if (tree)
+            {
+                if (trees == null || idx < 0 || idx >= trees.Length || trees[idx].Broken) return;
+                if (expired) trees[idx].Broken = true;
+                else BreakTree(idx, Vector3.zero);
+            }
+            else
+            {
+                if (props == null || idx < 0 || idx >= props.Length || props[idx].Broken) return;
+                if (expired) props[idx].Broken = true;
+                else BreakProp(idx, Vector3.zero, age > 19f);
             }
         }
 
@@ -756,6 +806,7 @@ namespace AlliantTower
             rb.angularVelocity = Vector3.Cross(Vector3.up, launchVel.normalized) * 5.5f + UnityEngine.Random.insideUnitSphere * 3.5f;
 
             EnqueueBroken(go, 24f);
+            StructuralReplication.City(idx, false, go);
         }
 
         void BreakTree(int idx, Vector3 launchVel)
@@ -793,6 +844,7 @@ namespace AlliantTower
             rb.angularVelocity = Vector3.Cross(Vector3.up, launchVel.normalized) * 2.8f + UnityEngine.Random.insideUnitSphere * 1.4f;
 
             EnqueueBroken(go, 28f);
+            StructuralReplication.City(idx, true, go);
         }
 
         void EnqueueBroken(GameObject go, float lifetime)

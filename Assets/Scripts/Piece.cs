@@ -44,11 +44,32 @@ namespace AlliantTower
         public StructureGraph Structure => IsFragment ? Wall.Graph : Graph;       // the building it belongs to
         public FloorMesh FloorMesh { get; set; }
         public int Index { get; set; }
+        internal int FragmentIndex;
+        internal ulong NetworkKey;
+
+        internal void ApplyReplica(bool gone)
+        {
+            if (!IsBroken)
+            {
+                if (FloorMesh) FloorMesh.Unmerge();
+                if (IsFragment) transform.SetParent(transform.parent.parent, true);
+                IsBroken = true;
+                if (IsFragment) Wall.ReplicaFragment(this);
+                else if (Graph) Graph.CountReplica(this);
+            }
+            if (gone)
+            {
+                Box.enabled = false;
+                if (IsFragment) transform.localScale = Vector3.zero;
+                else gameObject.SetActive(false);
+            }
+        }
 
         void Awake() { Box = GetComponent<BoxCollider>(); }
 
         public void TakeDamage(float amount, Vector3 push)
         {
+            if (CedarRally.SessionManager.IsReplica) return;
             if (IsBroken) return;
             damage += amount;
             if (damage >= maxHealth) Break(push);
@@ -57,6 +78,7 @@ namespace AlliantTower
         /// <summary>Turns the piece into loose debris moving at roughly the given velocity.</summary>
         public void Break(Vector3 push)
         {
+            if (CedarRally.SessionManager.IsReplica) return;
             if (IsBroken) return;
             IsBroken = true;
             if (FloorMesh) FloorMesh.Unmerge();
@@ -68,6 +90,7 @@ namespace AlliantTower
 
         public void ReleaseSummit(Vector3 velocity, Vector3 angularVelocity, float priority)
         {
+            if (CedarRally.SessionManager.IsReplica) return;
             if (IsBroken) return;
             IsBroken = true;
             SummitDebris = true;
@@ -77,6 +100,7 @@ namespace AlliantTower
 
         void Loosen(Vector3 push, Vector3? spin = null)
         {
+            CedarRally.StructuralReplication.Detached(this);
             if (IsFragment) Wall.FragmentBroke(this);
             var debris = DebrisManager.Instance;
             if (debris && !SummitDebris) debris.ThawAround(Box.bounds);
@@ -125,6 +149,7 @@ namespace AlliantTower
         /// <summary>Taken away by the debris cap.</summary>
         public void Remove()
         {
+            CedarRally.StructuralReplication.Gone(this);
             Box.enabled = false;
             if (IsFragment && Wall)
             {
@@ -189,6 +214,7 @@ namespace AlliantTower
 
         void OnDestroy()
         {
+            CedarRally.StructuralReplication.Gone(this);
             if (ownsMesh && TryGetComponent(out MeshFilter f)) Destroy(f.sharedMesh);
         }
     }

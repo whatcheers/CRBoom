@@ -13,7 +13,7 @@ namespace CedarRally
     /// and full NGP ControlUnit auto-shift logic.
     /// </summary>
     [RequireComponent(typeof(Rigidbody))]
-    public class RallyCar : MonoBehaviour
+    public partial class RallyCar : MonoBehaviour
     {
         // PhysX supplies the actual collision impulse. Engine damage persists until the car is reset.
         public float DebrisDamage { get; private set; }
@@ -284,7 +284,7 @@ namespace CedarRally
 
         void Update()
         {
-            if (!playerControl) return;
+            if (!playerControl || Replica || ScriptedInput != null) return;
             if (AlliantTower.GameMenu.Open || AlliantTower.GameHUD.BlocksGameplay)
             {
                 throttle = steer = handbrake = clutch = 0f;
@@ -432,7 +432,7 @@ namespace CedarRally
                         if (cfg.hPatternKeys[g] == KeyCode.None || !Input.GetKeyDown(cfg.hPatternKeys[g])) continue;
                         if ((g == 0 || reverse) && Mathf.Abs(fwdSpeed) > 1.2f) break;
                         reverse = g == 0;
-                        drivetrain.SelectGear(Mathf.Max(1, g));
+                        requestedGear = Mathf.Max(1, g);
                         shiftCooldownTimer = cfg.shiftCooldown;
                         break;
                     }
@@ -459,7 +459,7 @@ namespace CedarRally
             {
                 // Put in neutral by shifting to 0
                 reverse = false;
-                drivetrain.SelectGear(0);
+                requestedGear = 0;
             }
 
             // ── Camera ─────────────────────────────────────────
@@ -489,20 +489,31 @@ namespace CedarRally
 
             // Car reset
             if (Input.GetKeyDown(cfg != null ? cfg.resetCarKey : KeyCode.R))
-            {
-                var t = transform;
-                t.SetPositionAndRotation(t.position + Vector3.up * 1.2f, Quaternion.Euler(0, t.eulerAngles.y, 0));
-                if (rb != null) { rb.linearVelocity = Vector3.zero; rb.angularVelocity = Vector3.zero; }
-                ResetState();
-            }
+                recover = true;
+        }
+
+        void RecoverCar()
+        {
+            var t = transform;
+            t.SetPositionAndRotation(t.position + Vector3.up * 1.2f, Quaternion.Euler(0, t.eulerAngles.y, 0));
+            if (rb != null) { rb.linearVelocity = Vector3.zero; rb.angularVelocity = Vector3.zero; }
+            ResetState();
         }
 
         void FixedUpdate()
         {
+            if (Replica) return;
             if (!initialized) InitializePhysics();
             if (physics == null || rb == null) return;
 
-            float fullDt = Time.fixedDeltaTime;
+            ++simulationTick;
+            var command = ReadCommand();
+            Simulate(command, Time.fixedDeltaTime);
+        }
+
+        void Simulate(in VehicleCommand command, float fullDt)
+        {
+            ApplyCommand(command);
             float subDt = fullDt / Substeps;
 
             // Sync manual/auto shift requests and gear state with drivetrain
@@ -1006,6 +1017,8 @@ namespace CedarRally
 
         public void ResetState()
         {
+            requestedGear = -1;
+            recover = false;
             DebrisDamage = 0f;
             reverse = shiftUp = shiftDown = false;
             tractionScale = 1f;

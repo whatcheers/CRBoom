@@ -15,6 +15,7 @@ namespace AlliantTower
 
         public void Detonate(CedarRally.PlayerWalk rocketOwner)
         {
+            if (CedarRally.SessionManager.IsReplica) { Destroy(gameObject); return; }
             Vector3 center = transform.position;
             foreach (var hit in Physics.OverlapSphere(center, radius))
                 if (hit.enabled && hit.TryGetComponent(out BreakableBuilding building))
@@ -29,13 +30,24 @@ namespace AlliantTower
             ThrowCars(center);
             if (CityLifeManager.Instance) CityLifeManager.Instance.Blast(center, radius, pushSpeed);
             if (RiverPhysics.Instance) RiverPhysics.Instance.OnExplosion(center, radius);
-            if (rocketOwner && rocketOwner.GetComponent<CedarRally.Player>().Aiming)
-                rocketOwner.RocketJump(center, radius, pushSpeed);
-            else if (CedarRally.Player.Instance) CedarRally.Player.Instance.Blast(center, radius, pushSpeed);
+            var shooter = rocketOwner ? rocketOwner.GetComponent<CedarRally.Player>() : null;
+            var jumper = shooter && shooter.Aiming ? shooter : null;
+            foreach (var player in CedarRally.PlayerRegistry.ConnectedPlayers)
+            {
+                if (!player) continue;
+                if (player == jumper) rocketOwner.RocketJump(center, radius, pushSpeed);
+                else if (CedarRally.SessionManager.AllowKnockback) player.Blast(center, radius, pushSpeed);
+            }
+            CedarRally.NetworkWeapons.Blast(center, radius, false, jumper, pushSpeed);
+            Effects(center, radius);
+            Destroy(gameObject);
+        }
+
+        internal static void Effects(Vector3 center, float radius)
+        {
             if (DustEmitter.Instance) DustEmitter.Instance.Explosion(center, radius);
             if (CameraShake.Instance) CameraShake.Instance.Shake(.9f, center);
             if (GameAudio.Instance) GameAudio.Instance.Explosion(center);
-            Destroy(gameObject);
         }
 
         void ThrowCars(Vector3 center)

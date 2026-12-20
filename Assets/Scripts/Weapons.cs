@@ -1,6 +1,5 @@
-﻿using AlliantTower;
+using AlliantTower;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 
 namespace CedarRally
 {
@@ -13,7 +12,7 @@ namespace CedarRally
     [DefaultExecutionOrder(60)]                                                   // after the camera has moved
     public class Weapons : MonoBehaviour
     {
-        public static Weapons Instance { get; private set; }
+        public static Weapons Instance => Player.Instance ? Player.Instance.Loadout : null;
         static readonly string[] Names = { "Rocket launcher", "Charges" };
 
         public float reloadSeconds = 0.6f;
@@ -22,7 +21,8 @@ namespace CedarRally
         /// <summary>The weapon in use. Someone in a car can only use charges.</summary>
         public Weapon Now => player.Now == Player.State.InCar && !player.Flying ? Weapon.Charges : selected;
         bool holstered;
-        public static bool Holstered => Instance && Instance.holstered && !Instance.player.Flying && Instance.player.Now != Player.State.InCar;
+        public bool IsHolstered => holstered && !player.Flying && player.Now != Player.State.InCar;
+        public static bool Holstered => Instance && Instance.IsHolstered;
         public static bool UsingCharges => !Holstered && (!Instance || Instance.Now == Weapon.Charges);
         public static string Label => Holstered ? "Holstered" : Instance ? Names[(int)Instance.Now] : Names[1];
         public bool Loaded => Time.time >= ready;
@@ -44,34 +44,25 @@ namespace CedarRally
         bool fire;
         BreakableBuilding watched, solid;                                         // solid: what he points at, if it is a building still in one piece
         float watchedSince;
+        Ray sight;                                                                // what Target was found along
+        const float NetworkGrace = .15f;                                          // s a client's shot may arrive ahead of the host's reload timer
         const float SplitAfter = .25f;                                            // s of taking aim at a building before it is split, ready for the hit
-
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        static void Create()
-        {
-            SceneManager.sceneLoaded -= OnSceneLoaded;
-            SceneManager.sceneLoaded += OnSceneLoaded;
-            Arm();
-        }
-
-        static void OnSceneLoaded(Scene scene, LoadSceneMode mode) => Arm();
-
-        static void Arm()
-        {
-            var p = FindAnyObjectByType<Player>();
-            if (p && !p.GetComponent<Weapons>()) p.gameObject.AddComponent<Weapons>();
-        }
 
         void Awake()
         {
-            Instance = this;
             player = GetComponent<Player>();
             view = GetComponent<PlayerCamera>();
-            cam = player.fly.GetComponentInChildren<Camera>();
+            if (player.IsLocal) cam = player.fly.GetComponentInChildren<Camera>();
             rocket = Resources.Load<Rocket>("Weapons/Rocket");
             launch = GameAudio.Clip("rocket-launch");
             launcher = gameObject.AddComponent<LauncherPose>();
             Target = transform.position + transform.forward * 50;
+        }
+
+        internal void RestoreSelection(Weapon weapon, bool stowed)
+        {
+            selected = weapon;
+            holstered = stowed;
         }
 
         public void Select(Weapon weapon)
@@ -83,24 +74,25 @@ namespace CedarRally
 
         void Update()
         {
-            if (player.Now == Player.State.Artillery || GameMenu.Open || GameHUD.BlocksGameplay || !player.keyboard) return;
+            if (player.Now == Player.State.Artillery) return;
+            var command = player.Command;
             view.Zoomed = false;
             if (player.Now == Player.State.InCar && !player.Flying) return;
-            if (player.Aiming && !player.Climbing && Input.GetKeyDown(KeyCode.Alpha3)) holstered = !holstered;
-            else if (Input.GetKeyDown(KeyCode.Alpha1)) Select(Weapon.Rockets);
-            else if (Input.GetKeyDown(KeyCode.Alpha2)) Select(Weapon.Charges);
-            else if (Input.mouseScrollDelta.y != 0) Select((Weapon)(1 - (int)selected));
-            if (Holstered || Now != Weapon.Rockets) return;
-            fire = Input.GetMouseButtonDown(0);
-            view.Zoomed = player.Aiming && Input.GetMouseButton(1);
+            if (player.Aiming && !player.Climbing && command.Holster) holstered = !holstered;
+            else if (command.Rockets) Select(Weapon.Rockets);
+            else if (command.Charges) Select(Weapon.Charges);
+            else if (command.Cycle) Select((Weapon)(1 - (int)selected));
+            if (IsHolstered || Now != Weapon.Rockets) return;
+            fire = command.Fire;
+            view.Zoomed = player.Aiming && command.Zoom;
         }
 
         void LateUpdate()
         {
             bool onFoot = !player.Flying && player.Now == Player.State.OnFoot;
-            launcher.Held = !Holstered && selected == Weapon.Rockets && player.Now != Player.State.InCar;
+            launcher.Held = !IsHolstered && selected == Weapon.Rockets && player.Now != Player.State.InCar;
             launcher.RocketIn = Loaded;
-            if (Holstered)
+            if (IsHolstered)
             {
                 watched = solid = null;
                 AimedDestructible = false;
@@ -110,14 +102,15 @@ namespace CedarRally
                 return;
             }
             if (onFoot || player.Flying) Aim(onFoot);
-            if (fire) Fire();
+            if (fire && player.IsLocal) Fire();
             fire = false;
         }
 
-        bool Aim(bool onFoot)
+        bool Aim(bool onFoot, Ray? requested = null)
         {
-            Ray ray = onFoot ? new Ray(view.Eye + view.Look * view.Reach, view.Look)   // where the view points, shaking aside
-                             : cam.ScreenPointToRay(Input.mousePosition);
+            Ray ray = requested.HasValue ? requested.Value : onFoot ? new Ray(view.Eye + view.Look * view.Reach, view.Look)   // where the view points, shaking aside
+                             : cam ? cam.ScreenPointToRay(player.Command.Pointer) : new Ray(view.Eye, view.Look);
+            sight = ray;
             bool found = Physics.Raycast(ray, out var hit, 1500f, Player.World, QueryTriggerInteraction.Ignore);
             Target = found ? hit.point : ray.GetPoint(1500);
             solid = null;
@@ -146,31 +139,38 @@ namespace CedarRally
             }
             var building = onFoot && view.Zoomed ? solid : null;
             if (building != watched) { watched = building; watchedSince = Time.time; }
-            if (watched && Time.time > watchedSince + SplitAfter) watched.Prepare();
+            if (!SessionManager.IsReplica && watched && Time.time > watchedSince + SplitAfter) watched.Prepare();
             return found;
         }
 
         /// <summary>Sends a rocket at what the crosshair points at. Returns null if there is none to send, or if it went off at once.</summary>
-        public Rocket Fire()
+        public Rocket Fire() => Fire(null);
+
+        /// <param name="requested">A client's shot. It already waited for its own launcher to come up, and the host's copy can be a moment behind.</param>
+        internal Rocket Fire(Ray? requested)
         {
-            bool onFoot = player.Aiming && launcher.Ready;
-            if (Holstered || !Loaded || Now != Weapon.Rockets || !onFoot && !player.Flying) return null;
-            ready = Time.time + reloadSeconds;
-            if (Aim(onFoot))
+            bool remote = requested.HasValue, onFoot = player.Aiming && (remote || launcher.Ready);
+            if (IsHolstered || Time.time < ready - (remote ? NetworkGrace : 0) || Now != Weapon.Rockets || !onFoot && !player.Flying) return null;
+            ready = (remote ? Mathf.Max(Time.time, ready) : Time.time) + reloadSeconds;
+            bool found = Aim(onFoot, requested);
+            bool predicted = NetworkWeapons.Request(true, sight);
+            if (!predicted && found)
                 foreach (var near in Physics.OverlapSphere(Target, rocket.radius))
                     if (near.enabled && near.TryGetComponent(out BreakableBuilding building)) building.Prepare();   // so it is in pieces sooner
             bool fused = solid;
 
-            Vector3 from = onFoot ? launcher.Nose : view.Eye + view.Look * 1.5f - player.fly.transform.up * .3f;
+            Vector3 from = onFoot && !launcher.Ready ? view.Eye + sight.direction * .8f : onFoot ? launcher.Nose : view.Eye + view.Look * 1.5f - Vector3.up * .3f;
             Vector3 way = (Target - from).normalized, ray = (Target - view.Eye).normalized;
             if (onFoot) launcher.Kick();
             if (GameAudio.Instance) GameAudio.Instance.Play(launch, from, 1, Random.Range(.96f, 1.04f), 25);
-            if (CameraShake.Instance) CameraShake.Instance.Shake(.45f, from);
+            if (player.IsLocal && CameraShake.Instance) CameraShake.Instance.Shake(.45f, from);
             if (onFoot && DustEmitter.Instance) DustEmitter.Instance.Backblast(launcher.Back, -launcher.Forward);
 
             // The tube can poke through a wall, or past what he points at: then it goes off right there
+            if (predicted) return null;
             var shot = Instantiate(rocket, from - way * Rocket.Nose, Quaternion.LookRotation(way));
             shot.name = "Rocket";
+            NetworkWeapons.TrackShot(shot.transform, player);
             if (onFoot) shot.Owner = GetComponent<PlayerWalk>();
             if (fused) shot.Fuse = Vector3.Distance(from, Target);
             Vector3 chest = onFoot ? transform.position + Vector3.up * 1.4f : view.Eye;

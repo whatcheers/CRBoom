@@ -73,13 +73,22 @@ namespace AlliantTower
                 pieces.Select(p => p.anchored).ToArray());
         }
 
-        public void OnPieceBroken(Piece p)
+        bool Count(Piece p)
         {
-            if (!solver.Remove(p.Index)) return;                                  // it was already on its way down
-            dirty = true;
+            if (solver == null || !solver.Remove(p.Index)) return false;
             TotalBrokenPieces++;
             if (!everDamaged) { everDamaged = true; DamagedBuildings++; }
             LastDamaged = this;
+            return true;
+        }
+
+        /// <summary>Keeps the HUD's numbers right on a client. The host decides what falls.</summary>
+        internal void CountReplica(Piece p) => Count(p);
+
+        public void OnPieceBroken(Piece p)
+        {
+            if (!Count(p)) return;                                                // it was already on its way down
+            dirty = true;
             if (p.kind == PieceKind.Column)
             {
                 storeys[p.floor].columnsLost++;

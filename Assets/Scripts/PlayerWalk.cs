@@ -58,12 +58,11 @@ namespace CedarRally
             steps = GameAudio.Clips("step");
         }
 
-        public void ReadKeyboard(bool active)
+        internal void SetInput(PlayerCommand command, bool active)
         {
-            float Key(KeyCode k) => Input.GetKey(k) ? 1 : 0;
-            move = active ? new Vector2(Key(KeyCode.D) - Key(KeyCode.A), Key(KeyCode.W) - Key(KeyCode.S)) : Vector2.zero;
-            run = active && Input.GetKey(KeyCode.LeftShift);
-            if (active && Input.GetKeyDown(KeyCode.Space)) jump = true;
+            move = active ? command.Move : Vector2.zero;
+            run = active && command.Run;
+            if (active && command.Jump) jump = true;
         }
 
         public void Place(Vector3 at, Vector3 speed, Vector3? newSafe = null)
@@ -107,8 +106,26 @@ namespace CedarRally
             stepping = 0;
         }
 
+        internal void ReplicaPose(Vector3 speed, bool grounded, bool climbing)
+        {
+            if (body.enabled) body.enabled = false;
+            velocity = speed;
+            travel = Vector3.ProjectOnPlane(speed, Vector3.up);
+            pace = travel.magnitude;
+            Climbing = climbing;
+            air = grounded ? 0f : .2f;
+        }
+
+        internal void Correct(Vector3 offset, Vector3 speed)
+        {
+            if (offset.sqrMagnitude > 4f) Place(transform.position + offset, speed);
+            else if (body.enabled && offset.sqrMagnitude > .0004f)
+                body.Move(Vector3.ClampMagnitude(offset * .25f, .18f));
+        }
+
         void Update()
         {
+            if (player.Replica) return;
             float dt = Time.deltaTime;
             if (dt <= 0) return;
             if (player.Now == Player.State.GettingIn) Step(dt);
@@ -156,7 +173,7 @@ namespace CedarRally
 
         bool TryClimb(float dt, Vector3 forward, bool requested)
         {
-            if (!requested || !player.Aiming || !Weapons.Holstered || RocketJumping ||
+            if (!requested || !player.Aiming || !player.Loadout || !player.Loadout.IsHolstered || RocketJumping ||
                 GetComponent<PlayerRagdoll>().Rising) return false;
 
             Vector3 feet = transform.position;
@@ -213,12 +230,12 @@ namespace CedarRally
 
         void Walk(float dt)
         {
-            if (player.keyboard && !GameMenu.Open && !GameHUD.BlocksGameplay && Input.GetKeyDown(KeyCode.T) && CanTumble)
+            if (player.Command.Tumble && CanTumble)
             {
                 Tumble();
                 return;
             }
-            bool requested = player.keyboard && move.y > 0 && Input.GetKey(KeyCode.Space);
+            bool requested = move.y > 0 && player.Command.Climb;
             if (TryClimb(dt, Quaternion.Euler(0, view.Yaw, 0) * Vector3.forward, requested)) return;
             EndClimb();
             bool wading = InWater(transform.position, out float waterY);

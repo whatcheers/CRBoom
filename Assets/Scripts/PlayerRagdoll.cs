@@ -41,7 +41,7 @@ namespace CedarRally
         Vector3 pelvisFront;
         bool faceUp;
         Transform spine, leftThigh, rightThigh, leftKnee, rightKnee;
-        float downSince, stillSince, gettingUp = -1;
+        float fellAt, downSince, stillSince, gettingUp = -1;
 
         void Awake()
         {
@@ -180,7 +180,7 @@ namespace CedarRally
         public void Fall(Vector3 velocity, bool sweptLegs)
         {
             gettingUp = -1;
-            downSince = stillSince = Time.time;
+            fellAt = downSince = stillSince = Time.time;
             GoLimp(true);
             // The whole body turns over, and every limb goes its own way a little
             Vector3 spin = Vector3.ClampMagnitude(Vector3.Cross(Vector3.up, velocity) * (sweptLegs ? -.5f : .5f), 6) + Random.insideUnitSphere;
@@ -206,11 +206,25 @@ namespace CedarRally
             walk.PoseStanding();
         }
 
+        internal Rigidbody HipsBody => parts[0];
+
+        internal void Correct(Vector3 at, Quaternion rotation, Vector3 speed, Vector3 spin)
+        {
+            Vector3 delta = at - HipsBody.position;
+            if (delta.sqrMagnitude > 1f)
+                foreach (var part in parts) part.position += delta;
+            HipsBody.rotation = Quaternion.Slerp(HipsBody.rotation, rotation, .45f);
+            HipsBody.linearVelocity = speed + Vector3.ClampMagnitude(delta * 8f, 6);
+            HipsBody.angularVelocity = spin;
+        }
+
         void FixedUpdate()
         {
-            if (player.Now == Player.State.OnFoot) LookForHits();
+            if (player.Replica) return;
+            bool hosted = SessionManager.IsReplica;                               // the host says when he is hit and when he gets up
+            if (player.Now == Player.State.OnFoot && !hosted) LookForHits();
             if (player.Now != Player.State.Down) return;
-            if (walk.FellOutOfWorld(Pelvis.position) || walk.InRiver(Pelvis.position)) { GetUp(walk.Safe); return; }
+            if (!hosted && (walk.FellOutOfWorld(Pelvis.position) || walk.InRiver(Pelvis.position))) { GetUp(walk.Safe); return; }
             if (parts[0].linearVelocity.magnitude > StillSpeed) stillSince = Time.time;
             float down = Time.time - downSince;
             // A body can come to rest draped across a gap with nothing below its hips.
@@ -218,14 +232,10 @@ namespace CedarRally
             {
                 // Give the impact and roll time to play out even after a long fall.
                 downSince = Time.time;
-                if (player.keyboard && !player.Flying && !GameMenu.Open && !GameHUD.BlocksGameplay)
-                {
-                    float Key(KeyCode key) => Input.GetKey(key) ? 1 : 0;
-                    SteerAir(new Vector2(Key(KeyCode.D) - Key(KeyCode.A), Key(KeyCode.W) - Key(KeyCode.S)));
-                }
+                if (!player.Flying) SteerAir(player.Command.Move);
                 return;
             }
-            if (down > AtLeast && (Time.time - stillSince > StillFor || down > AtMost)) GetUp(StandingRoom(Pelvis.position));
+            if (!hosted && down > AtLeast && (Time.time - stillSince > StillFor || down > AtMost)) GetUp(StandingRoom(Pelvis.position));
         }
 
         void SteerAir(Vector2 input)
@@ -290,7 +300,9 @@ namespace CedarRally
             return walk.Safe;
         }
 
-        void GetUp(Vector3 at)
+        internal float SinceFall => Time.time - fellAt;
+
+        internal void GetUp(Vector3 at)
         {
             // Keep the pose he lies in, while the object itself moves to where he will stand
             Vector3 hips = Pelvis.position, along = head.position - hips;

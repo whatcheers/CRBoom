@@ -19,9 +19,13 @@ namespace AlliantTower
             floor.transform.SetParent(building.transform, true);
             floor.AddComponent<BoxCollider>().size = new Vector3(bounds.size.x + 1, 2, bounds.size.z + 1);
             building.Collapsed = true;
+            CedarRally.StructuralReplication.Collapsed(building, origin, severity);
             shell.enabled = false;
             SummitDust.Emit(bounds.center, bounds.size.magnitude);
-            SummitFracture.Burst(building, skin, origin, Mathf.Clamp01(severity));
+            var saved = Random.state;
+            Random.InitState(building.transform.position.GetHashCode());
+            try { SummitFracture.Burst(building, skin, origin, Mathf.Clamp01(severity)); }
+            finally { Random.state = saved; }
             if (building.core && building.interior) building.interior.Swap();     // a landmark's rooms go with its skin
             return true;
         }

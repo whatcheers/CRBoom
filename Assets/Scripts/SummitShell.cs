@@ -1,4 +1,4 @@
-﻿using AlliantTower;
+using AlliantTower;
 using UnityEngine;
 
 namespace CedarRally
@@ -22,6 +22,7 @@ namespace CedarRally
             var shot = go.AddComponent<SummitShell>();
             shot.at = shot.start = from;
             shot.velocity = direction * Speed;
+            NetworkWeapons.TrackShot(go.transform, Player.Instance);
         }
 
         // The predictor and live shot sweep identical segments, independent of frame rate.

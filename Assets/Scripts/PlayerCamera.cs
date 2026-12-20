@@ -14,14 +14,16 @@ namespace CedarRally
         public float Yaw { get; set; }
         public float Pitch { get; set; } = 8;
         /// <summary>How far in front of the camera he is: a charge never sticks to something behind his back.</summary>
-        public float Reach { get; private set; }
+        // A remote eye is already at the avatar, without a chase-camera offset.
+        public float Reach => player && player.IsLocal ? cameraReach : 0f;
+        float cameraReach;
 
         public float zoomDistance = 1.5f, zoomView = .55f;                        // while aiming: m behind him, and the share of the usual field of view
         /// <summary>Weapons sets this while he takes aim.</summary>
         public bool Zoomed { get; set; }
         /// <summary>Where the view is from and which way it points, without the shaking.</summary>
-        public Vector3 Eye => player.fly.transform.position;
-        public Vector3 Look => player.fly.transform.forward;
+        public Vector3 Eye => player.Flying ? player.FlightPosition : player.IsLocal ? player.fly.transform.position : player.Position + Vector3.up * height;
+        public Vector3 Look => player.IsLocal ? player.fly.transform.forward : Quaternion.Euler(Pitch, Yaw, 0) * Vector3.forward;
 
         Camera lens;
         float usualView, zoom, tumbleView;
@@ -34,7 +36,8 @@ namespace CedarRally
             player = GetComponent<Player>();
             Yaw = transform.eulerAngles.y;
             pivot = transform.position + Vector3.up * height;
-            Reach = distance;
+            cameraReach = distance;
+            if (!player.IsLocal) return;
             lens = player.fly.GetComponentInChildren<Camera>();
             usualView = lens.fieldOfView;
         }
@@ -42,7 +45,7 @@ namespace CedarRally
         void OnDisable()
         {
             zoom = 0;
-            if (lens) lens.fieldOfView = usualView;
+            if (lens && player && player.IsLocal) lens.fieldOfView = usualView;
         }
 
         public void Face(float yaw)
@@ -54,14 +57,15 @@ namespace CedarRally
 
         void Update()
         {
-            if (GameMenu.Open || GameHUD.BlocksGameplay || !player.keyboard) return;
+            var look = player.Command.LookDelta;
             float turn = lookSpeed * Mathf.Lerp(1, zoomView, zoom);
-            Yaw += Input.GetAxisRaw("Mouse X") * turn;
-            Pitch = Mathf.Clamp(Pitch - Input.GetAxisRaw("Mouse Y") * turn, -70, 89);
+            Yaw += look.x * turn;
+            Pitch = Mathf.Clamp(Pitch - look.y * turn, -70, 89);
         }
 
         void LateUpdate()
         {
+            if (!player.IsLocal) return;
             bool down = player.Now == Player.State.Down;
             zoom = Mathf.MoveTowards(zoom, Zoomed && !down ? 1 : 0, Time.deltaTime * 6);
             lens.fieldOfView = usualView * Mathf.Lerp(1, zoomView, zoom);
@@ -77,7 +81,7 @@ namespace CedarRally
             float offset = shoulder * Mathf.InverseLerp(89, 65, Pitch) * (1 - tumbleView);
             Vector3 side = pivot + turn * Vector3.right * Free(pivot, turn * Vector3.right, offset);
             float room = Free(side, turn * Vector3.back, Mathf.Lerp(distance + 1.4f * tumbleView, zoomDistance, zoom));
-            Reach = room < Reach ? room : Mathf.Lerp(Reach, room, 1 - Mathf.Exp(-5 * Time.deltaTime));   // in at once, out slowly
+            cameraReach = room < Reach ? room : Mathf.Lerp(Reach, room, 1 - Mathf.Exp(-5 * Time.deltaTime));   // in at once, out slowly
             player.fly.transform.SetPositionAndRotation(side + turn * Vector3.back * Reach, turn);
         }
 

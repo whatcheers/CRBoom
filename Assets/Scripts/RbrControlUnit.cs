@@ -25,7 +25,7 @@ namespace CedarRally
         float[] diffLockMap;
         float diffLockSpeedMax = 70f; // km/h at which diff lock map ends
 
-        float autoShiftCooldown;
+        internal float autoShiftCooldown;
 
         public RbrControlUnit()
         {

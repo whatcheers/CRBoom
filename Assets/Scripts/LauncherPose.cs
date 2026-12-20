@@ -105,7 +105,7 @@ namespace CedarRally
 
         void LateUpdate()
         {
-            bool shown = Held && !Weapons.Holstered && player.Now != Player.State.InCar;
+            bool shown = Held && !weapons.IsHolstered && player.Now != Player.State.InCar;
             if (tube.gameObject.activeSelf != shown) tube.gameObject.SetActive(shown);
             bool up = shown && player.Now == Player.State.OnFoot && !ragdoll.Rising;
             walk.aimYaw = up && !player.Flying ? view.Yaw : (float?)null;

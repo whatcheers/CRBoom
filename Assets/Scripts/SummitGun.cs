@@ -126,18 +126,44 @@ namespace CedarRally
 
         public void Reload()
         {
-            if (Mounted && float.IsPositiveInfinity(readyAt)) readyAt = Time.time + 10;
+            if (Mounted && !NetworkWeapons.Operate(this, true)) ReloadRemote();
+        }
+
+        internal Vector3 Angles => new Vector3(traverse, Elevation, 0);
+        internal void SetAngles(Vector3 angles)
+        {
+            if (angles != Angles) Aim(angles.x - traverse, angles.y - Elevation);
+        }
+        internal void Sync(Vector3 angles, float remaining)
+        {
+            if (!Mounted) SetAngles(angles);
+            readyAt = Time.time + remaining;
+        }
+        internal void ReloadRemote()
+        {
+            if (float.IsPositiveInfinity(readyAt)) readyAt = Time.time + 10;
         }
 
         public bool Fire()
         {
             if (!Mounted || !Ready || !HasTarget) return false;
+            if (NetworkWeapons.Operate(this, false)) return true;
+            return FireRemote();
+        }
+
+        internal bool FireRemote()
+        {
+            if (!Ready || !HasTarget) return false;
             SummitShell.Launch(muzzle.position, pitch.forward);
+            Recoil();
+            return true;
+        }
+        internal void Recoil()
+        {
             readyAt = float.PositiveInfinity;
             kick = 1;
             if (GameAudio.Instance) GameAudio.Instance.Play(launch, muzzle.position, 1, .62f, 30);
             if (CameraShake.Instance) CameraShake.Instance.Shake(.55f, muzzle.position);
-            return true;
         }
 
         void Update()

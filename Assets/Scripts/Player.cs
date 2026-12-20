@@ -14,7 +14,17 @@ namespace CedarRally
         public enum State { OnFoot, GettingIn, InCar, Down, Artillery }
         public SummitGun Gun { get; private set; }
 
-        public static Player Instance { get; private set; }
+        public static Player Instance => PlayerRegistry.LocalPlayer;
+        public ulong PlayerId { get; internal set; }
+        public bool IsLocal => PlayerRegistry.LocalPlayer == this;
+        public Weapons Loadout { get; private set; }
+        public PlayerCommand Command { get; private set; }
+        uint sequence;
+        internal bool Replica;
+        internal static Player Template;
+        readonly PlayerCommandBuffer pending = new();
+        bool consumingCommands;
+        internal readonly System.Collections.Generic.List<Explosive> Charges = new();
 
         public const int Layer = 2;                                               // Ignore Raycast: charges and camera rays pass through him
         public const int World = ~(1 << Layer);                                   // everything but him
@@ -32,6 +42,16 @@ namespace CedarRally
 
         public State Now { get; private set; }
         public bool Flying { get; private set; }
+        Vector3 remoteFlight;
+        public Vector3 FlightPosition => IsLocal ? fly.transform.position : remoteFlight;
+
+        internal void SetFlight(bool active, Vector3 at)
+        {
+            if (IsLocal) return;
+            if (active) remoteFlight = at;
+            else if (Flying && !Replica) DropAtFly();
+            Flying = active;
+        }
         public RallyCar Car { get; private set; }
         public RallyCar NearCar => near;
         public RallyCar[] AllCars => cars;
@@ -54,7 +74,15 @@ namespace CedarRally
 
         void Awake()
         {
-            Instance = this;
+            PlayerRegistry.Register(this);
+            // Clone the clean rig before Awake adds runtime joints, audio and weapons.
+            if (IsLocal && !Template && FindAnyObjectByType<NetworkBootstrap>())
+            {
+                var root = new GameObject("Inactive network rig");
+                root.SetActive(false);
+                Template = Instantiate(this, root.transform);
+                Template.gameObject.SetActive(false);
+            }
             walk = GetComponent<PlayerWalk>();
             ragdoll = GetComponent<PlayerRagdoll>();
             shoulder = GetComponent<PlayerCamera>();
@@ -69,40 +97,72 @@ namespace CedarRally
 
         void Start()
         {
-            Gun = SummitGun.Install(this);
+            Loadout = GetComponent<Weapons>();
+            if (!Loadout) Loadout = gameObject.AddComponent<Weapons>();
+            if (IsLocal) Gun = SummitGun.Install(this);
             cars = FindObjectsByType<RallyCar>();
-            foreach (var c in cars) c.occupied = c.playerControl = false;
+            if (IsLocal)
+            {
+                // Scene cars default to occupied for standalone driving scenes.
+                foreach (var car in cars)
+                {
+                    bool driven = false;
+                    foreach (var player in PlayerRegistry.ConnectedPlayers)
+                        if (player && player.Car == car) { driven = true; break; }
+                    if (!driven) car.occupied = car.playerControl = false;
+                }
+            }
             Apply();
         }
 
         void OnDestroy()
         {
+            foreach (var charge in Charges) if (charge) Destroy(charge.gameObject);
+            Charges.Clear();
+            if (Car) Car.occupied = Car.playerControl = false;
+            bool local = IsLocal;
+            PlayerRegistry.Remove(this);
+            if (!local) return;
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
         }
 
         void Update()
         {
-            bool blocked = GameMenu.Open || GameHUD.BlocksGameplay;
-            bool locked = keyboard && !blocked && !Flying && Now != State.InCar;
-            Cursor.lockState = locked ? CursorLockMode.Locked : CursorLockMode.None;
-            Cursor.visible = !locked;
-            if (blocked)
-            {
-                walk.ReadKeyboard(false);
-                return;
-            }
-
+            if (Replica) return;
+            if (IsLocal && Flying && !SessionManager.AllowFlight) ToggleFly();
             if (Now != State.GettingIn) near = Now == State.OnFoot ? NearestCar() : null;
-            if (!keyboard) return;
-            if (Now != State.Artillery && Input.GetKeyDown(KeyCode.Tab)) ToggleFly();
-            if (!Flying && Input.GetKeyDown(KeyCode.E)) UseCar();
-            walk.ReadKeyboard(Aiming);
+            if (IsLocal)
+            {
+                bool blocked = GameMenu.Open || GameHUD.BlocksGameplay;
+                bool locked = keyboard && !blocked && !Flying && Now != State.InCar;
+                Cursor.lockState = locked ? CursorLockMode.Locked : CursorLockMode.None;
+                Cursor.visible = !locked;
+                if (blocked) { pending.Clear(); Simulate(default); return; }
+                if (keyboard) { Simulate(NetworkPlayer.Filter(LocalPlayerInput.Read(++sequence))); return; }
+            }
+            if (consumingCommands) Simulate(pending.Take(Time.unscaledTime));
+            else Command = default; // keyboard disabled for a script driving PlayerWalk directly
+        }
+
+        public void ApplyCommand(PlayerCommand command)
+        {
+            if (IsLocal && keyboard) return;
+            consumingCommands = true;
+            pending.Push(command, Time.unscaledTime);
+        }
+
+        void Simulate(PlayerCommand command)
+        {
+            Command = command;
+            if (IsLocal && Now != State.Artillery && command.ToggleFly) ToggleFly();
+            if (!Flying && command.Use && !NetworkPlayer.Client) UseCar();
+            walk.SetInput(command, Aiming);
         }
 
         void LateUpdate()
         {
-            if (!PlayableArea.Active) return;
+            if (Replica || !PlayableArea.Active) return;
 
             if ((Now == State.OnFoot || Now == State.Down || Now == State.GettingIn) && !PlayableArea.Contains(Position))
             {
@@ -112,10 +172,11 @@ namespace CedarRally
                 walk.Place(PlayableArea.Clamp(walk.Safe, PlayerWalk.Radius + .2f), Vector3.zero);
             }
 
+            if (!IsLocal) return;
             // Backstop the perimeter walls if a vehicle leaves the rectangle between physics steps.
             foreach (var car in cars)
             {
-                if (!car) continue;
+                if (!car || car.Replica) continue;                                // the host moves that one
                 var body = car.GetComponent<Rigidbody>();
                 Vector3 from = body.position;
                 if (PlayableArea.Contains(from)) continue;
@@ -130,6 +191,7 @@ namespace CedarRally
 
         public void ToggleFly()
         {
+            if (!IsLocal || !Flying && !SessionManager.AllowFlight) return;
             Flying = !Flying;
             if (!Flying) DropAtFly();
             Apply();
@@ -137,10 +199,10 @@ namespace CedarRally
 
         void DropAtFly()
         {
-            if (!fly) return;
-            Vector3 spot = fly.transform.position;
+            if (IsLocal && !fly) return;
+            Vector3 spot = FlightPosition;
             if (PlayableArea.Active) spot = PlayableArea.Clamp(spot, PlayerWalk.Radius + .2f);
-            float yaw = fly.transform.eulerAngles.y;
+            float yaw = IsLocal ? fly.transform.eulerAngles.y : shoulder.Yaw;
 
             // If flying just above a floor/roof, make sure feet don't clip into the surface
             if (Physics.Raycast(spot + Vector3.up * .5f, Vector3.down, out var nearHit, .75f, World, QueryTriggerInteraction.Ignore))
@@ -167,13 +229,14 @@ namespace CedarRally
             if (Now == State.Artillery) { LeaveGun(); return; }
             if (Now == State.InCar) { GetOut(); return; }
             if (Now != State.OnFoot || ragdoll.Rising) return;
-            if (Gun && Gun.InReach)
+            if (NetworkWeapons.CanMount(this))
             {
+                Gun = Player.Instance.Gun;
                 Now = State.Artillery;
                 walk.Stop();
                 Show(false);
                 shoulder.enabled = false;
-                Gun.Mount();
+                if (IsLocal) Gun.Mount();
                 return;
             }
             near = NearestCar();
@@ -185,12 +248,40 @@ namespace CedarRally
 
         void LeaveGun()
         {
-            Gun.Dismount();
+            if (IsLocal) Gun.Dismount();
             Now = State.OnFoot;
             Show(true);
             walk.Place(transform.position, Vector3.zero);
             shoulder.Face(Gun.transform.eulerAngles.y);
             Apply();
+        }
+
+        public void SetSeat(RallyCar car)
+        {
+            if (Car == car) return;
+            if (Now == State.Down) ragdoll.ResetStanding();
+            if (Now == State.Artillery) LeaveGun();
+            if (Car) Car.playerControl = false;
+            Car = car;
+            Now = car ? State.InCar : State.OnFoot;
+            Show(!car);
+            if (car) walk.Stop();
+            else walk.Place(transform.position, Vector3.zero);
+            Apply();
+        }
+
+        internal void SetArtillery(bool active)
+        {
+            if (active == (Now == State.Artillery)) return;
+            if (!active) { LeaveGun(); return; }
+            Gun = Player.Instance.Gun;
+            if (!Gun) return;
+            if (Now == State.Down) ragdoll.ResetStanding();
+            Now = State.Artillery;
+            walk.Stop();
+            Show(false);
+            shoulder.enabled = false;
+            if (IsLocal) Gun.Mount();
         }
 
         void Sit()
@@ -237,7 +328,7 @@ namespace CedarRally
             if (Now == State.Artillery) LeaveGun();
             if (Now == State.InCar) return;
             // Once per fall, from the top. A tumble she chose is silent until something hits her.
-            if (!voluntary && (Now != State.Down || voluntaryTumble)) knockedOver.Play();
+            if (IsLocal && !voluntary && (Now != State.Down || voluntaryTumble)) knockedOver.Play();
             voluntaryTumble = voluntary;
             if (Now == State.Down) { ragdoll.Push(velocity); return; }
             Now = State.Down;
@@ -269,9 +360,9 @@ namespace CedarRally
             Vector3 waist = transform.position + Vector3.up * .8f;
             foreach (var c in cars)
             {
-                if (!c || (c.transform.position - waist).sqrMagnitude > 50) continue;
+                if (!c || c.occupied || (c.transform.position - waist).sqrMagnitude > 50) continue;
                 float d = Vector3.Distance(c.GetComponent<BoxCollider>().ClosestPoint(waist), waist);
-                if (d < least && c.GetComponent<Rigidbody>().linearVelocity.magnitude < CarStopped) { best = c; least = d; }
+                if (d < least && !PlayerRegistry.Reserved(c) && c.GetComponent<Rigidbody>().linearVelocity.magnitude < CarStopped) { best = c; least = d; }
             }
             return best;
         }
@@ -285,9 +376,10 @@ namespace CedarRally
             if (Car)
             {
                 Car.occupied = true;
-                Car.playerControl = driving && keyboard;
+                Car.playerControl = IsLocal && driving && keyboard;
                 if (Flying) { Car.throttle = Car.steer = Car.handbrake = 0; Car.brake = 1; Car.reverse = false; }
             }
+            if (!IsLocal) return;
             chase.car = Car;
             chase.enabled = driving;
             shoulder.enabled = !driving && !Flying;
@@ -312,6 +404,8 @@ namespace CedarRally
 
         public bool TryTeleportTo(Vector3 targetXZ, float yaw = 0f, bool nearLandmark = false)
         {
+            if (!SessionManager.AllowTravel) return false;
+            if (IsLocal && NetworkPlayer.Client) return MultiplayerHUD.Request(targetXZ, yaw);
             var heading = Quaternion.Euler(0f, yaw, 0f);
             var area = PlayableArea.Active;
             Vector3 ground;
@@ -330,6 +424,11 @@ namespace CedarRally
             }
             if (Now == State.Artillery) LeaveGun();
 
+            if (Flying && !IsLocal)
+            {
+                remoteFlight = ground + Vector3.up * 32f;
+                return true;
+            }
             if (Flying && fly)
             {
                 fly.transform.SetPositionAndRotation(ground + Vector3.up * 32f, Quaternion.Euler(22f, yaw, 0f));

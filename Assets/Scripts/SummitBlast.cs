@@ -17,6 +17,7 @@ namespace AlliantTower
 
         public static void Detonate(Vector3 point)
         {
+            CedarRally.NetworkWeapons.Blast(point, Radius, true);
             Debug.Log($"Summit detonation {point}");
             var go = new GameObject("Summit shell impact");
             go.transform.position = point;
@@ -31,7 +32,7 @@ namespace AlliantTower
             SummitDust.StartBlast(point);
             SummitAftermath.Begin(point);
             StartCoroutine(Thunder(point));
-            StartCoroutine(Wave(point));
+            if (!CedarRally.SessionManager.IsReplica) StartCoroutine(Wave(point));
             if (!DustEmitter.Instance) return;
             cloud = gameObject.AddComponent<ParticleSystem>();
             cloud.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
@@ -99,7 +100,8 @@ namespace AlliantTower
             // Spend the fracture budget on the nearest shell first.
             distant.Sort((a, b) => a.distance.CompareTo(b.distance));
             StartCoroutine(SweepDistrict(point, distant));
-            if (CedarRally.Player.Instance) CedarRally.Player.Instance.Blast(point, PhysicsRadius, Push);
+            foreach (var player in CedarRally.PlayerRegistry.ConnectedPlayers)
+                if (player && CedarRally.SessionManager.AllowKnockback) player.Blast(point, PhysicsRadius, Push);
             if (RiverPhysics.Instance) RiverPhysics.Instance.OnExplosion(point, PhysicsRadius);
             foreach (var body in cars)
             {

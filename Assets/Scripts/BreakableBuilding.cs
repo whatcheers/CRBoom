@@ -65,6 +65,7 @@ namespace AlliantTower
         /// <summary>Sets off a blast now, or as soon as the split is done.</summary>
         public void Hit(Vector3 center, float radius, float damage, float push)
         {
+            if (CedarRally.SessionManager.IsReplica) return;
             // A baked landmark becomes queryable immediately. Queue direct hits for Update
             // so collision callbacks never fracture objects in the middle of a physics step.
             if (Collapsed) return;
@@ -168,6 +169,7 @@ namespace AlliantTower
             GetComponent<MeshCollider>().enabled = false;
             foreach (var charge in GetComponentsInChildren<Explosive>()) Restick(charge.transform);
             Ready = true;
+            CedarRally.StructuralReplication.Prepared(this);
         }
 
         void Update()

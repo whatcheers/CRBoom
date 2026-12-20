@@ -34,6 +34,7 @@ namespace CedarRally
 
         void FixedUpdate()
         {
+            if (NetworkVehicle.IsClientReplica) return;
             Vector3 v = body.linearVelocity;
             v.y = 0;
             float speed = v.magnitude;
@@ -123,6 +124,7 @@ namespace CedarRally
         // The building was not split in time: remember the blow, so the wall opens as soon as it is
         void OnCollisionEnter(Collision hit)
         {
+            if (NetworkVehicle.IsClientReplica) return;
             if (hit.contactCount == 0 || !hit.collider.TryGetComponent(out BreakableBuilding building) || building.Ready) return;
             var contact = hit.GetContact(0);
             float into = Mathf.Abs(Vector3.Dot(hit.relativeVelocity, contact.normal));

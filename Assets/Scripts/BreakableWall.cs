@@ -37,6 +37,7 @@ namespace AlliantTower
         public Material[] Materials { get; set; }                                 // same order as the mesh's submeshes
         public bool Shattered => chunks != null;
         public StructureGraph Graph => piece.Graph;
+        internal Piece ParentPiece => piece;
         /// <summary>Fragments still in place. A wall that was never hit counts as it will once it is.</summary>
         public int Holding => chunks != null ? chunks.Count(c => !c.loose) : Cut != null ? Cut.shattered.parts.Count : 20;
 
@@ -60,6 +61,7 @@ namespace AlliantTower
         /// <summary>Damage fades from the point out to the radius. Only fragments close enough come out.</summary>
         public void Hit(Vector3 point, float radius, float damage, float pushSpeed, bool blast = false)
         {
+            if (CedarRally.SessionManager.IsReplica) return;
             if (piece.IsBroken) return;
             if (!Shattered)
             {
@@ -86,10 +88,28 @@ namespace AlliantTower
                 if (!c.loose) c.piece.Break(velocity + Random.insideUnitSphere * .6f);
         }
 
-        void Shatter()
+        internal Piece NetworkFragment(int index)
+        {
+            if (!Shattered) Shatter();
+            return index >= 0 && index < chunks.Count ? chunks[index].piece : null;
+        }
+
+        /// <summary>The host cuts a wall by where it stood at that moment, so a client has to use the same spot.</summary>
+        internal void NetworkShatter(Vector3 at) { if (!Shattered) Shatter(at); }
+
+        /// <summary>Counts the wall as broken on a client once as many fragments are gone as would drop it on the host.</summary>
+        internal void ReplicaFragment(Piece fragment)
+        {
+            foreach (var c in chunks) if (c.piece == fragment) c.loose = true;
+            if (Graph && chunks.Count(c => !c.loose) < chunks.Count * HoldsAbove) Graph.CountReplica(piece);
+        }
+
+        void Shatter() => Shatter(transform.position);
+
+        void Shatter(Vector3 at)
         {
             if (piece.FloorMesh) piece.FloorMesh.Unmerge();
-            var broken = Cut != null ? Cut.shattered : new ShatteredWall(GetComponent<MeshFilter>().sharedMesh, transform.position.GetHashCode());
+            var broken = Cut != null ? Cut.shattered : new ShatteredWall(GetComponent<MeshFilter>().sharedMesh, at.GetHashCode());
             Materials ??= GetComponent<MeshRenderer>().sharedMaterials;
             var parts = broken.parts;
             rows = broken.rows;
@@ -109,6 +129,7 @@ namespace AlliantTower
                 c.piece.maxHealth = FragmentHealth;
                 c.piece.Wall = this;
                 c.piece.IsFragment = true;
+                c.piece.FragmentIndex = i + 1;
                 chunks.Add(c);
                 bones[i] = go.transform;
                 bind[i] = Matrix4x4.Translate(-f.center);
@@ -128,6 +149,7 @@ namespace AlliantTower
             r.updateWhenOffscreen = true;                                         // fragments fly far from where the wall was
             GetComponent<MeshRenderer>().enabled = false;
             piece.Box.enabled = false;
+            CedarRally.StructuralReplication.Shattered(piece);
         }
 
         public void FragmentBroke(Piece fragment)
