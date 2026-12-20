@@ -21,6 +21,7 @@ namespace CedarRally
         Transform[] joints;
         Quaternion[] rest;
         Vector3 origin, lastTravel, direction, lean;
+        Vector2 neckAngle, neckSpeed;
         float lastYaw, effort, sprint, flight, landing, duck, pivot, sway, adjustment;
 
         void BindPose()
@@ -59,6 +60,7 @@ namespace CedarRally
         {
             jumpBuffer = pace = phase = effort = sprint = flight = landing = duck = pivot = sway = adjustment = 0;
             travel = lastTravel = direction = lean = Vector3.zero;
+            neckAngle = neckSpeed = Vector2.zero;
             lastYaw = transform.eulerAngles.y;
             foreach (var l in limbs) if (l != null) l.planted = false;
         }
@@ -94,8 +96,27 @@ namespace CedarRally
                 phase = Mathf.Repeat(phase + cadence * dt * (1 - flight), 1);
                 sway = Mathf.Lerp(sway, lean.z + landing - flight * .5f, 1 - Mathf.Exp(-7 * dt));
                 adjustment = Mathf.Repeat(Time.time, 8.7f);
+                SwingHead(acceleration, dt);
             }
             Pose(dt);
+        }
+
+        void SwingHead(Vector3 acceleration, float dt)
+        {
+            // Pitch back on launch, roll away from lateral acceleration, then overshoot rest.
+            float strideBob = Mathf.Cos(phase * 4 * Mathf.PI) * effort * (1 - flight);
+            var target = new Vector2(-1.55f * acceleration.z + 23 * landing - 11 * flight + 6 * strideBob,
+                acceleration.x - 8 * pivot);
+            target = Vector2.ClampMagnitude(target, 45);
+            int steps = Mathf.CeilToInt(dt * 120);
+            float h = dt / steps;
+            for (int i = 0; i < steps; i++)
+            {
+                neckSpeed += ((target - neckAngle) * 135 - neckSpeed * 6) * h;
+                neckAngle += neckSpeed * h;
+                neckAngle.x = Mathf.Clamp(neckAngle.x, -42, 35);
+                neckAngle.y = Mathf.Clamp(neckAngle.y, -25, 25);
+            }
         }
 
         void Rotate(Transform joint, float x, float y, float z)
@@ -142,7 +163,7 @@ namespace CedarRally
             Rotate(hips, 0, 9 * step, 3 * shift);
             float pitch = 18 * sprint + 15 * lean.z + 28 * duck + 23 * landing;
             Rotate(spine, pitch, -22 * step + 13 * pivot, -10 * pivot - 12 * lean.x - 5 * shift);
-            Rotate(head, -pitch * .72f - 3 * shift, 9 * step + 7 * shift, 6 * pivot);
+            Rotate(head, -pitch * .72f - 3 * shift + neckAngle.x, 9 * step + 7 * shift, 6 * pivot + neckAngle.y);
             Rotate(hair, 6 * sway, 0, -3 * pivot);
             Rotate(necklace, -5 * sway, 0, 4 * pivot);
             Rotate(hem, -9 * sway, 0, 3 * step);

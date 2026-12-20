@@ -70,11 +70,27 @@ namespace CedarRally
             var hips = Box(Pelvis, 14, .01f, new Vector3(.30f, .18f, .20f));
             var chest = Box(Bone(Chest), 22, .09f, new Vector3(.32f, .32f, .21f));
             Join(chest, hips, Vector3.up, -15, 15, 25, 15);
-            var skull = Part(head, 5);
+            var skull = Part(head, 11);
             var ball = head.gameObject.AddComponent<SphereCollider>();
             ball.center = head.InverseTransformVector(transform.up * .10f);
             ball.radius = .128f / Mathf.Abs(head.lossyScale.x);
-            Join(skull, chest, Vector3.up, -30, 30, 30, 25);
+            // Scale after sizing the local sphere so the collision volume grows with the mesh.
+            head.localScale *= 1.3f;
+            var neck = skull.gameObject.AddComponent<ConfigurableJoint>();
+            neck.connectedBody = chest;
+            neck.axis = Local(skull, -Vector3.right);
+            neck.secondaryAxis = Local(skull, Vector3.up);
+            neck.xMotion = neck.yMotion = neck.zMotion = ConfigurableJointMotion.Locked;
+            neck.angularXMotion = neck.angularYMotion = neck.angularZMotion = ConfigurableJointMotion.Limited;
+            neck.lowAngularXLimit = new SoftJointLimit { limit = -68, bounciness = .25f };
+            neck.highAngularXLimit = new SoftJointLimit { limit = 48, bounciness = .25f };
+            neck.angularYLimit = new SoftJointLimit { limit = 42 };
+            neck.angularZLimit = new SoftJointLimit { limit = 36 };
+            neck.rotationDriveMode = RotationDriveMode.Slerp;
+            neck.slerpDrive = new JointDrive { positionSpring = 36, positionDamper = 1.55f, maximumForce = 65 };
+            neck.projectionMode = JointProjectionMode.PositionAndRotation;
+            neck.projectionDistance = .035f;
+            neck.projectionAngle = 10;
             foreach (bool left in new[] { true, false })
             {
                 var elbow = left ? LeftLowerArm : RightLowerArm;
