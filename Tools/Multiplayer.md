@@ -1,6 +1,6 @@
 # CRBoom multiplayer build & verification
 
-The [Windows build](../Build/NetworkProbe/CRBoom.exe) starts in single player. Press Escape and choose **MULTIPLAYER** for the server browser (or **PLAYERS & SESSION** once connected). Authored `Assets/DowntownWalk/DowntownWalk.unity` and `Build/CRBoom/CRBoom.exe` are kept separate from this build until promoted.
+The [Windows build](../Build/NetworkProbe/CRBoom.exe) starts in single player. Press Escape and choose **MULTIPLAYER** for the server browser (or **PLAYERS & SESSION** once connected). The shipped game (`Build/CRBoom`, packaged by `CRBoom.iss`) has the same multiplayer plus the furnished rooms. The two builds cannot join each other.
 
 Shared gameplay replication is active for players, rally cars, structural destruction, physical debris, city props/trees, weapons (rockets and sticky charges), Summit artillery, late joining, disconnect cleanup, host city restart, and multiplayer HUD/markers. Opening the Escape menu during multiplayer leaves simulation time and audio unpaused.
 
@@ -28,7 +28,7 @@ Set `CRNET_OUT` to build to another folder, such as while a copy of the game is 
 
 ## Verification scripts
 
-All scripts run from `cr-destruction/unity` against `Build/NetworkProbe/CRBoom.exe`, write per-process logs under `Build/NetworkProbe/Logs-*/`, and clean up their own processes:
+Set `CRNET_BUILD=CRBoom` to test the shipped build instead (`-Build` for Test-TwoHosts). All scripts run from `cr-destruction/unity` against `Build/NetworkProbe/CRBoom.exe`, write per-process logs under `Build/NetworkProbe/Logs-*/`, and clean up their own processes:
 
 | Script | What it verifies | Latest result |
 |---|---|---|
@@ -65,7 +65,7 @@ For Steam testing, use two Steam clients signed in to different accounts with ac
 ## Remaining items
 
 - **Two-machine Steam relay verification**: requires two separate PCs/Steam accounts; loopback tests do not prove Steam relay connectivity.
-- **Promotion to `Build/CRBoom`**: intentionally left untouched until requested.
+- **Two-PC LAN check with the shipped installer**: tests so far ran several copies on one PC.
 - **Diagnostic harness**: [NetworkTestHarness.cs](../Assets/Scripts/Networking/Diagnostics/NetworkTestHarness.cs) is inactive unless `-crLateJoinExercise` or `-crStressExercise` is passed on the command line.
 
 The [build manifest](../Library/CityManifest.json) indexes authored buildings, graphs, pieces, vehicles, and source records for vegetation and street furniture. The [world journal](../Assets/Scripts/Networking/World/WorldState.cs) retains bounded revision history and repairs out-of-sync peers with a fresh [snapshot](../Assets/Scripts/Networking/World/WorldSnapshot.cs).

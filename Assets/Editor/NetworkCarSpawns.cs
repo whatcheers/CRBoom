@@ -18,7 +18,7 @@ namespace CedarRally.EditorTools
 
         // Build callbacks can run with an inactive physics scene. Validate against
         // the loaded source beforehand, retaining only the poses, never scene objects.
-        public static void Prepare(string path)
+        public static void Prepare(string path, string builtAs = null)
         {
             prepared = null;
             var scene = SceneManager.GetSceneByPath(path);
@@ -27,7 +27,7 @@ namespace CedarRally.EditorTools
             try
             {
                 prepared = FindPoses(scene, Cars(scene));
-                preparedPath = path;
+                preparedPath = builtAs ?? path;                   // a build may use a temporary copy of the scene
             }
             finally
             {

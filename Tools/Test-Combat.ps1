@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param([ValidateRange(1,3600)][int]$TimeoutSeconds = 200)
 $ErrorActionPreference = 'Stop'
-$build = Join-Path $PSScriptRoot '..\Build\NetworkProbe'
+$build = Join-Path $PSScriptRoot ('..\Build\' + $(if ($env:CRNET_BUILD) { $env:CRNET_BUILD } else { 'NetworkProbe' }))
 $exe = (Resolve-Path -LiteralPath (Join-Path $build 'CRBoom.exe')).Path
 $logs = (New-Item -ItemType Directory -Path (Join-Path $build ("Logs-" + [guid]::NewGuid().ToString('N')))).FullName
 $instances = [System.Collections.Generic.List[object]]::new()

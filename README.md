@@ -2,7 +2,7 @@
 
 Downtown Cedar Rapids in Unity, with buildings you can blow up. It started as a demo of one breakable building, the Alliant Tower.
 
-**Version: Alpha .01.** You can walk around downtown, get in and out of six rally cars, and blow up the buildings.
+**Version: Alpha .01.** You can walk around downtown, get in and out of eight rally cars, and blow up the buildings, alone or with up to eight players on a local network.
 
 ## Play without Unity
 Run [CRBoom-Setup.exe](Release/CRBoom-Setup.exe) on 64-bit Windows with at least 5 GB free. Windows may show an unknown publisher warning because the installer is unsigned. Launch CRBoom from the Start menu or the optional desktop shortcut. To update, run a newer CRBoom-Setup.exe over the old version. Remove it from Windows Settings under Installed apps. The older ZIP contains the one-car demo.
@@ -23,12 +23,15 @@ In Unity, **Alliant Tower > Build Windows Game** writes `Build/CRBoom/`. From th
 | Left click | Fire a rocket at the crosshair (at the mouse while flying), or stick a charge on a building |
 | Hold right mouse, on foot | Take aim with the launcher |
 | F | Set off the charges. Stand back |
-| G | Swap downtown between real rooms and the older fake ones |
 | Esc | Menu: resume, restart, quit, volume |
 | Driving: WASD, Space, Shift, R | Drive, brake, handbrake, flip the car upright. Hit a wall at about 25 km/h or more to go through it |
 | Driving: C, Q/V, B | Cycle five views, look left/right, look back |
 | Driving: X/Z, N | Shift up/down in semi-auto or sequential mode, select neutral |
 | Flying: hold right mouse, WASD, Q/E, Shift, R | Look, move, down/up, faster, restart the city |
+
+## Multiplayer
+
+Up to eight players on the same network. Press **Esc** and choose **MULTIPLAYER** to see the games being hosted, and double-click one to join. To host, choose **HOST, OR JOIN BY ADDRESS**, then **Host LAN**. Allow CRBoom through Windows Firewall when asked. Everyone needs the same version of the game. Playing over the internet is not supported yet. Details are in [Tools/Multiplayer.md](Tools/Multiplayer.md).
 
 ## Mount Trashmore howitzer
 

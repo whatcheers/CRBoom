@@ -18,7 +18,7 @@ WizardStyle=modern
 Name: desktopicon; Description: "Create a desktop shortcut"
 
 [Files]
-Source: "Build\CRBoom\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "Build\CRBoom\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "Logs-*,*_BackUpThisFolder_*,*_DoNotShip"
 
 [Icons]
 Name: "{userprograms}\CRBoom"; Filename: "{app}\CRBoom.exe"; WorkingDir: "{app}"

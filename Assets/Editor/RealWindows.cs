@@ -67,9 +67,10 @@ namespace AlliantTower.EditorTools
         {
             var scene = EditorSceneManager.OpenScene(sourceScene);
             Physics.SyncTransforms();
-            Apply(Downtown());
             // Same scene name, because some scripts look for it
             const string temp = RealRooms.Folder + "/DowntownWalk.unity";
+            CedarRally.EditorTools.NetworkCarSpawns.Prepare(sourceScene, temp);    // eight cars, one per player
+            Apply(Downtown());
             EditorSceneManager.SaveScene(scene, temp, true);
             try
             {
