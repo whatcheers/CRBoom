@@ -16,6 +16,7 @@ namespace CedarRally
         /// <summary>It goes off after this many metres at the latest. Trim on a building that is being split can stop being solid while the rocket is on its way.</summary>
         public float Fuse { get; set; } = Range;
 
+        public PlayerWalk Owner { get; set; }
         float age, flown;
 
         void Start()
@@ -60,7 +61,7 @@ namespace CedarRally
             blast.radius = radius;
             blast.damage = damage;
             blast.pushSpeed = pushSpeed;
-            blast.Detonate();
+            blast.Detonate(Owner);
             Destroy(gameObject);
         }
     }

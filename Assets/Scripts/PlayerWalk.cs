@@ -1,43 +1,44 @@
-using System;
-using System.Linq;
+﻿using System;
 using AlliantTower;
 using UnityEngine;
 
 namespace CedarRally
 {
     /// <summary>Walking, running, jumping and the animations for them. Player decides when it may move.</summary>
-    [RequireComponent(typeof(CharacterController), typeof(Animation))]
-    public class PlayerWalk : MonoBehaviour
+    [RequireComponent(typeof(CharacterController), typeof(Animator))]
+    public partial class PlayerWalk : MonoBehaviour
     {
-        public const float Height = 1.8f, Radius = .3f;
-        const float HardLanding = 8.8f;                                           // m/s, a fall of about 4 m
+        public const float Height = 1.72f, Radius = .3f;
         const float VoidY = -50f;                                                 // below any ground or riverbed in the city
 
-        public float walkSpeed = 1.8f, runSpeed = 5.5f, jumpSpeed = 4.3f, turnSpeed = 12f;
-        [Tooltip("Metres covered by one loop of the clip.")]
-        public float walkStride = 1.5f, runStride = 3.4f;
-        public Transform root;                                                    // Bip01: the clips walk it forward, which is undone here
+        public float walkSpeed = 1.9f, runSpeed = 6f, jumpSpeed = 4.65f, turnSpeed = 14f;
+        [Tooltip("Metres covered by a full left/right gait cycle.")]
+        public float walkStride = 1.45f, runStride = 3.25f;
 
         [NonSerialized] public Vector2 move;                                      // right and forward as the camera sees it
         [NonSerialized] public bool run, jump;
         [NonSerialized] public float? aimYaw;                                     // set: he keeps facing about this way, and steps sideways and backwards
 
         public bool Grounded => body.enabled && body.isGrounded;
+        public bool CanTumble => player.Aiming && body.enabled && !Grounded && !Climbing
+            && air >= .08f && !GetComponent<PlayerRagdoll>().Rising;
+        public bool Climbing { get; private set; }
+        Vector3? ledge;
         public Vector3 Velocity => velocity;
         public Vector3 Safe { get; private set; }                                 // the last solid ground he stood on that cannot collapse
 
         CharacterController body;
-        AnimationState idle, walk, running;
         Player player;
         PlayerCamera view;
         Vector3 velocity;
         float pace, phase, air, nextSafe;
-        bool backwards, shuffling;
-        const float MostTwist = 60f;                                              // degrees between his legs and where he aims
-
-        const float FootUp = .16f, FootDown = .125f;                              // ankle heights in metres; it is .1 up when standing
-        Transform[] feet;
-        readonly bool[] lifted = new bool[2];
+        bool shuffling;
+        float jumpBuffer;
+        Vector3 rocketImpulse;
+        bool rocketFlight;
+        // Physics can detect flying debris before the next movement tick consumes the boost.
+        public bool RocketJumping => rocketFlight || rocketImpulse.sqrMagnitude > 0;
+        Vector3 travel;
         AudioClip[] steps;
         int lastStep;
 
@@ -52,22 +53,9 @@ namespace CedarRally
             body.minMoveDistance = 0;                                             // otherwise small steps at high frame rates are dropped
             player = GetComponent<Player>();
             view = GetComponent<PlayerCamera>();
-            idle = Use("idle", 1);
-            walk = Use("walk", 0);
-            running = Use("run", 0);
             Safe = transform.position;
-            feet = GetComponentsInChildren<Transform>().Where(t => t.name == "Bip01 L Foot" || t.name == "Bip01 R Foot").ToArray();
+            BindPose();
             steps = GameAudio.Clips("step");
-        }
-
-        AnimationState Use(string name, float weight)
-        {
-            var s = GetComponent<Animation>()[name];
-            s.wrapMode = WrapMode.Loop;
-            s.enabled = true;
-            s.weight = weight;
-            if (name != "idle") s.speed = 0;                                      // stepped by distance, so the feet do not slide
-            return s;
         }
 
         public void ReadKeyboard(bool active)
@@ -80,10 +68,15 @@ namespace CedarRally
 
         public void Place(Vector3 at, Vector3 speed, Vector3? newSafe = null)
         {
+            EndClimb();
             body.enabled = false;
             transform.position = at;
             body.enabled = true;
             velocity = speed;
+            ResetGait();
+            rocketImpulse = Vector3.zero;
+            rocketFlight = jump = false;
+            jumpBuffer = 0;
             air = 0;
             if (newSafe.HasValue)
             {
@@ -94,9 +87,13 @@ namespace CedarRally
 
         public void Stop()
         {
+            EndClimb();
             body.enabled = false;
             car = null;
-            jump = false;
+            ResetGait();
+            rocketImpulse = Vector3.zero;
+            rocketFlight = jump = false;
+            jumpBuffer = 0;
             velocity = Vector3.zero;
         }
 
@@ -116,7 +113,7 @@ namespace CedarRally
             if (dt <= 0) return;
             if (player.Now == Player.State.GettingIn) Step(dt);
             else if (player.Now == Player.State.OnFoot) Walk(dt);
-            Animate(dt);
+
         }
 
         void Step(float dt)
@@ -126,6 +123,8 @@ namespace CedarRally
             to.y = 0;
             float far = to.magnitude, go = Mathf.Min(far, 3 * dt);
             pace = go / dt;
+            travel = to.normalized * pace;
+            duck = Mathf.InverseLerp(.85f, .05f, far);
             if (far > .05f && stepping < 1.2f)
             {
                 transform.position += to / far * go;
@@ -136,19 +135,121 @@ namespace CedarRally
             atDoor();
         }
 
+        // Queue until after the ground/jump decision so either script order adds to a jump.
+        public bool RocketJump(Vector3 centre, float radius, float speed)
+        {
+            if (!body.enabled || !player.Aiming || speed <= 0) return false;
+            Vector3 away = transform.position + Vector3.up - centre;
+            float distance = away.magnitude;
+            if (distance >= radius) return false;
+            float strength = speed * (1 - Mathf.InverseLerp(1, radius, distance));
+            away.y = Mathf.Max(.35f, away.y);
+            rocketImpulse += (away.normalized + Vector3.up * .25f).normalized * strength;
+            return true;
+        }
+
+        void EndClimb()
+        {
+            Climbing = false;
+            ledge = null;
+        }
+
+        bool TryClimb(float dt, Vector3 forward, bool requested)
+        {
+            if (!requested || !player.Aiming || !Weapons.Holstered || RocketJumping ||
+                GetComponent<PlayerRagdoll>().Rising) return false;
+
+            Vector3 feet = transform.position;
+            Vector3 up = Vector3.up;
+            bool Wall(float height, out RaycastHit hit) =>
+                Physics.Raycast(feet + up * height, forward, out hit, Radius + .26f, Player.World, QueryTriggerInteraction.Ignore)
+                && Mathf.Abs(hit.normal.y) < .22f && Vector3.Dot(hit.normal, forward) < -.72f
+                && (!hit.rigidbody || hit.rigidbody.isKinematic);
+
+            Vector3 step = up * (2.4f * dt);
+            if (!ledge.HasValue)
+            {
+                if (!Wall(1f, out var wall) && !Wall(.38f, out wall)) return false;
+                forward = Vector3.ProjectOnPlane(-wall.normal, up).normalized;
+                Vector3 probe = wall.point + forward * (Radius + .12f);
+                probe.y = feet.y + 1.15f;
+                if (Player.Ground(probe, .95f, out var top) && PlayableArea.Contains(top)
+                    && Player.Clear(top + up * .06f)) ledge = top;
+                else step += forward * Mathf.Clamp(wall.distance - Radius - .02f, 0, dt);
+            }
+            if (ledge.HasValue)
+            {
+                // Lift the feet above the lip before moving across. Sweep both legs of
+                // the move with the controller so even a newly fallen beam blocks it.
+                Vector3 target = ledge.Value;
+                if (!Player.Ground(target + up * .1f, .2f, out _) || !Player.Clear(target + up * .06f)) return false;
+                Vector3 across = Vector3.ProjectOnPlane(target - feet, up);
+                if (across.magnitude < .04f || Vector3.Dot(across, forward) <= 0) return false;
+                float lift = target.y + .06f - feet.y;
+                step = lift > .002f ? up * Mathf.Min(lift, step.y) : Vector3.ClampMagnitude(across, 3f * dt);
+            }
+            Turn(forward, dt);
+            body.Move(step);
+            if (Vector3.Dot(transform.position - feet, step) < .05f * step.sqrMagnitude) return false;
+            Climbing = true;
+            velocity = travel = Vector3.zero;
+            jump = false;
+            jumpBuffer = pace = 0;
+            air = .1f;
+            return true;
+        }
+
+        public void Tumble()
+        {
+            if (CanTumble) player.Knock(velocity + rocketImpulse, voluntary: true);
+        }
+
+        // Coast without input. Keep launch speed, but don't build speed by strafing.
+        internal static Vector3 SteerAir(Vector3 flat, Vector3 input, float dt)
+        {
+            float limit = Mathf.Max(6f, flat.magnitude);
+            return Vector3.ClampMagnitude(flat + Vector3.ClampMagnitude(input, 1f) * (13f * dt), limit);
+        }
+
         void Walk(float dt)
         {
+            if (player.keyboard && !GameMenu.Open && !GameHUD.BlocksGameplay && Input.GetKeyDown(KeyCode.T) && CanTumble)
+            {
+                Tumble();
+                return;
+            }
+            bool requested = player.keyboard && move.y > 0 && Input.GetKey(KeyCode.Space);
+            if (TryClimb(dt, Quaternion.Euler(0, view.Yaw, 0) * Vector3.forward, requested)) return;
+            EndClimb();
             bool wading = InWater(transform.position, out float waterY);
             Vector2 want = Vector2.ClampMagnitude(move, 1);
             float maxSpeed = (run ? runSpeed : walkSpeed) * (wading ? 0.65f : 1f);
-            Vector3 go = Quaternion.Euler(0, view.Yaw, 0) * new Vector3(want.x, 0, want.y) * maxSpeed;
+            Vector3 input = Quaternion.Euler(0, view.Yaw, 0) * new Vector3(want.x, 0, want.y);
+            Vector3 go = input * maxSpeed;
             bool ground = body.isGrounded;
-            Vector3 flat = Vector3.MoveTowards(new Vector3(velocity.x, 0, velocity.z), go, (ground ? 22 : 5) * dt);
+            Vector3 flat = new Vector3(velocity.x, 0, velocity.z);
+            if (ground || wading)
+                flat = Vector3.MoveTowards(flat, go, runSpeed / (want.sqrMagnitude > 0 ? .25f : .18f) * dt);
+            else flat = SteerAir(flat, input, dt);
             float fall = velocity.y;
-            if (jump && air < .1f) { fall = jumpSpeed; air = .1f; }
+            jumpBuffer = jump ? .12f : Mathf.Max(0, jumpBuffer - dt);
+            if (jumpBuffer > 0 && air < .1f)
+            {
+                fall = jumpSpeed - Physics.gravity.y * dt * .5f;
+                air = .1f;
+                jumpBuffer = 0;
+            }
             else if (ground) fall = -3;                                           // a little downward keeps him on slopes and kerbs
-            else if (fall == -3) fall = 0;                                        // stepped off an edge
+
             jump = false;
+            if (rocketImpulse.sqrMagnitude > 0)
+            {
+                flat += new Vector3(rocketImpulse.x, 0, rocketImpulse.z);
+                fall = (ground ? Mathf.Max(0, fall) : fall) + rocketImpulse.y;
+                rocketImpulse = Vector3.zero;
+                rocketFlight = true;
+                air = Mathf.Max(.1f, air);
+            }
             fall += Physics.gravity.y * dt;
             if (wading && transform.position.y < waterY - 0.85f)
             {
@@ -157,38 +258,45 @@ namespace CedarRally
             }
             velocity = new Vector3(flat.x, fall, flat.z);
             bool moving = go.sqrMagnitude > .01f;
-            if (aimYaw.HasValue) TurnToAim(moving, go, aimYaw.Value, dt);
-            else { backwards = false; if (moving) Turn(go, dt); }
+            if (aimYaw.HasValue) TurnToAim(moving, aimYaw.Value, dt);
+            else if (moving) Turn(go, dt);
 
             Vector3 before = transform.position;
             if ((body.Move(velocity * dt) & CollisionFlags.Above) != 0) velocity.y = Mathf.Min(velocity.y, 0);
             Vector3 moved = (transform.position - before) / dt;
-            pace = new Vector2(moved.x, moved.z).magnitude;                       // what he really covered: no running on the spot against a wall
+            travel = new Vector3(moved.x, 0, moved.z);
+            pace = travel.magnitude;                       // what he really covered: no running on the spot against a wall
 
-            if (!body.isGrounded) air += dt;
-            else if (-fall > HardLanding) { player.Knock(new Vector3(flat.x, -2, flat.z)); return; }
-            else { air = 0; velocity.y = -3; Remember(); }
+            if (!body.isGrounded)
+            {
+                if (ground && fall < 0) velocity.y = 0;
+                air += dt;
+            }
+            else
+            {
+                rocketFlight = false;
+                if (air > .14f) landing = Mathf.Clamp01(-fall / 6);
+                air = 0;
+                velocity.y = 0;
+                Remember();
+            }
             if (FellOutOfWorld(transform.position) || InRiver(transform.position)) Place(Safe, Vector3.zero);
         }
 
         void Turn(Vector3 toward, float dt) =>
             transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(new Vector3(toward.x, 0, toward.z)), 1 - Mathf.Exp(-turnSpeed * dt));
 
-        void TurnToAim(bool moving, Vector3 go, float aim, float dt)
+        void TurnToAim(bool moving, float aim, float dt)
         {
             if (!moving)                                                          // standing: the body turns first, the feet once it has turned far
             {
                 float off = Mathf.Abs(Mathf.DeltaAngle(transform.eulerAngles.y, aim));
                 if (off > 45) shuffling = true; else if (off < 4) shuffling = false;
-                backwards = false;
                 if (shuffling) Turn(Quaternion.Euler(0, aim, 0) * Vector3.forward, dt);
                 return;
             }
             shuffling = false;
-            float side = Mathf.DeltaAngle(aim, Quaternion.LookRotation(go).eulerAngles.y);
-            backwards = Mathf.Abs(side) > (backwards ? 85 : 100);
-            if (backwards) side = Mathf.DeltaAngle(180, side);
-            Turn(Quaternion.Euler(0, aim + Mathf.Clamp(side, -MostTwist, MostTwist), 0) * Vector3.forward, dt);
+            Turn(Quaternion.Euler(0, aim, 0) * Vector3.forward, dt);
         }
 
         void Remember()
@@ -216,36 +324,6 @@ namespace CedarRally
                 return true;
             waterY = 0f;
             return false;
-        }
-
-        void Animate(float dt)
-        {
-            bool flying = player.Now == Player.State.OnFoot && air > .12f;
-            float speed = flying ? runSpeed : pace;
-            float toRun = Mathf.InverseLerp(walkSpeed * 1.1f, runSpeed * .8f, speed), toWalk = Mathf.InverseLerp(.1f, 1f, speed) * (1 - toRun);
-            float ease = 1 - Mathf.Exp(-12 * dt);
-            walk.weight = Mathf.Lerp(walk.weight, toWalk, ease);
-            running.weight = Mathf.Lerp(running.weight, toRun, ease);
-            idle.weight = Mathf.Max(0, 1 - walk.weight - running.weight);
-            if (flying) phase = Mathf.MoveTowards(phase, .25f, dt * .8f);         // no jump clip: hold him in mid-stride
-            else phase = Mathf.Repeat(phase + (backwards ? -speed : speed) * dt / Mathf.Lerp(walkStride, runStride, toRun), 1);
-            walk.normalizedTime = running.normalizedTime = phase;
-        }
-
-        void LateUpdate()
-        {
-            if (player.Now == Player.State.Down) return;
-            root.localPosition = new Vector3(0, root.localPosition.y, 0);
-            for (int i = 0; i < feet.Length; i++)
-            {
-                float height = feet[i].position.y - transform.position.y;
-                if (height > FootUp || air > .12f) lifted[i] = true;
-                else if (height < FootDown && lifted[i])
-                {
-                    lifted[i] = false;
-                    if (pace > .5f && player.Now != Player.State.InCar) Footstep(feet[i].position);
-                }
-            }
         }
 
         void Footstep(Vector3 at)

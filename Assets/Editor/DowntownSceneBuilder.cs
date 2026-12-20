@@ -30,7 +30,7 @@ namespace AlliantTower.EditorTools
 
         // The breakable tower's origin is the middle of its slab; the model's is the podium corner it was measured from
         static readonly Vector3 TowerOffset = new Vector3(38.35f, 0, 10.2f);
-        static readonly string[] NoCollider = { "Lane markings", "Trees", "Street", "Sign poles", "Traffic signals", "Benches", "Bollards" };
+        static readonly string[] NoCollider = { "Lane markings", "Trees", "Street", "Sign poles", "Traffic signals", "Benches", "Bollards", "Casino plants" };
         static readonly string[] Duplicates = { "River View Condos" };            // also modelled as part of the Ground Transportation Center
         static readonly string[] Ground = { "Ground base", "Sidewalks", "Roads", "Parking lots", "Plazas", "Grass", "Kerbs", "Scrub", "Railway", "Riverbed" };
         static readonly string[] NonBuildingExact = { "River", "Far terrain", "Skywalks", "Bridge decks", "Bridge parapets", "Detailed", "Alliant Tower", "McGrath Amphitheatre" };
@@ -41,6 +41,7 @@ namespace AlliantTower.EditorTools
             Duplicates.Contains(name) ||
             NoCollider.Any(n => name.StartsWith(n, System.StringComparison.OrdinalIgnoreCase)) ||
             name.StartsWith("Skywalk ", System.StringComparison.OrdinalIgnoreCase) ||
+            name.EndsWith(TrimSuffix, System.StringComparison.Ordinal) ||       // handed to its building by AttachTrim
             name.StartsWith("Landscape ", System.StringComparison.Ordinal);      // solid scenery, not a breakable building (e.g. the East roundabout island)
 
         [MenuItem("Alliant Tower/Build Downtown Scene")]
@@ -61,6 +62,7 @@ namespace AlliantTower.EditorTools
                 if (r.name != "River" && !NoCollider.Any(n => r.name.StartsWith(n))) r.gameObject.AddComponent<MeshCollider>();
             }
             var extraTiles = InstantiateTiles(scene);
+            CasinoSite.CutOldGround(extraTiles.Prepend(city));
             Physics.SyncTransforms();
             var store = MakeBreakable(city.transform);
             SetupExtraTiles(extraTiles, city.transform, store);
@@ -142,6 +144,7 @@ namespace AlliantTower.EditorTools
             }).ToArray();
             var conveyors = new List<Skywalk>();
             var all = buildings.Concat(SplitDetails(city, buildings, store, pad, inner, conveyors)).ToArray();
+            AttachTrim(city, buildings, store);
             SplitSkywalks(city, all, inner, store);
             foreach (var c in conveyors) FindEnds(c, all);
             var canopy = city.Find("McGrath Amphitheatre").gameObject.AddComponent<Skywalk>();   // a tent: no walls or floors, so it falls in sections too
@@ -323,6 +326,7 @@ namespace AlliantTower.EditorTools
                 }
             }
             var extraTiles = InstantiateTiles(scene);
+            if (city) CasinoSite.CutOldGround(extraTiles.Prepend(city.gameObject));
             Physics.SyncTransforms();
             SetupExtraTiles(extraTiles, city, store);
             EditorSceneManager.MarkSceneDirty(scene);
@@ -364,7 +368,7 @@ namespace AlliantTower.EditorTools
             y = float.MinValue;
             p.y = 200;
             foreach (var hit in Physics.RaycastAll(p, Vector3.down, 400))
-                if (Ground.Contains(hit.collider.name)) y = Mathf.Max(y, hit.point.y);
+                if (Ground.Contains(hit.collider.name) || hit.collider.name == CasinoGrounds) y = Mathf.Max(y, hit.point.y);
             return y > float.MinValue;
         }
 
@@ -516,6 +520,72 @@ namespace AlliantTower.EditorTools
         [System.Serializable] class CorePart { public string name; public int landmark; public bool tiled; public float[] tile, pad; public CoreLevel[] levels; public float DistanceTo(Vector3 p) => new Vector2((tile[0] + tile[4]) / 2 - p.x, (tile[1] + tile[5]) / 2 - p.z).magnitude; }
         [System.Serializable] class Cores { public CorePart[] parts; }
 
+        const string LimestoneBuilding = "Veterans Memorial Building";
+
+        // The detailed buildings share one facade material with a brick pattern. This one is smooth stone, so it gets its own copy.
+        static void Limestone(MeshRenderer r)
+        {
+            const string path = "Assets/DowntownWalk/Materials/Detailed_Facade_Limestone.mat", pattern = "Assets/DowntownWalk/textures/Detail_Limestone.png";
+            var brick = AssetDatabase.LoadAssetAtPath<Material>("Assets/DowntownWalk/Materials/Detailed_Facade.mat");
+            var stone = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (!stone) AssetDatabase.CreateAsset(stone = new Material(brick), path);
+            stone.SetTexture("_DetailAlbedoMap", AssetDatabase.LoadAssetAtPath<Texture2D>(pattern));
+            stone.SetTextureScale("_DetailAlbedoMap", new Vector2(2.2f / 4.8f, 1.52f / 2.4f));   // metres covered by one brick tile over one stone tile
+            EditorUtility.SetDirty(stone);
+            r.sharedMaterials = r.sharedMaterials.Select(m => m == brick ? stone : m).ToArray();
+        }
+
+        /// <summary>Batch: gives the stone to the building in the saved scene, without building the scene again.</summary>
+        public static void LimestoneInSavedScene()
+        {
+            var scene = EditorSceneManager.OpenScene(ScenePath);
+            var b = Object.FindObjectsByType<BreakableBuilding>(FindObjectsInactive.Include).Single(x => x.name == LimestoneBuilding);
+            Limestone(b.GetComponent<MeshRenderer>());
+            EditorSceneManager.MarkSceneDirty(scene);
+            AssetDatabase.SaveAssets();
+            Debug.Log($"Limestone: {string.Join(", ", b.GetComponent<MeshRenderer>().sharedMaterials.Select(m => m.name))}, saved {EditorSceneManager.SaveScene(scene)}");
+            if (Application.isBatchMode) EditorApplication.Exit(0);
+        }
+
+        // ---- buildings modelled in two parts: "X" (walls and roofs, which get cut up) and "X trim" (glass, signs, panels)
+        const string TrimSuffix = " trim", CasinoBuilding = "Cedar Crossing Casino", CasinoGrounds = "Landscape Casino";
+
+        static void AttachTrim(Transform city, BreakableBuilding[] buildings, MeshStore store)
+        {
+            foreach (var r in city.GetComponentsInChildren<MeshRenderer>(true).Where(r => r.transform.parent == city && r.name.EndsWith(TrimSuffix, System.StringComparison.Ordinal)).ToArray())
+            {
+                string name = r.name.Substring(0, r.name.Length - TrimSuffix.Length);
+                var b = buildings.FirstOrDefault(x => x.name == name);
+                if (!b) { Debug.LogWarning("No building for " + r.name); continue; }
+                if (b.details) Object.DestroyImmediate(b.details.gameObject);
+                b.details = Child(r, b.transform, r.GetComponent<MeshFilter>().sharedMesh);
+                r.gameObject.SetActive(false);
+            }
+        }
+
+        /// <summary>Batch: puts the rebuilt casino and its grounds into the saved scene, without building the scene again. Run after build_casino_blender.py.</summary>
+        public static void CasinoInSavedScene()
+        {
+            DowntownWalkSetup.Setup();                                            // makes the Hero_Casino_* materials
+            var scene = EditorSceneManager.OpenScene(ScenePath);
+            var b = Object.FindObjectsByType<BreakableBuilding>(FindObjectsInactive.Include).Single(x => x.name == CasinoBuilding);
+            var city = b.transform.parent;
+            b.GetComponent<MeshCollider>().sharedMesh = b.GetComponent<MeshFilter>().sharedMesh;
+            AttachTrim(city, new[] { b }, AssetDatabase.LoadAssetAtPath<MeshStore>(MeshPath));
+            var grounds = city.Find(CasinoGrounds).gameObject;
+            var solid = grounds.GetComponent<MeshCollider>();
+            if (!solid) solid = grounds.AddComponent<MeshCollider>();
+            solid.sharedMesh = grounds.GetComponent<MeshFilter>().sharedMesh;
+            CasinoSite.CutOldGround(scene.GetRootGameObjects().Where(g => g == city.gameObject || g.name.StartsWith(TilePrefix, System.StringComparison.Ordinal)));
+            Physics.SyncTransforms();
+            SampleGround(b, b.GetComponent<Renderer>().bounds);
+            EditorUtility.SetDirty(b);
+            EditorSceneManager.MarkSceneDirty(scene);
+            AssetDatabase.SaveAssets();
+            Debug.Log($"Casino: bounds {b.GetComponent<Renderer>().bounds}, materials {string.Join(", ", b.GetComponent<MeshRenderer>().sharedMaterials.Select(m => m ? m.name : "none"))}; trim {string.Join(", ", b.details.sharedMaterials.Select(m => m ? m.name : "none"))}; street {b.streetY:F2}, {b.ground.Length} ground points; saved {EditorSceneManager.SaveScene(scene)}");
+            if (Application.isBatchMode) EditorApplication.Exit(0);
+        }
+
         static List<BreakableBuilding> MakeLandmarks(Transform city, Landmark[] marks, List<BuildingCutter.DetailUnit>[] ofMark, Material[] skin, MeshStore store, Material pad, Material inner)
         {
             var made = new List<BreakableBuilding>();
@@ -535,6 +605,7 @@ namespace AlliantTower.EditorTools
                 foreach (var (part, surface) in real)
                 {
                     var go = SurfaceObject(part.name, root, surface, skin, store);
+                    if (part.name == LimestoneBuilding) Limestone(go.GetComponent<MeshRenderer>());
                     var b = go.AddComponent<BreakableBuilding>();
                     b.padMaterial = pad;
                     b.innerMaterial = inner;

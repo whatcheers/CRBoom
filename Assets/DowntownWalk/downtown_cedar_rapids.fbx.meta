@@ -212,6 +212,46 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Hero_Casino_Board
+    second: {fileID: 2100000, guid: 459108892ab5d164693363d018fc2364, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_Casino_Brick
+    second: {fileID: 2100000, guid: 509ecb4d590bc474098b97597dc2dc90, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_Casino_Concrete
+    second: {fileID: 2100000, guid: 86bcd5f98c940f74d8efa2b78a2a2cbd, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_Casino_Palette
+    second: {fileID: 2100000, guid: 61865a0126830a943a30e8c1b46ab224, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_Casino_Panel
+    second: {fileID: 2100000, guid: 36d607bc8bfaea64f8845eb887be4905, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_Casino_Paving
+    second: {fileID: 2100000, guid: 677af1ae1a8579e4086bf7a293d19440, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_Casino_Purple
+    second: {fileID: 2100000, guid: d467597b22fbeb34789079b0c51002aa, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_Casino_Roof
+    second: {fileID: 2100000, guid: fc475c032b86a3f428ed2a614f2d5c36, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Hero_Cherry_Brick
     second: {fileID: 2100000, guid: d57c1e9dd4b9c1d4087bdeea0c65f10a, type: 2}
   - first:

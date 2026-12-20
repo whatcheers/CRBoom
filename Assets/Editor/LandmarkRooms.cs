@@ -13,19 +13,19 @@ namespace AlliantTower.EditorTools
     {
         class LandmarkStats { public string name; public int panes, hidden, rooms, shallow, noRoom; public float noRoomArea, windowArea; public long tris; public double seconds; }
 
-        static List<BuildingInterior> ApplyLandmarks(WindowCompare.Entry[] entries, Material glass, Material inside, MeshStore store)
+        static List<BuildingInterior> ApplyLandmarks(BreakableBuilding[] chosen, Material glass, Material inside, MeshStore store)
         {
             var made = new List<BuildingInterior>(); var done = new List<LandmarkStats>();
             why.Clear();
             int total = Object.FindObjectsByType<BreakableBuilding>(FindObjectsInactive.Include).Count(b => b.core);
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            foreach (var group in entries.GroupBy(e => e.building).Where(g => g.Key.core))
+            foreach (var building in chosen.Where(b => b.core))
             {
-                var st = new LandmarkStats { name = group.Key.name };
-                var b = new Builder { b = group.Key, glass = glass, inside = inside, store = store };
+                var st = new LandmarkStats { name = building.name };
+                var b = new Builder { b = building, glass = glass, inside = inside, store = store };
                 var t = System.Diagnostics.Stopwatch.StartNew();
-                try { var i = b.RunLandmark(group.ToArray(), st); if (i) { made.Add(i); done.Add(st); st.tris = (i.roomStart.Last() + i.furnitureStart.Last()) / 3; } }
-                catch (System.Exception x) { Debug.LogError($"Landmark rooms: {group.Key.name} failed: {x}"); }
+                try { var i = b.RunLandmark(st); if (i) { made.Add(i); done.Add(st); st.tris = (i.roomStart.Last() + i.furnitureStart.Last()) / 3; } }
+                catch (System.Exception x) { Debug.LogError($"Landmark rooms: {building.name} failed: {x}"); }
                 st.seconds = t.Elapsed.TotalSeconds;
             }
             AssetDatabase.SaveAssets();
@@ -37,11 +37,11 @@ namespace AlliantTower.EditorTools
         }
 
         /// <summary>Cuts every landmark up without and with openings behind its glass: the pieces must be the same.</summary>
-        static void CheckLandmarks(WindowCompare.Entry[] entries)
+        static void CheckLandmarks(BreakableBuilding[] chosen)
         {
             int n = 0, diffs = 0, plain = 0, opened = 0, badPlain = 0, badOpened = 0;
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            foreach (var b in entries.Select(e => e.building).Distinct().Where(b => b.core && b.interior))
+            foreach (var b in chosen.Where(b => b.core && b.interior))
             {
                 n++;
                 int glass = b.GlassIndex();
@@ -95,7 +95,7 @@ namespace AlliantTower.EditorTools
                         t.normal.Normalize();
                         if (glassy) { panes.Add(t); continue; }
                         if (Mathf.Abs(t.normal.y) >= .1f) { rest.Add(t); if (t.normal.y > 0) roofs.Add(t); continue; }
-                        PlaneOf(t.normal, Vector3.Dot(t.v[0].p, t.normal)).polys.Add(t);
+                        PlaneOf(t.normal, t.v[0].p).polys.Add(t);
                     }
                 }
                 Panes();
@@ -105,18 +105,15 @@ namespace AlliantTower.EditorTools
                 return true;
             }
 
-            public BuildingInterior RunLandmark(WindowCompare.Entry[] entries, LandmarkStats st)
+            public BuildingInterior RunLandmark(LandmarkStats st)
             {
                 var main = b.GetComponent<MeshRenderer>();
-                var own = entries.FirstOrDefault(e => e.renderer == main);
-                var mesh = own != null ? own.oldMesh : main.GetComponent<MeshFilter>().sharedMesh;           // the real skin, not the one with fake rooms
-                var mats = own != null ? own.oldMaterials : main.sharedMaterials;
+                var mesh = main.GetComponent<MeshFilter>().sharedMesh;
+                var mats = main.sharedMaterials;
                 int m0 = modelled, h0 = hidden, r0 = roomCount, s0 = shallow;
                 if (!Plan(new CutSource(mesh, main.transform.localToWorldMatrix), mats.Select(m => m.name).ToArray(), b.name)) return null;
                 st.panes = modelled - m0; st.hidden = hidden - h0; st.rooms = roomCount - r0; st.shallow = shallow - s0;
-                main.GetComponent<MeshFilter>().sharedMesh = mesh;
                 main.sharedMaterials = mats.Select(m => m.name.StartsWith("Detailed_Glass") ? glass : m).ToArray();
-                Compare(own, main, mesh);
                 Furnish(out var shell, out var things, out var a, out var c, st);
                 return Assemble(shell, things, a, c);
             }

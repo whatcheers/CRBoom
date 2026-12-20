@@ -1,4 +1,4 @@
-using AlliantTower;
+﻿using AlliantTower;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -16,13 +16,15 @@ namespace CedarRally
         public static Weapons Instance { get; private set; }
         static readonly string[] Names = { "Rocket launcher", "Charges" };
 
-        public float reloadSeconds = 1.6f;
+        public float reloadSeconds = 0.6f;
 
-        Weapon selected;
+        Weapon selected = Weapon.Charges; // Leave the arms free until the launcher is selected.
         /// <summary>The weapon in use. Someone in a car can only use charges.</summary>
         public Weapon Now => player.Now == Player.State.InCar && !player.Flying ? Weapon.Charges : selected;
-        public static bool UsingCharges => !Instance || Instance.Now == Weapon.Charges;
-        public static string Label => Instance ? Names[(int)Instance.Now] : Names[1];
+        bool holstered;
+        public static bool Holstered => Instance && Instance.holstered && !Instance.player.Flying && Instance.player.Now != Player.State.InCar;
+        public static bool UsingCharges => !Holstered && (!Instance || Instance.Now == Weapon.Charges);
+        public static string Label => Holstered ? "Holstered" : Instance ? Names[(int)Instance.Now] : Names[1];
         public bool Loaded => Time.time >= ready;
         public float ReloadProgress => Loaded ? 1f : Mathf.Clamp01(1f - (ready - Time.time) / Mathf.Max(reloadSeconds, 0.01f));
         public bool IsZoomed => view && view.Zoomed;
@@ -72,24 +74,41 @@ namespace CedarRally
             Target = transform.position + transform.forward * 50;
         }
 
-        public void Select(Weapon weapon) => selected = weapon;
+        public void Select(Weapon weapon)
+        {
+            if (player.Climbing) return;
+            selected = weapon;
+            holstered = false;
+        }
 
         void Update()
         {
             if (player.Now == Player.State.Artillery || GameMenu.Open || GameHUD.BlocksGameplay || !player.keyboard) return;
-            if (Now == Weapon.Rockets && Input.GetMouseButtonDown(0)) fire = true;
-            view.Zoomed = Now == Weapon.Rockets && player.Aiming && Input.GetMouseButton(1);
+            view.Zoomed = false;
             if (player.Now == Player.State.InCar && !player.Flying) return;
-            if (Input.GetKeyDown(KeyCode.Alpha1)) Select(Weapon.Rockets);
-            if (Input.GetKeyDown(KeyCode.Alpha2)) Select(Weapon.Charges);
-            if (Input.mouseScrollDelta.y != 0) Select((Weapon)(1 - (int)selected));
+            if (player.Aiming && !player.Climbing && Input.GetKeyDown(KeyCode.Alpha3)) holstered = !holstered;
+            else if (Input.GetKeyDown(KeyCode.Alpha1)) Select(Weapon.Rockets);
+            else if (Input.GetKeyDown(KeyCode.Alpha2)) Select(Weapon.Charges);
+            else if (Input.mouseScrollDelta.y != 0) Select((Weapon)(1 - (int)selected));
+            if (Holstered || Now != Weapon.Rockets) return;
+            fire = Input.GetMouseButtonDown(0);
+            view.Zoomed = player.Aiming && Input.GetMouseButton(1);
         }
 
         void LateUpdate()
         {
             bool onFoot = !player.Flying && player.Now == Player.State.OnFoot;
-            launcher.Held = selected == Weapon.Rockets && player.Now != Player.State.InCar;
+            launcher.Held = !Holstered && selected == Weapon.Rockets && player.Now != Player.State.InCar;
             launcher.RocketIn = Loaded;
+            if (Holstered)
+            {
+                watched = solid = null;
+                AimedDestructible = false;
+                AimedTargetName = null;
+                AimedStructure = null;
+                fire = false;
+                return;
+            }
             if (onFoot || player.Flying) Aim(onFoot);
             if (fire) Fire();
             fire = false;
@@ -135,7 +154,7 @@ namespace CedarRally
         public Rocket Fire()
         {
             bool onFoot = player.Aiming && launcher.Ready;
-            if (!Loaded || Now != Weapon.Rockets || !onFoot && !player.Flying) return null;
+            if (Holstered || !Loaded || Now != Weapon.Rockets || !onFoot && !player.Flying) return null;
             ready = Time.time + reloadSeconds;
             if (Aim(onFoot))
                 foreach (var near in Physics.OverlapSphere(Target, rocket.radius))
@@ -152,6 +171,7 @@ namespace CedarRally
             // The tube can poke through a wall, or past what he points at: then it goes off right there
             var shot = Instantiate(rocket, from - way * Rocket.Nose, Quaternion.LookRotation(way));
             shot.name = "Rocket";
+            if (onFoot) shot.Owner = GetComponent<PlayerWalk>();
             if (fused) shot.Fuse = Vector3.Distance(from, Target);
             Vector3 chest = onFoot ? transform.position + Vector3.up * 1.4f : view.Eye;
             if (Physics.Linecast(chest, from, out var wall, Player.World, QueryTriggerInteraction.Ignore)) shot.Explode(wall.point + wall.normal * Rocket.StandOff);

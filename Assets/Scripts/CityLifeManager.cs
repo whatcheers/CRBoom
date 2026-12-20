@@ -123,6 +123,7 @@ namespace AlliantTower
         Camera cachedCam;
         readonly Plane[] frustumPlanes = new Plane[6];
         bool dataLoaded;
+        bool reducedArea;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Create()
@@ -149,7 +150,8 @@ namespace AlliantTower
         void OnSceneLoaded(Scene s, LoadSceneMode m)
         {
             ClearBroken();
-            ResetBrokenFlags();
+            if (mpb != null && reducedArea != (PlayableArea.Active != null)) LoadCityData();
+            else ResetBrokenFlags();
             cachedCars = null;
             cachedCam = null;
             HideLegacyFbxProps();
@@ -197,25 +199,53 @@ namespace AlliantTower
             lampGlowMat.SetColor("_EmissionColor", new Color(1.0f, 0.78f, 0.36f) * lum);
         }
 
+        // The old street trees and poles were mapped before the casino was built over those streets, so they are left out on
+        // its site (the outline from casino_site.py). The casino's own trees and lamps are in casino_trees and casino_props.
+        static readonly Vector2[] CasinoSite =
+        {
+            new(-869.5f, 322f), new(-878f, 322f), new(-878f, 325.5f), new(-891f, 325.5f), new(-891f, 346.5f), new(-996f, 346.5f),
+            new(-996f, 352f), new(-982f, 392f), new(-968f, 418f), new(-952f, 442f), new(-936f, 464f), new(-918f, 484f),
+            new(-897f, 503f), new(-874f, 522f), new(-850f, 541f), new(-825f, 556f), new(-800f, 571f), new(-780f, 578f),
+            new(-760f, 571f), new(-748f, 556f), new(-738f, 541f), new(-715f, 540f), new(-700f, 533f), new(-643f, 531f),
+            new(-643f, 470f), new(-640f, 430f), new(-633f, 398f), new(-633f, 338f), new(-633f, 324.5f), new(-614f, 323f),
+            new(-606f, 316f), new(-594f, 282f), new(-583f, 245f), new(-581f, 233f), new(-598f, 227f), new(-663f, 227f),
+            new(-663f, 208.5f), new(-718f, 208.5f), new(-726f, 204f), new(-731f, 196f), new(-757f, 196f), new(-763f, 208.8f),
+            new(-791f, 208.8f), new(-862f, 207f), new(-862f, 216.5f), new(-864f, 229f), new(-869.5f, 235f)
+        };
+
+        static bool OnCasinoSite(float x, float z)
+        {
+            bool inside = false;
+            for (int i = 0, j = CasinoSite.Length - 1; i < CasinoSite.Length; j = i++)
+            {
+                Vector2 a = CasinoSite[i], b = CasinoSite[j];
+                if (a.y > z != b.y > z && x < (b.x - a.x) * (z - a.y) / (b.y - a.y) + a.x) inside = !inside;
+            }
+            return inside;
+        }
+
         // =========================================================================
         // 1. Load compact binary trees.bytes + props.bytes from Resources/CityLife/
         // =========================================================================
         void LoadCityData()
         {
+            reducedArea = PlayableArea.Active != null;
             cells.Clear();
             allCells.Clear();
 
-            var treeAsset = Resources.Load<TextAsset>("CityLife/trees");
-            if (treeAsset != null)
+            trees = Array.Empty<TreeItem>();
+            foreach (bool casino in new[] { false, true })
             {
+                var treeAsset = Resources.Load<TextAsset>(casino ? "CityLife/casino_trees" : "CityLife/trees");
+                if (!treeAsset) continue;
                 using var ms = new MemoryStream(treeAsset.bytes);
                 using var br = new BinaryReader(ms);
                 var magic = br.ReadBytes(4);
                 if (magic.Length == 4 && magic[0] == 'C' && magic[1] == 'R' && magic[2] == 'T' && magic[3] == 'R')
                 {
                     int count = (int)br.ReadUInt32();
-                    trees = new TreeItem[count];
-                    int kept = 0;
+                    int kept = trees.Length;
+                    Array.Resize(ref trees, kept + count);
                     for (int i = 0; i < count; i++)
                     {
                         float x = br.ReadSingle();
@@ -227,6 +257,8 @@ namespace AlliantTower
                         byte tint = br.ReadByte();
                         br.ReadByte();
                         br.ReadByte();
+
+                        if (!PlayableArea.Contains(x, z) || (!casino && OnCasinoSite(x, z))) continue;
 
                         // Leave room for the Five Seasons steel loops and adjacent tree canopies.
                         const float clearance = 12f;
@@ -285,16 +317,19 @@ namespace AlliantTower
                 }
             }
 
-            var propAsset = Resources.Load<TextAsset>("CityLife/props");
-            if (propAsset != null)
+            props = Array.Empty<PropItem>();
+            foreach (bool casino in new[] { false, true })
             {
+                var propAsset = Resources.Load<TextAsset>(casino ? "CityLife/casino_props" : "CityLife/props");
+                if (!propAsset) continue;
                 using var ms = new MemoryStream(propAsset.bytes);
                 using var br = new BinaryReader(ms);
                 var magic = br.ReadBytes(4);
                 if (magic.Length == 4 && magic[0] == 'C' && magic[1] == 'R' && magic[2] == 'P' && magic[3] == 'R')
                 {
                     int count = (int)br.ReadUInt32();
-                    props = new PropItem[count];
+                    int kept = props.Length;
+                    Array.Resize(ref props, kept + count);
                     for (int i = 0; i < count; i++)
                     {
                         float x = br.ReadSingle();
@@ -306,6 +341,8 @@ namespace AlliantTower
                         byte style = br.ReadByte();
                         br.ReadByte();
 
+                        if (!PlayableArea.Contains(x, z) || (!casino && OnCasinoSite(x, z))) continue;
+
                         var pos = new Vector3(x, y, z);
                         int meshKey = ResolvePropMeshKey(kind, sub);
                         int glowKey = ResolveGlowKey(kind, sub, yaw);
@@ -314,7 +351,7 @@ namespace AlliantTower
                         float hh = kind == 0 ? 7.5f : kind == 1 ? 7.5f : kind == 3 ? 2.8f : kind == 2 ? 1.6f : 1.0f;
                         float sc = kind == 3 ? 0.35f : kind == 6 ? 0.45f : kind == 4 ? 1.4f : kind == 5 ? 0.8f : 2.8f;
 
-                        props[i] = new PropItem
+                        props[kept] = new PropItem
                         {
                             Pos = pos,
                             YawRad = yaw,
@@ -329,8 +366,10 @@ namespace AlliantTower
                             HitHeight = hh,
                             SpeedCost = sc
                         };
-                        GetOrCreateCell(pos).Props.Add(i);
+                        GetOrCreateCell(pos).Props.Add(kept);
+                        kept++;
                     }
+                    Array.Resize(ref props, kept);
                 }
             }
 

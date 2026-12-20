@@ -59,7 +59,9 @@ namespace AlliantTower
             var forward = Vector3.forward;
             var right = Vector3.right;
 
-            Part(parent,"Concrete pad",-.4f * up,new Vector3(10,1,10),concrete,true);
+            var pad = Part(parent,"Concrete pad",-.4f * up,new Vector3(10,1,10),concrete,true);
+            if (AlliantTower.PlayableArea.Active)
+                AlliantTower.PlayableArea.Active.RegisterLanding(pad.GetComponent<Collider>());
             for (int i = 0; i < 32; i++)
             {
                 var angle = Quaternion.Euler(0,11.25f*i,0);

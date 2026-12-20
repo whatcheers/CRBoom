@@ -27,6 +27,7 @@ namespace AlliantTower
             float s = Input.GetKey(KeyCode.LeftShift) ? fastSpeed : speed;
             Vector3 p = transform.position + transform.rotation * move.normalized * (s * Time.unscaledDeltaTime);
             p.y = Mathf.Max(p.y, 1.7f);
+            if (PlayableArea.Active) p = PlayableArea.Clamp(p, .5f);
             transform.position = p;
         }
 

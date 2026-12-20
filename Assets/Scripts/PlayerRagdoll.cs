@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using System.Linq;
+using AlliantTower;
 using UnityEngine;
+using static UnityEngine.HumanBodyBones;
 
 namespace CedarRally
 {
@@ -13,16 +15,17 @@ namespace CedarRally
     {
         const float HitSpeed = 3.5f, HitMomentum = 160f;                          // m/s and kg m/s at which something knocks him over
         const float StillSpeed = .5f, StillFor = .7f, AtLeast = 1.3f, AtMost = 9f;
-        const float GetUpBlend = .55f;
+        const float GetUpBlend = .85f;
 
         // Degrees from the straight pose the model comes in
         const float ElbowLow = -5, ElbowHigh = 120, KneeLow = -2, KneeHigh = 125, HipLow = -85, HipHigh = 25;
 
-        public Transform skeleton;                                                // Bip01
-
         public Transform Pelvis { get; private set; }
         /// <summary>Still climbing to his feet.</summary>
         public bool Rising => gettingUp >= 0;
+        public bool Airborne => player.Now == Player.State.Down && !Rising &&
+            !Physics.SphereCast(Pelvis.position + Vector3.up * .2f, .18f, Vector3.down,
+                out _, 1.12f, Player.World, QueryTriggerInteraction.Ignore);
 
         readonly List<Rigidbody> parts = new List<Rigidbody>();
         readonly Collider[] touching = new Collider[32];
@@ -33,43 +36,56 @@ namespace CedarRally
         Transform head;
         Player player;
         PlayerWalk walk;
-        Animation clips;
+        PlayerCamera view;
+        Animator rig;
+        Vector3 pelvisFront;
+        bool faceUp;
+        Transform spine, leftThigh, rightThigh, leftKnee, rightKnee;
         float downSince, stillSince, gettingUp = -1;
 
         void Awake()
         {
             player = GetComponent<Player>();
             walk = GetComponent<PlayerWalk>();
-            clips = GetComponent<Animation>();
-            bones = skeleton.GetComponentsInChildren<Transform>();
+            view = GetComponent<PlayerCamera>();
+            rig = GetComponent<Animator>();
+            Pelvis = Bone(Hips);
+            pelvisFront = Pelvis.InverseTransformDirection(transform.forward);
+            bones = Pelvis.GetComponentsInChildren<Transform>();
             rest = bones.Select(b => b.localPosition).ToArray();
             lying = new Quaternion[bones.Length];
             Build();
         }
 
-        Transform Bone(string name) => bones.First(b => b.name == "Bip01 " + name);
+        Transform Bone(HumanBodyBones id) => rig.GetBoneTransform(id);
 
-        // Every bone runs along its own -X. Knees and elbows bend around Z.
         void Build()
         {
-            Pelvis = Bone("Pelvis");
-            head = Bone("Head");
-            var hips = Box(Pelvis, 14, new Vector3(-.03f, 0, 0), new Vector3(.2f, .2f, .3f));
-            var chest = Box(Bone("Spine1"), 22, new Vector3(-.17f, 0, 0), new Vector3(.34f, .21f, .32f));
-            Join(chest, hips, Vector3.right, -15, 15, 25, 15);
+            head = Bone(Head);
+            spine = Bone(Spine);
+            leftThigh = Bone(LeftUpperLeg);
+            rightThigh = Bone(RightUpperLeg);
+            leftKnee = Bone(LeftLowerLeg);
+            rightKnee = Bone(RightLowerLeg);
+            var hips = Box(Pelvis, 14, .01f, new Vector3(.30f, .18f, .20f));
+            var chest = Box(Bone(Chest), 22, .09f, new Vector3(.32f, .32f, .21f));
+            Join(chest, hips, Vector3.up, -15, 15, 25, 15);
             var skull = Part(head, 5);
             var ball = head.gameObject.AddComponent<SphereCollider>();
-            ball.center = new Vector3(-.1f, .03f, 0);
-            ball.radius = .11f;
-            Join(skull, chest, Vector3.right, -30, 30, 30, 25);
-            foreach (string s in new[] { "L ", "R " })
+            ball.center = head.InverseTransformVector(transform.up * .10f);
+            ball.radius = .128f / Mathf.Abs(head.lossyScale.x);
+            Join(skull, chest, Vector3.up, -30, 30, 30, 25);
+            foreach (bool left in new[] { true, false })
             {
-                var upperArm = Limb(s + "UpperArm", s + "Forearm", 2.5f, .05f, 0);
-                Join(upperArm, chest, Vector3.right, -40, 40, 70, 60);
-                Hinge(Limb(s + "Forearm", s + "Hand", 2, .042f, .1f), upperArm, ElbowLow, ElbowHigh);
-                var thigh = Limb(s + "Thigh", s + "Calf", 8, .075f, 0);
-                Join(thigh, hips, Vector3.back, HipLow, HipHigh, 25, 15);
-                Hinge(Limb(s + "Calf", s + "Foot", 4.5f, .055f, .08f), thigh, KneeLow, KneeHigh);
+                var elbow = left ? LeftLowerArm : RightLowerArm;
+                var knee = left ? LeftLowerLeg : RightLowerLeg;
+                var upperArm = Limb(left ? LeftUpperArm : RightUpperArm, elbow, 2.5f, .05f, 0);
+                Join(upperArm, chest, Vector3.right, -50, 50, 100, 80);
+                Hinge(Limb(elbow, left ? LeftHand : RightHand, 2, .042f, .1f), upperArm,
+                    left ? Vector3.up : Vector3.down, ElbowLow, ElbowHigh);
+                var thigh = Limb(left ? LeftUpperLeg : RightUpperLeg, knee, 8, .075f, 0);
+                Join(thigh, hips, Vector3.right, HipLow, HipHigh, 25, 20);
+                Hinge(Limb(knee, left ? LeftFoot : RightFoot, 4.5f, .055f, .08f), thigh, Vector3.right, KneeLow, KneeHigh);
             }
             // Thin, light limbs spin up so easily that joints cannot hold them: make them a little harder to turn
             foreach (var r in parts) r.inertiaTensor = Vector3.Max(r.inertiaTensor, Vector3.one * .04f);
@@ -90,32 +106,42 @@ namespace CedarRally
             return r;
         }
 
-        Rigidbody Box(Transform bone, float mass, Vector3 centre, Vector3 size)
+        Rigidbody Box(Transform bone, float mass, float offset, Vector3 size)
         {
             var b = bone.gameObject.AddComponent<BoxCollider>();
-            b.center = centre;
-            b.size = size;
+            b.center = bone.InverseTransformVector(transform.up * offset);
+            Vector3 Extent(Vector3 axis, float width)
+            {
+                var v = bone.InverseTransformVector(axis * width);
+                return Vector3.Max(v, -v);
+            }
+            b.size = Extent(transform.right, size.x) + Extent(transform.up, size.y) + Extent(transform.forward, size.z);
             return Part(bone, mass);
         }
 
-        Rigidbody Limb(string from, string to, float mass, float radius, float extra)
+        Rigidbody Limb(HumanBodyBones from, HumanBodyBones to, float mass, float radius, float extra)
         {
             var bone = Bone(from);
-            float length = Bone(to).localPosition.magnitude + extra;
+            var delta = bone.InverseTransformPoint(Bone(to).position);
+            var extent = Vector3.Max(delta, -delta);
+            float scale = Mathf.Abs(bone.lossyScale.x);
             var c = bone.gameObject.AddComponent<CapsuleCollider>();
-            c.direction = 0;
-            c.radius = radius;
-            c.height = length;
-            c.center = new Vector3(-length / 2, 0, 0);
+            c.direction = extent.x > extent.y && extent.x > extent.z ? 0 : extent.y > extent.z ? 1 : 2;
+            c.radius = radius / scale;
+            c.height = delta.magnitude + extra / scale;
+            c.center = delta.normalized * (c.height / 2);
             return Part(bone, mass);
         }
 
-        static void Join(Rigidbody part, Rigidbody parent, Vector3 axis, float low, float high, float swing1, float swing2)
+        Vector3 Local(Rigidbody part, Vector3 direction) =>
+            part.transform.InverseTransformDirection(transform.TransformDirection(direction));
+
+        void Join(Rigidbody part, Rigidbody parent, Vector3 axis, float low, float high, float swing1, float swing2)
         {
             var j = part.gameObject.AddComponent<CharacterJoint>();
             j.connectedBody = parent;
-            j.axis = axis;
-            j.swingAxis = axis == Vector3.right ? Vector3.forward : Vector3.right;
+            j.axis = Local(part, axis);
+            j.swingAxis = Local(part, axis == Vector3.right ? Vector3.forward : Vector3.right);
             j.lowTwistLimit = new SoftJointLimit { limit = low };
             j.highTwistLimit = new SoftJointLimit { limit = high };
             j.swing1Limit = new SoftJointLimit { limit = swing1 };
@@ -124,12 +150,12 @@ namespace CedarRally
         }
 
         // Unity counts a joint's angle the other way round from a bone's rotation, hence the axis pointing back
-        static void Hinge(Rigidbody part, Rigidbody parent, float low, float high)
+        void Hinge(Rigidbody part, Rigidbody parent, Vector3 bend, float low, float high)
         {
             var j = part.gameObject.AddComponent<ConfigurableJoint>();
             j.connectedBody = parent;
-            j.axis = Vector3.back;
-            j.secondaryAxis = Vector3.right;
+            j.axis = Local(part, -bend);
+            j.secondaryAxis = Local(part, Vector3.forward);
             j.xMotion = j.yMotion = j.zMotion = j.angularYMotion = j.angularZMotion = ConfigurableJointMotion.Locked;
             j.angularXMotion = ConfigurableJointMotion.Limited;
             j.lowAngularXLimit = new SoftJointLimit { limit = low };
@@ -154,7 +180,6 @@ namespace CedarRally
         public void Fall(Vector3 velocity, bool sweptLegs)
         {
             gettingUp = -1;
-            clips.enabled = false;
             downSince = stillSince = Time.time;
             GoLimp(true);
             // The whole body turns over, and every limb goes its own way a little
@@ -178,7 +203,7 @@ namespace CedarRally
             gettingUp = -1;
             GoLimp(false);
             for (int i = 0; i < bones.Length; i++) bones[i].localPosition = rest[i];
-            clips.enabled = true;
+            walk.PoseStanding();
         }
 
         void FixedUpdate()
@@ -188,7 +213,46 @@ namespace CedarRally
             if (walk.FellOutOfWorld(Pelvis.position) || walk.InRiver(Pelvis.position)) { GetUp(walk.Safe); return; }
             if (parts[0].linearVelocity.magnitude > StillSpeed) stillSince = Time.time;
             float down = Time.time - downSince;
+            // A body can come to rest draped across a gap with nothing below its hips.
+            if (Airborne && Time.time - stillSince <= StillFor)
+            {
+                // Give the impact and roll time to play out even after a long fall.
+                downSince = Time.time;
+                if (player.keyboard && !player.Flying && !GameMenu.Open && !GameHUD.BlocksGameplay)
+                {
+                    float Key(KeyCode key) => Input.GetKey(key) ? 1 : 0;
+                    SteerAir(new Vector2(Key(KeyCode.D) - Key(KeyCode.A), Key(KeyCode.W) - Key(KeyCode.S)));
+                }
+                return;
+            }
             if (down > AtLeast && (Time.time - stillSince > StillFor || down > AtMost)) GetUp(StandingRoom(Pelvis.position));
+        }
+
+        void SteerAir(Vector2 input)
+        {
+            if (input.sqrMagnitude < .001f) return;
+            Vector3 direction = Quaternion.Euler(0, view.Yaw, 0) * new Vector3(input.x, 0, input.y).normalized;
+            Vector3 momentum = Vector3.zero;
+            float mass = 0;
+            foreach (var part in parts)
+            {
+                momentum += part.linearVelocity * part.mass;
+                mass += part.mass;
+            }
+            // Preserve blast momentum. Only limit how much speed the player can add.
+            float speed = Vector3.Dot(momentum, direction) / mass;
+            float acceleration = Mathf.Clamp((12f - speed) / Time.fixedDeltaTime, 0, 10f);
+            foreach (var part in parts)
+                part.AddForce(direction * acceleration, ForceMode.Acceleration);
+
+            // Equal and opposite horizontal pushes roll the torso without adding lift.
+            var chest = parts[1];
+            Vector3 center = chest.worldCenterOfMass;
+            Vector3 axis = Vector3.Cross(Vector3.up, direction);
+            float spin = Vector3.Dot(chest.angularVelocity, axis);
+            Vector3 push = direction * (135f * Mathf.Clamp01((7f - spin) / 3f));
+            chest.AddForceAtPosition(push, center + Vector3.up * .24f);
+            chest.AddForceAtPosition(-push, center - Vector3.up * .24f);
         }
 
         // Cars, rubble and anything else that comes at him fast enough
@@ -204,8 +268,10 @@ namespace CedarRally
                 if (toward.sqrMagnitude < .0001f) toward = at;
                 float speed = Vector3.Dot(at - walk.Velocity, toward.normalized);
                 if (speed < HitSpeed || speed * other.mass < HitMomentum) continue;
+                var car = other.GetComponent<RallyCar>();
+                if (walk.RocketJumping && !car) continue;
                 float share = other.mass / (other.mass + 80);                     // a small piece hardly moves him, a car takes him along
-                player.Knock(Vector3.ClampMagnitude(at * share + Vector3.up * Mathf.Min(4, speed * .25f), 25), other.GetComponent<RallyCar>());
+                player.Knock(Vector3.ClampMagnitude(at * share + Vector3.up * Mathf.Min(4, speed * .25f), 25), car);
                 return;
             }
         }
@@ -231,22 +297,17 @@ namespace CedarRally
             var turn = Pelvis.rotation;
             GoLimp(false);
             along.y = 0;
+            faceUp = Vector3.Dot(Pelvis.TransformDirection(pelvisFront), Vector3.up) > 0;
+            if (faceUp) along = -along;
             if (along.sqrMagnitude > .01f) transform.rotation = Quaternion.LookRotation(along);
             player.StandUp(at);
             for (int i = 1; i < bones.Length; i++) bones[i].localPosition = rest[i];
-            skeleton.position = hips;
+            Pelvis.position = hips;
             Pelvis.rotation = turn;
             for (int i = 0; i < bones.Length; i++) lying[i] = bones[i].localRotation;
-            lyingRoot = skeleton.localPosition;
+            lyingRoot = Pelvis.localPosition;
             gettingUp = 0;
-            clips.enabled = true;
-            var rise = clips["rise"];
-            rise.layer = 1;
-            rise.wrapMode = WrapMode.Once;
-            rise.speed = 1.3f;
-            rise.time = 0;
-            rise.weight = 1;
-            rise.enabled = true;
+            walk.PoseStanding();
         }
 
         void LateUpdate()
@@ -254,8 +315,18 @@ namespace CedarRally
             if (gettingUp < 0 || player.Now == Player.State.Down) return;
             gettingUp += Time.deltaTime;
             float t = Mathf.SmoothStep(0, 1, gettingUp / GetUpBlend);
+            // Tuck both knees and push through a crouch before settling upright.
+            float tuck = Mathf.Sin(Mathf.PI * t);
+            void Bend(Transform bone, float angle) =>
+                bone.rotation = Quaternion.AngleAxis(angle * tuck, transform.right) * bone.rotation;
+            Pelvis.position -= Vector3.up * (.18f * tuck);
+            Bend(spine, faceUp ? 48 : 32);
+            Bend(leftThigh, -48);
+            Bend(rightThigh, -34);
+            Bend(leftKnee, 82);
+            Bend(rightKnee, 74);
             for (int i = 0; i < bones.Length; i++) bones[i].localRotation = Quaternion.Slerp(lying[i], bones[i].localRotation, t);
-            skeleton.localPosition = Vector3.Lerp(lyingRoot, skeleton.localPosition, t);
+            Pelvis.localPosition = Vector3.Lerp(lyingRoot, Pelvis.localPosition, t);
             if (gettingUp >= GetUpBlend) gettingUp = -1;
         }
     }

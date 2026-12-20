@@ -54,7 +54,7 @@ namespace AlliantTower.EditorTools
         static int cut, skipped, modelled, hidden, roomCount, shallow;
         static readonly Dictionary<string, int> why = new Dictionary<string, int>();
 
-        public static void Apply(WindowCompare.Entry[] entries, Transform root)
+        public static void Apply(BreakableBuilding[] chosen, Transform root)
         {
             cut = skipped = modelled = hidden = roomCount = shallow = 0;
             gaps = windows = 0;
@@ -70,26 +70,26 @@ namespace AlliantTower.EditorTools
             AssetDatabase.CreateAsset(inside, Folder + "/Interior.mat");
             glassMat = glass; insideMat = inside; meshStore = store;
             var made = new List<BuildingInterior>();
-            foreach (var group in entries.GroupBy(e => e.building))
+            foreach (var building in chosen)
             {
-                if (group.Key.core) continue;                                     // landmarks come after, with their own report
-                var b = new Builder { b = group.Key, glass = glass, inside = inside, store = store };
-                try { var i = b.Run(group.ToArray()); if (i) made.Add(i); }
-                catch (System.Exception x) { Debug.LogError($"Rooms: {group.Key.name} failed: {x}"); }
+                if (building.core) continue;                                      // landmarks come after, with their own report
+                var b = new Builder { b = building, glass = glass, inside = inside, store = store };
+                try { var i = b.Run(); if (i) made.Add(i); }
+                catch (System.Exception x) { Debug.LogError($"Rooms: {building.name} failed: {x}"); }
             }
             AssetDatabase.SaveAssets();
             long tris = made.Sum(i => (long)(i.roomStart.Last() + i.furnitureStart.Last()) / 3);
             Debug.Log($"Real rooms: {made.Count} buildings, {cut} painted windows opened, {skipped} left painted, {modelled} modelled panes ({hidden} more were buried in walls), {roomCount} rooms ({shallow} shallow), {tris} interior triangles, {gaps / windows:P1} of the window area shows plain wall. Shallow because: {string.Join(", ", why.OrderByDescending(w => w.Value).Select(w => w.Key + " " + w.Value))}");
-            made.AddRange(ApplyLandmarks(entries, glass, inside, store));
+            made.AddRange(ApplyLandmarks(chosen, glass, inside, store));
             root.gameObject.AddComponent<RoomView>().all = made.ToArray();
             AssetDatabase.SaveAssets();
         }
 
         /// <summary>Cuts up every building with its old and its new walls, and reports pieces that rest on nothing.</summary>
-        public static void Check(WindowCompare.Entry[] entries, Dictionary<Renderer, Mesh> before)
+        public static void Check(BreakableBuilding[] chosen, Dictionary<Renderer, Mesh> before)
         {
             int n = 0, oldBad = 0, newBad = 0; float worst = 0; string slow = "";
-            foreach (var b in entries.Select(e => e.building).Distinct().Where(b => b.interior && !b.core))
+            foreach (var b in chosen.Where(b => b.interior && !b.core))
             {
                 int Bad(bool old)
                 {
@@ -110,7 +110,7 @@ namespace AlliantTower.EditorTools
                 if (clock.Elapsed.TotalSeconds > worst) { worst = (float)clock.Elapsed.TotalSeconds; slow = b.name; }
             }
             Debug.Log($"Check: {n} buildings cut up, with pieces on nothing: {oldBad} before, {newBad} now. Slowest {worst:F1} s ({slow})");
-            CheckLandmarks(entries);
+            CheckLandmarks(chosen);
         }
 
         static float Fract(float x) => x - Mathf.Floor(x);
@@ -139,14 +139,12 @@ namespace AlliantTower.EditorTools
             readonly CutMesh trim = new CutMesh();
             Material[] detailMats;
 
-            public BuildingInterior Run(WindowCompare.Entry[] entries)
+            public BuildingInterior Run()
             {
                 var main = b.GetComponent<MeshRenderer>();
-                var own = entries.FirstOrDefault(e => e.renderer == main);
-                var mats = main.sharedMaterials;                                  // with the fake rooms, for windows that stay painted
-                Read(own != null ? own.oldMesh : main.GetComponent<MeshFilter>().sharedMesh, main.transform, own != null ? own.oldMaterials : mats);
-                var hung = b.details ? entries.FirstOrDefault(e => e.renderer == b.details) : null;
-                if (b.details) ReadDetails(hung != null ? hung.oldMesh : b.details.GetComponent<MeshFilter>().sharedMesh, hung != null ? hung.oldMaterials : b.details.sharedMaterials);
+                var mats = main.sharedMaterials;
+                Read(main.GetComponent<MeshFilter>().sharedMesh, main.transform, mats);
+                if (b.details) ReadDetails(b.details.GetComponent<MeshFilter>().sharedMesh, b.details.sharedMaterials);
                 Panes();
                 if (planes.All(p => p.open.Count == 0)) return null;
                 PlaceRooms();
@@ -160,7 +158,6 @@ namespace AlliantTower.EditorTools
                 var shellMesh = Save(shell, main.transform, b.name + " opened");
                 main.GetComponent<MeshFilter>().sharedMesh = shellMesh;
                 main.sharedMaterials = shell.tris.Keys.Select(k => mats[k]).ToArray();
-                Compare(own, main, shellMesh);
 
                 // Frames and glass
                 foreach (var plane in planes) foreach (var o in plane.open) Fit(o);
@@ -176,16 +173,7 @@ namespace AlliantTower.EditorTools
                 b.details.GetComponent<MeshFilter>().sharedMesh = trimMesh;
                 b.details.sharedMaterials = trim.tris.Keys.Select(k => k == GlassId ? glass : k >= DetailId ? detailMats[k - DetailId] : mats[k]).ToArray();
                 b.details.reflectionProbeUsage = ReflectionProbeUsage.BlendProbes;
-                Compare(hung, b.details, trimMesh);
                 return Furnish();
-            }
-
-            // The comparison key now goes between fake rooms and real ones
-            static void Compare(WindowCompare.Entry e, MeshRenderer r, Mesh mesh)
-            {
-                if (e == null) return;
-                e.oldMesh = e.newMesh; e.oldMaterials = e.newMaterials;
-                e.newMesh = mesh; e.newMaterials = r.sharedMaterials;
             }
 
             Mesh Save(CutMesh m, Transform at, string name)
@@ -198,8 +186,13 @@ namespace AlliantTower.EditorTools
             }
 
             // ---- reading
-            Plane PlaneOf(Vector3 n, float off)
+            // Always upright. Thin slivers have normals that tip a degree or two, and At() measures from the world's origin, so a
+            // tipped normal a few hundred metres out puts every room on that wall metres too high or too low.
+            static Vector3 Level(Vector3 n) => new Vector3(n.x, 0, n.z).normalized;
+
+            Plane PlaneOf(Vector3 normal, Vector3 on)
             {
+                var n = Level(normal); float off = Vector3.Dot(on, n);
                 var p = planes.Find(q => Vector3.Dot(q.n, n) > .9995f && Mathf.Abs(q.off - off) < .03f);
                 if (p == null) planes.Add(p = new Plane { n = n, off = off, along = new Vector3(n.z, 0, -n.x).normalized });
                 return p;
@@ -221,7 +214,7 @@ namespace AlliantTower.EditorTools
                         t.normal.Normalize();
                         if (glassy) { panes.Add(t); continue; }
                         if (Mathf.Abs(t.normal.y) >= .1f) { rest.Add(t); if (t.normal.y > 0) roofs.Add(t); continue; }
-                        var plane = PlaneOf(t.normal, Vector3.Dot(t.v[0].p, t.normal));
+                        var plane = PlaneOf(t.normal, t.v[0].p);
                         plane.polys.Add(t);
                         if (!facade || metres.Count == 0 || ids.Count == 0) continue;
                         int id = Mathf.RoundToInt(ids[src.submeshes[s][i]].x);
@@ -308,6 +301,7 @@ namespace AlliantTower.EditorTools
                     var tris = g.Select(i => panes[i]).ToList();
                     Vector3 n = tris[0].normal;
                     if (Mathf.Abs(n.y) > .1f) continue;
+                    n = Level(n);
                     var along = new Vector3(n.z, 0, -n.x).normalized;
                     var pts = tris.SelectMany(t => t.v).Select(c => c.p).ToArray();
                     float s0 = pts.Min(p => Vector3.Dot(p, along)), s1 = pts.Max(p => Vector3.Dot(p, along)), y0 = pts.Min(p => p.y), y1 = pts.Max(p => p.y), off = Vector3.Dot(pts[0], n);

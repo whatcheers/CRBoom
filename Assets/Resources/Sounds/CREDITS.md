@@ -1,5 +1,5 @@
 # Sound credits
-Every clip is a real recording released under [CC0](https://creativecommons.org/publicdomain/zero/1.0/) on Freesound, trimmed and levelled for the game.
+Every clip except knocked-over.ogg is a real recording released under [CC0](https://creativecommons.org/publicdomain/zero/1.0/) on Freesound, trimmed and levelled for the game.
 
 | File | Recording | By |
 |---|---|---|
@@ -17,3 +17,5 @@ Every clip is a real recording released under [CC0](https://creativecommons.org/
 | metal-2.wav, metal-3.wav, metal-4.wav | [Metal foley for car crash](https://freesound.org/s/675475/) | craigsmith |
 | step-1.wav to step-6.wav | [Footsteps stone + sneaker](https://freesound.org/s/677069/) | xkeril |
 | rocket-launch.ogg, rocket-flight.wav | [M142 HIMARS Rocket Launch 8](https://freesound.org/s/854476/), recorded at a training range, pitched up | qubodup |
+
+knocked-over.ogg is Hillary Clinton's "I'm just chilling in Cedar Rapids" Vine (2015), cut from [this upload](https://www.youtube.com/watch?v=Kf-Wo58yawQ). It is not from Freesound and not covered by the CC0 statement above.

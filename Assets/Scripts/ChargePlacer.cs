@@ -6,6 +6,7 @@ using UnityEngine.SceneManagement;
 namespace AlliantTower
 {
     /// <summary>Left click sticks a charge on the building, F sets them off in the order placed. On foot it goes where the crosshair points. While flying, Space sets them off too, and R starts over.</summary>
+    [DefaultExecutionOrder(70)] // Read weapon selection after Weapons.Update.
     public class ChargePlacer : MonoBehaviour
     {
         public static ChargePlacer Instance { get; private set; }
@@ -34,6 +35,7 @@ namespace AlliantTower
         {
             if (GameMenu.Open || GameHUD.BlocksGameplay || Walker && Walker.Now == CedarRally.Player.State.Artillery) return;
             charges.RemoveAll(c => !c);                                           // gone along with the debris it was stuck to
+            if (CedarRally.Weapons.Holstered) return;
             if (Input.GetMouseButtonDown(0) && !Input.GetMouseButton(1) && CedarRally.Weapons.UsingCharges) Place();
             if ((Input.GetKeyDown(KeyCode.F) || Flying && Input.GetKeyDown(KeyCode.Space)) && charges.Count > 0)
             {

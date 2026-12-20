@@ -11,7 +11,9 @@ namespace AlliantTower
 
         const float CarReach = 1.3f, CarPush = .9f;                              // cars are thrown from farther off, but slower than rubble
 
-        public void Detonate()
+        public void Detonate() => Detonate(null);
+
+        public void Detonate(CedarRally.PlayerWalk rocketOwner)
         {
             Vector3 center = transform.position;
             foreach (var hit in Physics.OverlapSphere(center, radius))
@@ -27,7 +29,9 @@ namespace AlliantTower
             ThrowCars(center);
             if (CityLifeManager.Instance) CityLifeManager.Instance.Blast(center, radius, pushSpeed);
             if (RiverPhysics.Instance) RiverPhysics.Instance.OnExplosion(center, radius);
-            if (CedarRally.Player.Instance) CedarRally.Player.Instance.Blast(center, radius, pushSpeed);
+            if (rocketOwner && rocketOwner.GetComponent<CedarRally.Player>().Aiming)
+                rocketOwner.RocketJump(center, radius, pushSpeed);
+            else if (CedarRally.Player.Instance) CedarRally.Player.Instance.Blast(center, radius, pushSpeed);
             if (DustEmitter.Instance) DustEmitter.Instance.Explosion(center, radius);
             if (CameraShake.Instance) CameraShake.Instance.Shake(.9f, center);
             if (GameAudio.Instance) GameAudio.Instance.Explosion(center);

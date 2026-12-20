@@ -2,5 +2,7 @@
 *.fbx filter=lfs diff=lfs merge=lfs -text
 *.blend filter=lfs diff=lfs merge=lfs -text
 Assets/Generated/Downtown/Meshes.asset filter=lfs diff=lfs merge=lfs -text
+Assets/Generated/Reduced/PerimeterMeshes.asset filter=lfs diff=lfs merge=lfs -text
+Assets/Generated/CasinoSite.asset filter=lfs diff=lfs merge=lfs -text
 Release/*.zip filter=lfs diff=lfs merge=lfs -text
 Release/*.exe filter=lfs diff=lfs merge=lfs -text

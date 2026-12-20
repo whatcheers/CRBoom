@@ -7,7 +7,7 @@ namespace CedarRally
     [DefaultExecutionOrder(50)]
     public class PlayerCamera : MonoBehaviour
     {
-        public float distance = 3.2f, height = 1.55f, shoulder = .5f, lookSpeed = 2.2f;
+        public float distance = 3.2f, height = 1.47f, shoulder = .5f, lookSpeed = 2.2f;
 
         const float Thickness = .25f;
 
@@ -24,7 +24,7 @@ namespace CedarRally
         public Vector3 Look => player.fly.transform.forward;
 
         Camera lens;
-        float usualView, zoom;
+        float usualView, zoom, tumbleView;
 
         Player player;
         Vector3 pivot;
@@ -57,7 +57,7 @@ namespace CedarRally
             if (GameMenu.Open || GameHUD.BlocksGameplay || !player.keyboard) return;
             float turn = lookSpeed * Mathf.Lerp(1, zoomView, zoom);
             Yaw += Input.GetAxisRaw("Mouse X") * turn;
-            Pitch = Mathf.Clamp(Pitch - Input.GetAxisRaw("Mouse Y") * turn, -70, 75);
+            Pitch = Mathf.Clamp(Pitch - Input.GetAxisRaw("Mouse Y") * turn, -70, 89);
         }
 
         void LateUpdate()
@@ -65,15 +65,18 @@ namespace CedarRally
             bool down = player.Now == Player.State.Down;
             zoom = Mathf.MoveTowards(zoom, Zoomed && !down ? 1 : 0, Time.deltaTime * 6);
             lens.fieldOfView = usualView * Mathf.Lerp(1, zoomView, zoom);
-            Vector3 at = player.Position + Vector3.up * (down ? .7f : height);
+            tumbleView = Mathf.MoveTowards(tumbleView, player.Tumbling ? 1 : 0, Time.deltaTime * 4);
+            Vector3 at = player.Position + Vector3.up * (down ? .7f * (1 - tumbleView) : height);
             // Sideways at once, up and down softly: kerbs and rubble should not jolt the view
             float soft = 1 - Mathf.Exp(-14 * Time.deltaTime);
             bool far = down || new Vector2(at.x - pivot.x, at.z - pivot.z).sqrMagnitude > .25f;
             pivot = far ? Vector3.Lerp(pivot, at, soft) : new Vector3(at.x, Mathf.Lerp(pivot.y, at.y, soft), at.z);
 
             var turn = Quaternion.Euler(Pitch, Yaw, 0);
-            Vector3 side = pivot + turn * Vector3.right * Free(pivot, turn * Vector3.right, shoulder);
-            float room = Free(side, turn * Vector3.back, Mathf.Lerp(distance, zoomDistance, zoom));
+            // Centre the sight over the feet when looking straight down.
+            float offset = shoulder * Mathf.InverseLerp(89, 65, Pitch) * (1 - tumbleView);
+            Vector3 side = pivot + turn * Vector3.right * Free(pivot, turn * Vector3.right, offset);
+            float room = Free(side, turn * Vector3.back, Mathf.Lerp(distance + 1.4f * tumbleView, zoomDistance, zoom));
             Reach = room < Reach ? room : Mathf.Lerp(Reach, room, 1 - Mathf.Exp(-5 * Time.deltaTime));   // in at once, out slowly
             player.fly.transform.SetPositionAndRotation(side + turn * Vector3.back * Reach, turn);
         }

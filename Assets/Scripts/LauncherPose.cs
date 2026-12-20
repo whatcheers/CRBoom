@@ -1,5 +1,6 @@
-using System.Linq;
+﻿using System.Linq;
 using UnityEngine;
+using static UnityEngine.HumanBodyBones;
 
 namespace CedarRally
 {
@@ -14,9 +15,9 @@ namespace CedarRally
         static readonly Vector3 TriggerGrip = new Vector3(0, -.165f, -.005f), RearGrip = new Vector3(0, -.14f, -.183f);
         static readonly Vector3 Breech = new Vector3(0, 0, -.72f), Seat = new Vector3(0, 0, .2475f);
 
-        public Vector3 onShoulder = new Vector3(-.01f, .125f, .34f);              // the model's middle, from the shoulder joint
+        public Vector3 onShoulder = new Vector3(-.01f, .125f, .46f);              // the model's middle, from the shoulder joint
         public Vector3 wrist = new Vector3(.03f, .015f, -.085f);                 // from the grip's middle, for the right hand
-        public float fingerCurl = 62f, kickBack = .09f, kickUp = 5f;
+        public float fingerCurl = 62f, kickBack = .09f, kickUp = 9f;
 
         public bool Held { get; set; }
         public bool RocketIn { set { if (rocket.activeSelf != value) rocket.SetActive(value); } }
@@ -26,7 +27,7 @@ namespace CedarRally
         public Vector3 Back => tube.TransformPoint(Breech);
         public Vector3 Forward => tube.forward;
 
-        struct Arm { public Transform upper, fore, hand; public Transform[] fingers; public Quaternion[] closed; public float side; }
+        struct Arm { public Transform upper, fore, hand, index, little; public Transform[] fingers; public Quaternion[] closed; public float side; }
 
         Player player;
         PlayerWalk walk;
@@ -54,24 +55,33 @@ namespace CedarRally
             tube.name = "Launcher";
             rocket = tube.Find("Rocket").gameObject;
             foreach (var t in tube.GetComponentsInChildren<Transform>()) t.gameObject.layer = Player.Layer;
-            var bones = GetComponentsInChildren<Transform>();
-            Transform Bone(string name) => bones.First(b => b.name == "Bip01 " + name);
-            spine = bones.Where(b => b.name.StartsWith("Bip01 Spine")).ToArray();
-            right = MakeArm("R", 1);
-            left = MakeArm("L", -1);
+            var rig = GetComponent<Animator>();
+            Transform Bone(HumanBodyBones id) => rig.GetBoneTransform(id);
+            spine = new[] { Bone(Spine), Bone(Chest), Bone(UpperChest) }.Where(t => t).ToArray();
+            right = MakeArm(false);
+            left = MakeArm(true);
             posed = spine.Concat(new[] { right.upper, right.fore, right.hand, left.upper, left.fore, left.hand }).ToArray();
             last = new Quaternion[posed.Length];
             aim = transform.rotation;
 
-            Arm MakeArm(string s, float side)
+            Arm MakeArm(bool isLeft)
             {
-                var a = new Arm { upper = Bone(s + " UpperArm"), fore = Bone(s + " Forearm"), hand = Bone(s + " Hand"), side = side };
-                a.fingers = a.hand.GetComponentsInChildren<Transform>().Where(t => t.name.StartsWith($"Bip01 {s} Finger") && !t.name.Contains("Nub")).ToArray();
+                var a = new Arm
+                {
+                    upper = Bone(isLeft ? LeftUpperArm : RightUpperArm),
+                    fore = Bone(isLeft ? LeftLowerArm : RightLowerArm),
+                    hand = Bone(isLeft ? LeftHand : RightHand),
+                    index = Bone(isLeft ? LeftIndexProximal : RightIndexProximal),
+                    little = Bone(isLeft ? LeftLittleProximal : RightLittleProximal),
+                    side = isLeft ? -1 : 1
+                };
+                var thumbRoot = Bone(isLeft ? LeftThumbProximal : RightThumbProximal);
+                a.fingers = a.hand.GetComponentsInChildren<Transform>().Where(t => t != a.hand).ToArray();
                 var open = a.fingers.Select(f => f.localRotation).ToArray();
                 Axes(a, out Vector3 along, out Vector3 up, out Vector3 palm);
                 foreach (var f in a.fingers)                                      // knuckle first, so each joint adds its own bend
                 {
-                    bool thumb = f.name.StartsWith($"Bip01 {s} Finger0");
+                    bool thumb = thumbRoot && f.IsChildOf(thumbRoot);
                     f.rotation = Quaternion.AngleAxis(thumb ? 22 : fingerCurl, Vector3.Cross(along, palm)) * f.rotation;
                 }
                 a.closed = a.fingers.Select(f => f.localRotation).ToArray();
@@ -85,8 +95,7 @@ namespace CedarRally
         // Which way a hand points, which way its index finger lies from the little one, and which way the palm faces
         static void Axes(Arm a, out Vector3 along, out Vector3 up, out Vector3 palm)
         {
-            string s = a.side > 0 ? "R" : "L";
-            Transform index = a.fingers.First(f => f.name == $"Bip01 {s} Finger1"), little = a.fingers.First(f => f.name == $"Bip01 {s} Finger4");
+            Transform index = a.index, little = a.little;
             along = ((index.position + little.position) / 2 - a.hand.position).normalized;
             up = Vector3.ProjectOnPlane(index.position - little.position, along).normalized;
             palm = Vector3.Cross(along, up) * a.side;
@@ -96,7 +105,7 @@ namespace CedarRally
 
         void LateUpdate()
         {
-            bool shown = Held && player.Now != Player.State.InCar;
+            bool shown = Held && !Weapons.Holstered && player.Now != Player.State.InCar;
             if (tube.gameObject.activeSelf != shown) tube.gameObject.SetActive(shown);
             bool up = shown && player.Now == Player.State.OnFoot && !ragdoll.Rising;
             walk.aimYaw = up && !player.Flying ? view.Yaw : (float?)null;
@@ -123,7 +132,7 @@ namespace CedarRally
             for (int i = 0; i < posed.Length; i++) last[i] = posed[i].localRotation;
         }
 
-        // Every frame: the clips open the fingers again
+        // Applied after the locomotion pass resets the hands.
         void Grip()
         {
             for (int i = 0; i < right.fingers.Length; i++) right.fingers[i].localRotation = right.closed[i];

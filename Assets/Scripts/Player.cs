@@ -36,7 +36,13 @@ namespace CedarRally
         public RallyCar NearCar => near;
         public RallyCar[] AllCars => cars;
         public bool Aiming => Now == State.OnFoot && !Flying;
+        public bool Climbing => Aiming && walk.Climbing;
+        public bool CanTumble => walk.CanTumble;
+        public bool Tumbling => Now == State.Down && ragdoll.Airborne;
+        bool voluntaryTumble;
+        public bool ShowKnockdown => Now == State.Down && !voluntaryTumble && !Tumbling;
         public Vector3 Position => Now == State.InCar && Car ? Car.transform.position : Now == State.Down ? ragdoll.Pelvis.position : transform.position;
+        public Vector3 DowntownStart { get; private set; }
 
         PlayerWalk walk;
         PlayerRagdoll ragdoll;
@@ -44,6 +50,7 @@ namespace CedarRally
         RallyCar[] cars;
         RallyCar near;                                                            // the car E would get into
         Renderer[] looks;
+        AudioSource knockedOver;
 
         void Awake()
         {
@@ -51,7 +58,12 @@ namespace CedarRally
             walk = GetComponent<PlayerWalk>();
             ragdoll = GetComponent<PlayerRagdoll>();
             shoulder = GetComponent<PlayerCamera>();
+            DowntownStart = transform.position;
             looks = GetComponentsInChildren<Renderer>();
+            knockedOver = GameAudio.Source(gameObject);
+            knockedOver.spatialBlend = 0;                                         // equally loud however far she is thrown
+            knockedOver.clip = GameAudio.Clip("knocked-over");
+            knockedOver.volume = .8f;
             foreach (var t in GetComponentsInChildren<Transform>()) t.gameObject.layer = Layer;
         }
 
@@ -88,6 +100,34 @@ namespace CedarRally
             walk.ReadKeyboard(Aiming);
         }
 
+        void LateUpdate()
+        {
+            if (!PlayableArea.Active) return;
+
+            if ((Now == State.OnFoot || Now == State.Down || Now == State.GettingIn) && !PlayableArea.Contains(Position))
+            {
+                if (Now == State.Down || ragdoll.Rising) ragdoll.ResetStanding();
+                walk.Stop();
+                Now = State.OnFoot;
+                walk.Place(PlayableArea.Clamp(walk.Safe, PlayerWalk.Radius + .2f), Vector3.zero);
+            }
+
+            // Backstop the perimeter walls if a vehicle leaves the rectangle between physics steps.
+            foreach (var car in cars)
+            {
+                if (!car) continue;
+                var body = car.GetComponent<Rigidbody>();
+                Vector3 from = body.position;
+                if (PlayableArea.Contains(from)) continue;
+                Vector3 to = PlayableArea.Clamp(from, 2.6f);
+                Vector3 speed = body.linearVelocity;
+                if ((from.x - to.x) * speed.x > 0f) speed.x = 0f;
+                if ((from.z - to.z) * speed.z > 0f) speed.z = 0f;
+                body.position = to;
+                body.linearVelocity = speed;
+            }
+        }
+
         public void ToggleFly()
         {
             Flying = !Flying;
@@ -99,6 +139,7 @@ namespace CedarRally
         {
             if (!fly) return;
             Vector3 spot = fly.transform.position;
+            if (PlayableArea.Active) spot = PlayableArea.Clamp(spot, PlayerWalk.Radius + .2f);
             float yaw = fly.transform.eulerAngles.y;
 
             // If flying just above a floor/roof, make sure feet don't clip into the surface
@@ -168,7 +209,7 @@ namespace CedarRally
             foreach (var door in Doors)
             {
                 Vector3 middle = Car.transform.position + Vector3.up * .9f, side = middle + yaw * door;
-                if (WallBetween(middle, side) || !Ground(side, 4, out Vector3 ground) || !Clear(ground)) continue;
+                if (!PlayableArea.Contains(side) || WallBetween(middle, side) || !Ground(side, 4, out Vector3 ground) || !Clear(ground)) continue;
                 spot = ground;
                 break;
             }
@@ -191,10 +232,13 @@ namespace CedarRally
         }
 
         /// <summary>Goes limp, moving at this velocity.</summary>
-        public void Knock(Vector3 velocity, bool sweptLegs = false)
+        public void Knock(Vector3 velocity, bool sweptLegs = false, bool voluntary = false)
         {
             if (Now == State.Artillery) LeaveGun();
             if (Now == State.InCar) return;
+            // Once per fall, from the top. A tumble she chose is silent until something hits her.
+            if (!voluntary && (Now != State.Down || voluntaryTumble)) knockedOver.Play();
+            voluntaryTumble = voluntary;
             if (Now == State.Down) { ragdoll.Push(velocity); return; }
             Now = State.Down;
             walk.Stop();
@@ -264,33 +308,48 @@ namespace CedarRally
             feet + Vector3.up * (PlayerWalk.Height - PlayerWalk.Radius), PlayerWalk.Radius, World, QueryTriggerInteraction.Ignore);
 
         /// <summary>Teleports the player (or active car / fly camera) to a Cedar Rapids world XZ coordinate.</summary>
-        public void TeleportTo(Vector3 targetXZ, float yaw = 0f)
+        public void TeleportTo(Vector3 targetXZ, float yaw = 0f) => TryTeleportTo(targetXZ, yaw);
+
+        public bool TryTeleportTo(Vector3 targetXZ, float yaw = 0f, bool nearLandmark = false)
         {
+            var heading = Quaternion.Euler(0f, yaw, 0f);
+            var area = PlayableArea.Active;
+            Vector3 ground;
+            if (area)
+            {
+                RallyCar driving = !Flying && Now == State.InCar ? Car : null;
+                if (!area.TryLanding(targetXZ, heading, driving, out ground) &&
+                    (!nearLandmark || !area.TryLandingNear(targetXZ, heading, driving, out ground))) return false;
+            }
+            else
+            {
+                Vector3 probe = new Vector3(targetXZ.x, 220f, targetXZ.z);
+                ground = new Vector3(targetXZ.x, 5f, targetXZ.z);
+                if (Physics.Raycast(probe, Vector3.down, out var hit, 320f, World, QueryTriggerInteraction.Ignore))
+                    ground = hit.point;
+            }
             if (Now == State.Artillery) LeaveGun();
-            Vector3 probe = new Vector3(targetXZ.x, 220f, targetXZ.z);
-            Vector3 ground = new Vector3(targetXZ.x, 5f, targetXZ.z);
-            if (Physics.Raycast(probe, Vector3.down, out var hit, 320f, World, QueryTriggerInteraction.Ignore))
-                ground = hit.point;
 
             if (Flying && fly)
             {
                 fly.transform.SetPositionAndRotation(ground + Vector3.up * 32f, Quaternion.Euler(22f, yaw, 0f));
                 fly.SendMessage("Start");
-                return;
+                return true;
             }
             if (Now == State.InCar && Car)
             {
                 var rb = Car.GetComponent<Rigidbody>();
                 if (rb) { rb.linearVelocity = Vector3.zero; rb.angularVelocity = Vector3.zero; }
-                Car.transform.SetPositionAndRotation(ground + Vector3.up * (RallyCarSpawner.RideHeight + 0.45f), Quaternion.Euler(0f, yaw, 0f));
-                return;
+                Car.transform.SetPositionAndRotation(ground + Vector3.up * (RallyCarSpawner.RideHeight + 0.45f), heading);
+                return true;
             }
             if (Now == State.Down || ragdoll.Rising) ragdoll.ResetStanding();
             if (Now == State.GettingIn) walk.Stop();
             Now = State.OnFoot;
-            transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+            transform.rotation = heading;
             walk.Place(ground + Vector3.up * 0.15f, Vector3.zero, ground + Vector3.up * 0.15f);
             shoulder.Face(yaw);
+            return true;
         }
     }
 }

@@ -77,8 +77,7 @@ namespace AlliantTower
             foreach (var c in FindObjectsByType<Camera>(FindObjectsInactive.Exclude)) if (c != cam) c.enabled = false;
             old.tag = "Untagged";
             foreach (var hud in FindObjectsByType<MonoBehaviour>(FindObjectsInactive.Exclude)) if (hud is GameHUD || hud is DevWheel) hud.enabled = false;
-            var all = FindAnyObjectByType<RoomView>().all.OrderByDescending(i => i.at.Length).ToArray();
-            var compare = FindAnyObjectByType<WindowCompare>();
+            var all = FindAnyObjectByType<RoomView>().all.Where(i => i.GetComponentInParent<BreakableBuilding>()).OrderByDescending(i => i.at.Length).ToArray();
             Debug.Log($"ROOM {all.Length} buildings, {Screen.width}x{Screen.height}");
             foreach (int k in new[] { 0, 3, 8, 20, 45, 90, 160, 260, 380 })
             {
@@ -89,13 +88,7 @@ namespace AlliantTower
                 cam.transform.position = from; cam.transform.LookAt(at + Vector3.up * 3);
                 yield return new WaitForSecondsRealtime(2);                       // reflections
                 yield return Shot($"{k:000}_street");
-                if (k < 10)
-                {
-                    yield return Time_($"{k} real");
-                    compare.Show(false); foreach (var i in all) i.gameObject.SetActive(false);
-                    yield return Shot($"{k:000}_fake"); yield return Time_($"{k} fake");
-                    compare.Show(true); foreach (var i in all) i.gameObject.SetActive(true);
-                }
+                if (k < 10) yield return Time_($"{k}");
                 cam.transform.position = at + (from - at).normalized * 2.2f + Vector3.up * .2f;
                 cam.transform.LookAt(at + Vector3.Cross(Vector3.up, from - at).normalized * 1.2f);
                 yield return Shot($"{k:000}_close");
@@ -103,10 +96,7 @@ namespace AlliantTower
             var middle = all[0].GetComponentInParent<BreakableBuilding>().GetComponent<Renderer>().bounds.center;
             cam.transform.position = new Vector3(middle.x + 130, 90, middle.z + 130); cam.transform.LookAt(middle);
             yield return new WaitForSecondsRealtime(2);
-            yield return Shot("air"); yield return Time_("air real");
-            compare.Show(false); foreach (var i in all) i.gameObject.SetActive(false);
-            yield return Time_("air fake");
-            compare.Show(true); foreach (var i in all) i.gameObject.SetActive(true);
+            yield return Shot("air"); yield return Time_("air");
 
             // Break one
             foreach (var i in all.Skip(12))

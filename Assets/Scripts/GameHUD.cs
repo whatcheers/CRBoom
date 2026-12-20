@@ -25,11 +25,19 @@ namespace AlliantTower
         public static bool HelpOpen { get; set; }
         public static bool BlocksGameplay => MapOpen || DevWheel.Open;
 
-        // Exact 4-tile GIS map world bounds matching Assets/Resources/UI/cedar_rapids_map.png
+        // Bounds of the source GIS texture, including the area beyond the reduced scene.
         const float TileH = 804.672f;
-        const float MapMinX = -3f * TileH, MapMaxX = 3f * TileH;
-        const float MapMinZ = -3f * TileH, MapMaxZ = 1f * TileH;
+        static readonly Rect GisBounds = Rect.MinMaxRect(-3f * TileH, -3f * TileH, 3f * TileH, TileH);
+        static Rect MapBounds => PlayableArea.Active ? PlayableArea.ReducedBounds : GisBounds;
         const float MinimapSpanM = 680f;
+
+        static Rect MapUVs(Rect world) => new Rect(
+            (world.xMin - GisBounds.xMin) / GisBounds.width,
+            (world.yMin - GisBounds.yMin) / GisBounds.height,
+            world.width / GisBounds.width, world.height / GisBounds.height);
+
+        static Vector3 MapPosition(Player player) =>
+            player.Flying && player.fly ? player.fly.transform.position : player.Position;
 
         public struct Landmark
         {
@@ -82,6 +90,7 @@ namespace AlliantTower
         Font uiFont;
         GUIStyle sTitle, sBody, sSmall, sTiny, sBold, sBoldRight, sCenter, sCenterBold, sBigNum, sGear, sKey, sBtn, sBtnActive;
         bool stylesReady;
+        bool travelFailed;
         float reticleSpread = 16f;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -183,6 +192,7 @@ namespace AlliantTower
                 DrawFullMapOverlay(sw, sh);
                 return;
             }
+            travelFailed = false;
 
             if (!HudVisible) return;
 
@@ -191,7 +201,7 @@ namespace AlliantTower
             var placer = ChargePlacer.Instance;
             var cam = Camera.main ? Camera.main : FindAnyObjectByType<Camera>();
 
-            Vector3 refPos = player ? player.Position : (cam ? cam.transform.position : Vector3.zero);
+            Vector3 refPos = player ? MapPosition(player) : (cam ? cam.transform.position : Vector3.zero);
             float refYaw = cam ? cam.transform.eulerAngles.y : 0f;
             bool flying = player && player.Flying;
             bool driving = player && !flying && player.Now == Player.State.InCar && player.Car;
@@ -295,6 +305,7 @@ namespace AlliantTower
             Vector2 p2 = new Vector2(pos.x, pos.z);
             foreach (var lm in Landmarks)
             {
+                if (!PlayableArea.Contains(lm.XZ.x, lm.XZ.y)) continue;
                 float d = Vector2.Distance(p2, lm.XZ);
                 if (d < bestDist) { bestDist = d; nearest = lm; }
             }
@@ -376,16 +387,11 @@ namespace AlliantTower
 
             if (mapTex)
             {
-                float worldW = MapMaxX - MapMinX;
-                float worldH = MapMaxZ - MapMinZ;
-                float uSpan = MinimapSpanM / worldW;
-                float vSpan = MinimapSpanM / worldH;
-                float uCenter = (pos.x - MapMinX) / worldW;
-                float vCenter = (pos.z - MapMinZ) / worldH;
-
-                float u0 = Mathf.Clamp(uCenter - uSpan * 0.5f, 0f, 1f - uSpan);
-                float v0 = Mathf.Clamp(vCenter - vSpan * 0.5f, 0f, 1f - vSpan);
-                GUI.DrawTextureWithTexCoords(mapRect, mapTex, new Rect(u0, v0, uSpan, vSpan));
+                Rect world = MapBounds;
+                float x = Mathf.Clamp(pos.x - MinimapSpanM * .5f, world.xMin, world.xMax - MinimapSpanM);
+                float z = Mathf.Clamp(pos.z - MinimapSpanM * .5f, world.yMin, world.yMax - MinimapSpanM);
+                var view = new Rect(x, z, MinimapSpanM, MinimapSpanM);
+                GUI.DrawTextureWithTexCoords(mapRect, mapTex, MapUVs(view));
 
                 // Subtle inner border
                 DrawOutline(mapRect, new Color(1, 1, 1, 0.14f), 1f);
@@ -393,11 +399,9 @@ namespace AlliantTower
                 // Helper: world XZ -> screen pixel inside mapRect
                 Func<float, float, Vector2?> toScreen = (wx, wz) =>
                 {
-                    float u = (wx - MapMinX) / worldW;
-                    float v = (wz - MapMinZ) / worldH;
-                    float nx = (u - u0) / uSpan;
-                    float ny = 1f - (v - v0) / vSpan;
-                    if (nx < 0.03f || nx > 0.97f || ny < 0.03f || ny > 0.97f) return null;
+                    float nx = (wx - view.xMin) / view.width;
+                    float ny = 1f - (wz - view.yMin) / view.height;
+                    if (nx < 0f || nx > 1f || ny < 0f || ny > 1f) return null;
                     return new Vector2(mapRect.x + nx * mapRect.width, mapRect.y + ny * mapRect.height);
                 };
 
@@ -434,12 +438,7 @@ namespace AlliantTower
                 // Player rotated arrow
                 var pSp = toScreen(pos.x, pos.z);
                 if (pSp.HasValue)
-                {
-                    var prev = GUI.matrix;
-                    GUIUtility.RotateAroundPivot(yaw, pSp.Value);
-                    DrawTinted(new Rect(pSp.Value.x - 8f, pSp.Value.y - 8f, 16f, 16f), arrowTex, Color.white);
-                    GUI.matrix = prev;
-                }
+                    DrawMapArrow(pSp.Value, yaw, 8f);
 
                 // North tag
                 DrawPanel(new Rect(mapRect.x + 5f, mapRect.y + 5f, 18f, 16f), new Color(0.05f, 0.07f, 0.1f, 0.85f), ColBorder);
@@ -461,6 +460,14 @@ namespace AlliantTower
             float totalW = cardW * 2f + gap;
             float x0 = sw - totalW - 14f;
             float y0 = sh - cardH - 14f;
+
+            if (Weapons.Holstered)
+            {
+                var status = new Rect(x0, y0, totalW, cardH);
+                DrawPanel(status, ColGlassDark, ColAmber);
+                GUI.Label(status, Player.Instance.Climbing ? "CLIMBING" : "WEAPON HOLSTERED", sCenterBold);
+                return;
+            }
 
             // Pulsing detonate banner above C4 card when charges are armed
             if (armed > 0)
@@ -586,6 +593,7 @@ namespace AlliantTower
 
             if (player.Now == Player.State.Down)
             {
+                if (!player.ShowKnockdown) return;
                 var pill = new Rect(cx - 86f, cy + 70f, 172f, 28f);
                 DrawPanel(pill, new Color(0.25f, 0.06f, 0.06f, 0.88f), ColRed);
                 GUI.Label(pill, "KNOCKED DOWN", sCenterBold);
@@ -602,6 +610,7 @@ namespace AlliantTower
                 return;
             }
 
+            if (Weapons.Holstered) return;
             bool targetHit = weapons && weapons.AimedDestructible;
             Color retCol = targetHit ? ColAmber : new Color(1f, 1f, 1f, 0.88f);
 
@@ -666,7 +675,17 @@ namespace AlliantTower
                 ? "<color=#38D9C0>[WASD]</color> Drive   <color=#38D9C0>[SPACE]</color> Brake   <color=#38D9C0>[SHIFT]</color> Handbrake   <color=#38D9C0>[E]</color> Exit   <color=#F5A623>[M]</color> Map   <color=#A3B5CC>[H]</color> Help"
                 : flying
                 ? "<color=#F5A623>[RMB+WASD/QE]</color> Fly   <color=#F5A623>[LMB]</color> Fire/Plant   <color=#F5A623>[TAB]</color> Drop   <color=#F5A623>[M]</color> Map   <color=#A3B5CC>[H]</color> Help"
-                : "<color=#F5A623>[LMB]</color> Fire/Plant   <color=#F5A623>[RMB]</color> Aim   <color=#F5A623>[1/2]</color> Weapon   <color=#F5A623>[TAB]</color> Fly   <color=#F5A623>[M]</color> Map   <color=#A3B5CC>[H]</color> Help";
+                : player && player.Tumbling
+                ? "<color=#F5A623>[WASD]</color> Steer and spin   Release to coast"
+                : player && player.Now == Player.State.Down
+                ? "Getting up once you stop rolling"
+                : player && player.CanTumble
+                ? "<color=#F5A623>[WASD]</color> Steer   <color=#F5A623>[T]</color> Go limp and tumble"
+                : player && player.Climbing
+                ? "<color=#F5A623>[W + SPACE]</color> Hold to climb over the edge   Release to drop"
+                : Weapons.Holstered
+                ? "<color=#F5A623>[W + SPACE]</color> Hold against a wall to climb   <color=#F5A623>[3]</color> Draw   <color=#A3B5CC>[H]</color> Help"
+                : "<color=#F5A623>[LMB]</color> Fire/Plant   <color=#F5A623>[RMB]</color> Aim   <color=#F5A623>[1/2]</color> Weapon   <color=#F5A623>[3]</color> Holster   <color=#F5A623>[TAB]</color> Fly   <color=#A3B5CC>[H]</color> Help";
 
             var r = new Rect(14f, sh - 34f, 520f, 24f);
             DrawPanel(r, new Color(0.05f, 0.07f, 0.10f, 0.72f), new Color(1, 1, 1, 0.10f));
@@ -702,16 +721,21 @@ namespace AlliantTower
             var player = Player.Instance;
             float by = contentY + 22f;
             float listH = (modal.yMax - 36f) - by;
-            float rowStep = Mathf.Min(41f, listH / Mathf.Max(1, Landmarks.Length));
+            int landmarkCount = 0;
+            foreach (var lm in Landmarks)
+                if (PlayableArea.Contains(lm.XZ.x, lm.XZ.y)) landmarkCount++;
+            float rowStep = Mathf.Min(41f, listH / Mathf.Max(1, landmarkCount));
             float btnH = Mathf.Max(26f, rowStep - 4f);
             foreach (var lm in Landmarks)
             {
+                if (!PlayableArea.Contains(lm.XZ.x, lm.XZ.y)) continue;
                 var br = new Rect(modal.x + 16f, by, sideW - 8f, btnH);
                 string txt = btnH >= 32f ? $"{lm.Name}\n<size=10><color=#8E9EB3>{lm.District}</color></size>" : lm.Name;
                 if (DrawStyledButton(br, txt, false))
                 {
-                    if (player) player.TeleportTo(new Vector3(lm.XZ.x, 0f, lm.XZ.y), lm.Yaw);
-                    MapOpen = false;
+                    Vector3 target = PlayableArea.Active && player && lm.Name == "Alliant Tower"
+                        ? player.DowntownStart : new Vector3(lm.XZ.x, 0, lm.XZ.y);
+                    FastTravel(player, target.x, target.z, lm.Yaw, nearLandmark: true);
                 }
                 by += rowStep;
             }
@@ -721,28 +745,28 @@ namespace AlliantTower
             GUI.Label(new Rect(modal.x + 18f, modal.yMax - 30f, sideW + 40f, 20f),
                 $"<color=#FFFFFF>▲</color> You  <color=#38D9C0>●</color> Cars  <color=#F5A623>◆</color> Landmarks{markLegend}", sSmall);
 
-            // Right side: Full 3:2 GIS map
+            // Right side: GIS map cropped to the playable area.
             float availW = modal.width - sideW - 36f;
             float availH = contentH;
-            float aspect = 1.5f;
+            Rect world = MapBounds;
+            float aspect = world.width / world.height;
             float mw = availW, mh = mw / aspect;
             if (mh > availH) { mh = availH; mw = mh * aspect; }
             var mapRect = new Rect(modal.x + sideW + 22f + (availW - mw) * 0.5f, contentY + (availH - mh) * 0.5f, mw, mh);
 
             if (mapTex)
             {
-                GUI.DrawTexture(mapRect, mapTex, ScaleMode.StretchToFill);
+                GUI.DrawTextureWithTexCoords(mapRect, mapTex, MapUVs(world));
                 DrawOutline(mapRect, ColBorder, 1f);
 
-                float worldW = MapMaxX - MapMinX;
-                float worldH = MapMaxZ - MapMinZ;
                 Func<float, float, Vector2> w2s = (wx, wz) => new Vector2(
-                    mapRect.x + ((wx - MapMinX) / worldW) * mapRect.width,
-                    mapRect.y + (1f - (wz - MapMinZ) / worldH) * mapRect.height);
+                    mapRect.x + ((wx - world.xMin) / world.width) * mapRect.width,
+                    mapRect.y + (1f - (wz - world.yMin) / world.height) * mapRect.height);
 
                 // Landmarks
                 foreach (var lm in Landmarks)
                 {
+                    if (!PlayableArea.Contains(lm.XZ.x, lm.XZ.y)) continue;
                     var sp = w2s(lm.XZ.x, lm.XZ.y);
                     DrawTinted(new Rect(sp.x - 5f, sp.y - 5f, 10f, 10f), diamondTex, ColAmber);
                 }
@@ -752,7 +776,7 @@ namespace AlliantTower
                 {
                     foreach (var c in player.AllCars)
                     {
-                        if (!c) continue;
+                        if (!c || !PlayableArea.Contains(c.transform.position)) continue;
                         var sp = w2s(c.transform.position.x, c.transform.position.z);
                         DrawTinted(new Rect(sp.x - 4f, sp.y - 4f, 8f, 8f), circleTex, ColTeal);
                     }
@@ -765,6 +789,7 @@ namespace AlliantTower
                     for (int i = 0; i < marks.Count; i++)
                     {
                         var m = marks[i];
+                        if (!PlayableArea.Contains(m.worldPos)) continue;
                         var sp = w2s(m.worldPos.x, m.worldPos.z);
                         DrawTinted(new Rect(sp.x - 5f, sp.y - 5f, 10f, 10f), diamondTex, DevWheel.CategoryColor(m.category));
                     }
@@ -773,38 +798,47 @@ namespace AlliantTower
                 // Player
                 if (player)
                 {
-                    var sp = w2s(player.Position.x, player.Position.z);
+                    var position = MapPosition(player);
+                    var sp = w2s(position.x, position.z);
                     var cam = Camera.main ? Camera.main : FindAnyObjectByType<Camera>();
                     float yaw = cam ? cam.transform.eulerAngles.y : 0f;
-                    var prev = GUI.matrix;
-                    GUIUtility.RotateAroundPivot(yaw, sp);
-                    DrawTinted(new Rect(sp.x - 9f, sp.y - 9f, 18f, 18f), arrowTex, Color.white);
-                    GUI.matrix = prev;
+                    DrawMapArrow(sp, yaw, 9f);
                 }
 
-                // Click anywhere on the built map to teleport!
                 var e = Event.current;
                 if (e.type == EventType.MouseDown && e.button == 0 && mapRect.Contains(e.mousePosition))
                 {
                     float u = (e.mousePosition.x - mapRect.x) / mapRect.width;
                     float v = 1f - (e.mousePosition.y - mapRect.y) / mapRect.height;
-                    float tx = MapMinX + u * worldW;
-                    float tz = MapMinZ + v * worldH;
-                    // All 6 tiles in the 3x2 Cedar Rapids rectangle are built — click anywhere to travel!
-                    if (player)
-                    {
-                        player.TeleportTo(new Vector3(tx, 0f, tz), 0f);
-                        MapOpen = false;
-                        e.Use();
-                    }
+                    FastTravel(player, world.xMin + u * world.width, world.yMin + v * world.height, 0f);
+                    e.Use();
                 }
             }
+            if (travelFailed)
+                GUI.Label(new Rect(mapRect.x, modal.y + 30f, mapRect.width, 14f),
+                    "<color=#F5A623>No safe landing at that location</color>", sCenter);
+        }
+
+        void FastTravel(Player player, float x, float z, float yaw, bool nearLandmark = false)
+        {
+            travelFailed = !player || !player.TryTeleportTo(new Vector3(x, 0f, z), yaw, nearLandmark);
+            if (!travelFailed) MapOpen = false;
+        }
+
+        void DrawMapArrow(Vector2 point, float yaw, float radius)
+        {
+            var matrix = GUI.matrix;
+            // Rotate in map coordinates before applying the display scale.
+            GUI.matrix = matrix * Matrix4x4.Translate(point) *
+                         Matrix4x4.Rotate(Quaternion.Euler(0f, 0f, yaw)) * Matrix4x4.Translate(-point);
+            DrawTinted(new Rect(point.x - radius, point.y - radius, radius * 2f, radius * 2f), arrowTex, Color.white);
+            GUI.matrix = matrix;
         }
 
         // ------------------------------------------------------------------ Controls Cheat Sheet (H)
         void DrawHelpModal(float sw, float sh)
         {
-            float w = 380f, h = 316f;
+            float w = 380f, h = 404f;
             var r = new Rect(14f, sh - h - 44f, w, h);
             DrawPanel(r, ColGlassDark, ColAmber);
             float x = r.x + 14f, y = r.y + 10f;
@@ -813,8 +847,12 @@ namespace AlliantTower
             string[] lines =
             {
                 "<color=#F5A623>WASD / Shift / Space</color>   Walk, Sprint, Jump",
+                "<color=#F5A623>3</color>   Holster or draw your weapon",
+                "<color=#F5A623>Hold W + Space</color>   Climb a wall while holstered",
+                "<color=#F5A623>In air: T</color>   Go limp. Use WASD to steer and spin",
                 "<color=#F5A623>1 / 2 / Scroll</color>         Switch RPG-7 & C4 Charges",
                 "<color=#F5A623>Left / Right Click</color>     Fire or Plant / Zoom Aim",
+                "<color=#F5A623>Rocket jump</color>   Jump and fire the RPG at your feet",
                 "<color=#F5A623>F</color>                      Detonate Armed C4 Charges",
                 "<color=#38D9C0>E</color>                      Enter / Exit Rally Car",
                 "<color=#38D9C0>WASD / Space / Shift</color>   Drive, Brake, Handbrake",

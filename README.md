@@ -5,16 +5,21 @@ Downtown Cedar Rapids in Unity, with buildings you can blow up. It started as a 
 **Version: Alpha .01.** You can walk around downtown, get in and out of six rally cars, and blow up the buildings.
 
 ## Play without Unity
-Run [CRBoom-Setup.exe](Release/CRBoom-Setup.exe) on 64-bit Windows with at least 3 GB free. Windows may show an unknown publisher warning because the installer is unsigned. Launch CRBoom from the Start menu or the optional desktop shortcut. Remove it from Windows Settings under Installed apps. The older ZIP contains the one-car demo.
+Run [CRBoom-Setup.exe](Release/CRBoom-Setup.exe) on 64-bit Windows with at least 5 GB free. Windows may show an unknown publisher warning because the installer is unsigned. Launch CRBoom from the Start menu or the optional desktop shortcut. To update, run a newer CRBoom-Setup.exe over the old version. Remove it from Windows Settings under Installed apps. The older ZIP contains the one-car demo.
 
 In Unity, **Alliant Tower > Build Windows Game** writes `Build/CRBoom/`. From this project folder, run `ISCC.exe CRBoom.iss` with Inno Setup 7 to package the whole build. Share the single `Release/CRBoom-Setup.exe` file.
 
 | Input | Does |
 |---|---|
 | On foot: mouse, WASD, Shift, Space | Look, walk, run, jump |
+| 3 | Holster or draw your weapon on foot |
+| Hold W + Space while holstered | Face a wall to climb. Keep holding to pull yourself onto a clear ledge. Release to drop. |
+| WASD in the air | Steer relative to the camera. Release to coast. Land on your feet from any height, including after rocket jumps. |
+| T in the air | Go limp until you land and settle. Use WASD to steer and spin during the tumble, including when a blast launches you. |
+| 1, then Space + left click | Rocket jump. Aim at your feet for height or just behind you to launch forward. Steer with WASD in the air. |
 | E | Get in the car next to you, or out of it. Getting out at speed throws you |
 | Tab | Switch to the flying camera and back |
-| 1, 2 or mouse wheel | Rocket launcher, sticky charges |
+| 1, 2 or mouse wheel | Rocket launcher, sticky charges (selected at spawn) |
 | Left click | Fire a rocket at the crosshair (at the mouse while flying), or stick a charge on a building |
 | Hold right mouse, on foot | Take aim with the launcher |
 | F | Set off the charges. Stand back |
@@ -60,16 +65,18 @@ One charge between columns only makes a hole. Two on the river face, about 14 m 
 - `DebrisManager` freezes sleeping debris and removes the oldest past 300. Wall fragments have their own cap of 500.
 
 ## Sound
-`GameAudio` starts itself and plays clips from `Assets/Resources/Sounds`; a missing clip is silent. Farther sounds are quieter, duller and later. `CarAudio` handles the car. All recordings are CC0: see [the credits](Assets/Resources/Sounds/CREDITS.md).
+`GameAudio` starts itself and plays clips from `Assets/Resources/Sounds`; a missing clip is silent. Farther sounds are quieter, duller and later. `CarAudio` handles the car. `Player` plays `knocked-over` each time she is knocked down (not for a tumble with T). All other recordings are CC0: see [the credits](Assets/Resources/Sounds/CREDITS.md).
 
 ## The player
-- `Player` decides whether he is on foot, in a car or knocked down, and which camera runs. `PlayerWalk` moves and animates him, `PlayerCamera` looks over his shoulder, `PlayerRagdoll` handles falling.
-- Blasts, cars, fast rubble and falls of about 4 m make him go limp. Once he lies still he stands up at the nearest clear spot. He cannot die.
-- The man is Male_Adult_20 from the [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) library, with its animations: [MIT license](Assets/Player/LICENSE.md).
+- [BlueSuit](Assets/Player/BlueSuit.fbx) uses a Humanoid rig. [PlayerWalk](Assets/Scripts/PlayerWalk.cs) drives the capsule and [procedural poses](Assets/Scripts/PlayerWalk.Pose.cs) drive the bones directly. Leave the Animator controller empty.
+- Blasts, cars, fast rubble and falls of about 4 m trigger [ragdoll physics](Assets/Scripts/PlayerRagdoll.cs). The player recovers at the nearest clear spot.
+- After editing the rig, run Unity with `-executeMethod CedarRally.EditorTools.AvatarBuild.Build` to replace the downtown player, refresh the prefab and build the reduced game. The scene supplies the fly and chase camera references.
+- Run the standalone game with `-avatarCheck -logFile avatar.log` to test simulated 30, 60 and 120 Hz movement and save seven portraits alongside the executable. Use `-reducedMapCheck` separately for city and car checks.
+- The previous [Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) assets remain under their [MIT license](Assets/Player/LICENSE.md).
 - Handy fields: `walkSpeed`, `runSpeed` and `jumpSpeed` on `PlayerWalk`; `distance`, `shoulder` and `lookSpeed` on `PlayerCamera`.
 
 ## Weapons
-- `Weapons` adds itself to the player and handles choosing, aiming, firing and reloading. `LauncherPose` puts the launcher on his shoulder and his hands on the grips, on top of the walk animation.
+- `Weapons` handles choosing, aiming, firing and reloading. `LauncherPose` positions the launcher and both hands after the gait update.
 - `Rocket` flies straight and sets off an `Explosive` where it hits. A building starts splitting when a rocket is fired at it, or once you take aim at it with the right mouse button. The largest landmarks take up to about 7 seconds to split, and the hole appears when that is done.
 - Blasts throw cars, from charges too.
 - **Tools > Cedar Rally > Set Up Weapons** makes the prefabs in `Assets/Resources/Weapons` from the model: see [the credits](Assets/Resources/Weapons/CREDITS.md).
@@ -120,9 +127,26 @@ You start on foot by one of six parked cars. **Build Downtown Scene** removes th
 - The model's own tower is still there, switched off, under the "Alliant Tower" object.
 - The Blender file is in `Assets/DowntownWalk/Source~`. Unity ignores folders ending in `~`; without Blender installed it could not import the file.
 
+### Cedar Crossing Casino
+
+Rebuilt 2026-12-19 from the November 2026 county aerial views. The photos were used for measuring only. It breaks like a plain building and has its own glass and rooms.
+
+- `downtown-walk/scripts/casino_layout.py` holds the measurements and writes `data/casino_parts.json`. `generate_casino_textures.py` makes the `Hero_Casino_*` textures. `build_casino_blender.py` builds the model and exports the FBX (add `-- --preview <folder>` for pictures only).
+- Then run `DowntownSceneBuilder.CasinoInSavedScene` in Unity. It updates only the casino in the saved scene. The full Build does the same step.
+- The model has four objects. `Cedar Crossing Casino` is walls and roofs, which get cut up. `Cedar Crossing Casino trim` is glass, signs, panels and roof units, and `AttachTrim` hands it to the building as its `details`. Any building can use the same " trim" name. `Landscape Casino` is the grounds and does not break. `Casino plants` is the shrubs, which have no collider.
+
+**The grounds** (lots, roundabout, drives, walks, planting; 2026-12-19) are traced from the same photos, about 9.7 hectares.
+- `downtown-walk/scripts/casino_site.py` holds every outline in map metres. It writes the triangles (`data/casino_site.json.gz`), the site outline (`Assets/DowntownWalk/casino_site_cut.json`), and the trees and lamps (`Resources/CityLife/casino_trees.bytes`, `casino_props.bytes`). Add a picture name as second argument to get the lines drawn over the photo.
+- It needs the old ground's heights: run `dump_casino_ground.py` in Blender first. The new surface meets the old ground at the edge and is level at the building.
+- Order: `dump_casino_ground.py`, `casino_layout.py`, `casino_site.py`, `build_casino_blender.py`, then `CasinoInSavedScene`.
+- `Assets/Editor/CasinoSite.cs` cuts the old streets out of the downtown and west tile ground. It starts from the imported meshes each time, so the FBX files keep their full ground and it is safe to repeat.
+- `CityLifeManager.CasinoSite` is a copy of the outline that keeps the old trees and poles away. If the outline changes, copy it there too.
+- Check: `sound-samples/TempCasinoSite.cs.txt` (run like the other room tests, with `SITECUT` set to the outline file) looks for holes, steps at the edge, and takes pictures.
+- Not modelled: parked cars, the construction work on the gravel lot, overhead wires. Lamp and tree positions are approximate.
+
 ### Real windows and rooms
 
-Every ordinary downtown building has real openings in its walls, separate glass, and furnished rooms with floors, ceilings, walls and lamps. The rooms are made while the game is being built, on a temporary copy of the scene, so `DowntownWalk.unity` keeps the plain painted windows. In the game, **G** swaps between these rooms and the older fake ones, which are only drawn on the glass.
+Every ordinary downtown building has real openings in its walls, separate glass, and furnished rooms with floors, ceilings, walls and lamps. The rooms are made while the game is being built, on a temporary copy of the scene, so `DowntownWalk.unity` keeps the plain painted windows.
 
 **How it is made** (`Assets/Editor/RealRooms.cs`, called from `RealWindows.Build`)
 1. Finds the windows. Painted ones come from `walls.csv` and the mesh's third and fourth UV sets (position on the wall in metres, and wall number). Modelled ones are the `Detailed_Glass` triangles. Glass buried behind an unbroken wall is left out.
@@ -135,13 +159,14 @@ Every ordinary downtown building has real openings in its walls, separate glass,
 - A dull strip behind the glass hides the edge of each floor slab.
 - Rooms are planned from the panels on each floor and furnished by the same code as downtown. The ground floor is a lobby. The long sides own the corner rooms.
 - Each room hangs on the floor slab under it, and the ground floor on the slab above. An untouched floor draws its rooms as one mesh; `FloorMesh.Unmerge` swaps in the separate ones at the first break on that floor.
-- The saved scene and `TowerMeshes.asset` keep the old dark glass, and **G** does not change the tower.
+- The saved scene and `TowerMeshes.asset` keep the plain dark glass.
 - The build log line starting `Tower rooms:` must report 0 for openings with no room, overlaps and missing slabs.
 
 **The landmarks** (`Assets/Editor/LandmarkRooms.cs`, run by `RealRooms.Apply` after the ordinary buildings) are modelled in detail, and their surface is already open behind the glass.
-- The surface keeps its mesh and its material order. Only the `Detailed_Glass` slot changes, to clear glass. **G** switches it back to the fake rooms.
+- The surface keeps its mesh and its material order. Only the `Detailed_Glass` slot changes, to clear glass.
 - The rooms are planned and furnished by the downtown code. The inner sides of each window belong to the room mesh. The CRST garage gets parking decks.
 - `LandmarkBake` cuts the pieces during the build. `BuildingCutter.OpenGlass` then takes the glass area out of each wall piece and always leaves a 12 cm border, so piece sizes and supports do not change.
+- The Veterans Memorial Building is limestone, so it has its own material, `Detailed_Facade_Limestone`, instead of the brick pattern the other landmarks share. The scene builder assigns it (`Limestone` in `DowntownSceneBuilder.cs`). The pattern comes from `downtown-walk/scripts/generate_limestone_texture.py`.
 - `BuildingInterior.Bake` hangs the rooms on the floor slabs, hidden until the first hit.
 - `CheckRooms` logs `Check landmarks:`, which must report 0 landmarks that differ. The `Landmark rooms:` line lists windows and rooms for each one.
 
@@ -158,7 +183,7 @@ Every ordinary downtown building has real openings in its walls, separate glass,
 - **Alliant Tower > Build Real Rooms Test** writes `Build/RoomTest/`, on the full map.
 - For pictures, frame times and a collapse: copy `Assets/DowntownWalk/Tools~/RoomsTest.cs.txt` to `Assets/Scripts/TempRooms.cs`, build the test, run it with the environment variable `ROOMTEST` set to an existing folder, then delete the copy.
 
-**Results on 2026-12-19:** 382 buildings, 20,766 painted windows and 6,666 modelled panes opened, 13,214 rooms, 4.25 million triangles. At 4K on an RTX 3060, one street view took 10.4 ms a frame with real rooms and 9.9 ms with fake ones. One building was broken in the game, with a worst frame of 47 ms while it split. Frame rate during the collapse was not measured.
+**Results on 2026-12-19:** 382 buildings, 20,766 painted windows and 6,666 modelled panes opened, 13,214 rooms, 4.25 million triangles. At 4K on an RTX 3060, one street view took 10.4 ms a frame with real rooms and 9.9 ms with fake ones. The fake rooms, and the **G** key that swapped to them, were removed later that day. One building was broken in the game, with a worst frame of 47 ms while it split. Frame rate during the collapse was not measured.
 
 **Alliant Tower, 2026-12-19:** 338 panels, 834 panes, 396 rooms, 101,474 triangles. At 4K on an RTX 3060 the tower views averaged 8.5 to 8.7 ms a frame. At 1920x1080 the worst frame was 13 ms when one panel was smashed and 38 ms when the tower was brought down. Furniture still touches a column in 6 rooms. The slits on floor 4 are still dark slots, not windows.
 
@@ -167,9 +192,11 @@ Every ordinary downtown building has real openings in its walls, separate glass,
 **Not done yet**
 - The outer areas. For the outer areas, `downtown-walk/data/tiles/*/atlas_uvs.npz` should be enough to find the painted windows without exporting the tiles again, which would wipe the landmarks.
 - Nobody can walk or drive in through an opening: the collider is still the solid building.
-- 909 downtown rooms and 337 landmark rooms are only half a metre deep, mostly where rooms meet at a corner or there is no roof above.
+- 909 downtown rooms and 308 landmark rooms are only half a metre deep, mostly where rooms meet at a corner or there is no roof above.
 - Quaker Oats has 286 window-like panels with no glass in the model. They stay solid. McGrath Amphitheatre has no glass at all.
-- 56 painted windows could not be opened and keep the fake rooms.
+- 56 painted windows could not be opened and stay painted on the wall.
+
+**Trap:** wall directions must be level (`Level` in `RealRooms.cs`). Thin slivers have normals that tip a degree or two. Positions are measured from the world's origin, so a tipped wall a few hundred metres out put whole rows of rooms metres up in the air, around the Veterans Memorial Building and a few other landmarks (fixed 2026-12-19). After the fix the landmarks have 2,695 panes opened, 2,596 rooms, 308 of them shallow, and 4 openings with no room.
 
 **Trap:** cutting leaves hairline slivers of wall. `BuildingCutter.Sort` skips them. Without that it takes some for roofs, and 96 buildings had pieces resting on nothing.
 

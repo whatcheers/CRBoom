@@ -615,6 +615,94 @@
    "smoothness": 0.1,
    "emission": "",
    "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_Casino_Brick",
+   "albedo": "Hero_Casino_Brick",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.0,
+   "smoothness": 0.08,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_Casino_Concrete",
+   "albedo": "Hero_Casino_Concrete",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.0,
+   "smoothness": 0.1,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_Casino_Panel",
+   "albedo": "Hero_Casino_Panel",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.0,
+   "smoothness": 0.3,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_Casino_Purple",
+   "albedo": "Hero_Casino_Purple",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.0,
+   "smoothness": 0.42,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_Casino_Roof",
+   "albedo": "Hero_Casino_Roof",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.0,
+   "smoothness": 0.05,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_Casino_Board",
+   "albedo": "Hero_Casino_Board",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.0,
+   "smoothness": 0.2,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_Casino_Paving",
+   "albedo": "Hero_Casino_Paving",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.0,
+   "smoothness": 0.08,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_Casino_Palette",
+   "albedo": "Hero_Casino_Palette",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.0,
+   "smoothness": 0.2,
+   "emission": "",
+   "emission_strength": 0.0
   }
  ]
 }
