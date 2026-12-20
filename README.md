@@ -5,7 +5,7 @@ Downtown Cedar Rapids in Unity, with buildings you can blow up. It started as a 
 **Version: Alpha .01.** You can walk around downtown, get in and out of eight rally cars, and blow up the buildings, alone or with up to eight players on a local network.
 
 ## Play without Unity
-Run [CRBoom-Setup.exe](Release/CRBoom-Setup.exe) on 64-bit Windows with at least 5 GB free. Windows may show an unknown publisher warning because the installer is unsigned. Launch CRBoom from the Start menu or the optional desktop shortcut. To update, run a newer CRBoom-Setup.exe over the old version. Remove it from Windows Settings under Installed apps. The older ZIP contains the one-car demo.
+The installer is not hosted here. If you have been given `CRBoom-Setup.exe`, run it on 64-bit Windows with at least 5 GB free. Windows may show an unknown publisher warning because the installer is unsigned. Launch CRBoom from the Start menu or the optional desktop shortcut. To update, run a newer CRBoom-Setup.exe over the old version. Remove it from Windows Settings under Installed apps. The older ZIP in `Release/` contains the one-car demo.
 
 In Unity, **Alliant Tower > Build Windows Game** writes `Build/CRBoom/`. From this project folder, run `ISCC.exe CRBoom.iss` with Inno Setup 7 to package the whole build. Share the single `Release/CRBoom-Setup.exe` file.
 
