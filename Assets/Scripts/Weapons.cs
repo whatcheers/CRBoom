@@ -160,7 +160,10 @@ namespace CedarRally
             bool fused = solid;
 
             Vector3 from = onFoot && !launcher.Ready ? view.Eye + sight.direction * .8f : onFoot ? launcher.Nose : view.Eye + view.Look * 1.5f - Vector3.up * .3f;
-            Vector3 way = (Target - from).normalized, ray = (Target - view.Eye).normalized;
+            // Target is the scenery behind. With a person under the crosshair the rocket has to head for him instead.
+            Vector3 target = Player.Struck(sight.origin, sight.direction, Vector3.Distance(sight.origin, Target), .1f, player, out float person, out _)
+                ? sight.GetPoint(person) : Target;
+            Vector3 way = (target - from).normalized, ray = (target - view.Eye).normalized;
             if (onFoot) launcher.Kick();
             if (GameAudio.Instance) GameAudio.Instance.Play(launch, from, 1, Random.Range(.96f, 1.04f), 25);
             if (player.IsLocal && CameraShake.Instance) CameraShake.Instance.Shake(.45f, from);
@@ -170,12 +173,13 @@ namespace CedarRally
             if (predicted) return null;
             var shot = Instantiate(rocket, from - way * Rocket.Nose, Quaternion.LookRotation(way));
             shot.name = "Rocket";
+            shot.Shooter = player;
             NetworkWeapons.TrackShot(shot.transform, player);
             if (onFoot) shot.Owner = GetComponent<PlayerWalk>();
             if (fused) shot.Fuse = Vector3.Distance(from, Target);
             Vector3 chest = onFoot ? transform.position + Vector3.up * 1.4f : view.Eye;
             if (Physics.Linecast(chest, from, out var wall, Player.World, QueryTriggerInteraction.Ignore)) shot.Explode(wall.point + wall.normal * Rocket.StandOff);
-            else if (Vector3.Dot(Target - from, ray) < .1f) shot.Explode(Target - ray * Rocket.StandOff);
+            else if (Vector3.Dot(target - from, ray) < .1f) shot.Explode(target - ray * Rocket.StandOff);
             else return shot;
             return null;
         }

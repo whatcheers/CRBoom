@@ -62,8 +62,8 @@ namespace CedarRally
         {
             if (piece.IsBroken)
             {
-                if (!piece.Body) return 0;
-                if (piece.Body.isKinematic) piece.Thaw();                         // debris at rest is frozen, and would stop the car dead
+                if (piece.Resting) piece.Thaw();
+                if (!piece.Body || piece.Body.isKinematic) return 0;
                 if (Time.time < ploughUntil) Plough(piece, v);
                 return 0;
             }

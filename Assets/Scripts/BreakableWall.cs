@@ -5,8 +5,8 @@ using UnityEngine;
 namespace AlliantTower
 {
     /// <summary>
-    /// A wall that chips away. On the first hit it becomes about 20 fragments that share one skinned mesh,
-    /// one bone each, so a broken wall costs no more draw calls than a whole one.
+    /// A wall that chips away. On the first hit it becomes about 20 fragments that share one mesh
+    /// until detached. Only major pieces keep individual renderers.
     /// </summary>
     [RequireComponent(typeof(Piece))]
     public class BreakableWall : MonoBehaviour
@@ -45,10 +45,17 @@ namespace AlliantTower
         List<Chunk> chunks;
         GameObject skin;
         Mesh mesh;
-        int rows, alive;
+        int rows;
+        ShatteredWall geometry;
+        bool dirty;
+        static readonly List<int> indices = new();
+        static readonly List<Vector3> positions = new(), normals = new();
+        static readonly List<Vector2> uv = new(), uv2 = new();
+        static readonly List<Color> colors = new();
 
         void Awake()
         {
+            enabled = false; // Schedule LateUpdate only when indices need refreshing.
             piece = GetComponent<Piece>();
             piece.Wall = this;
             if (materials != null && materials.Length > 0)
@@ -100,7 +107,7 @@ namespace AlliantTower
         /// <summary>Counts the wall as broken on a client once as many fragments are gone as would drop it on the host.</summary>
         internal void ReplicaFragment(Piece fragment)
         {
-            foreach (var c in chunks) if (c.piece == fragment) c.loose = true;
+            DetachGeometry(fragment);
             if (Graph && chunks.Count(c => !c.loose) < chunks.Count * HoldsAbove) Graph.CountReplica(piece);
         }
 
@@ -114,8 +121,7 @@ namespace AlliantTower
             var parts = broken.parts;
             rows = broken.rows;
             chunks = new List<Chunk>(parts.Count);
-            var bones = new Transform[parts.Count];
-            var bind = new Matrix4x4[parts.Count];
+            geometry = broken;
             for (int i = 0; i < parts.Count; i++)
             {
                 var f = parts[i];
@@ -131,22 +137,12 @@ namespace AlliantTower
                 c.piece.IsFragment = true;
                 c.piece.FragmentIndex = i + 1;
                 chunks.Add(c);
-                bones[i] = go.transform;
-                bind[i] = Matrix4x4.Translate(-f.center);
             }
-            alive = chunks.Count;
             mesh = broken.mesh.ToMesh("Shattered wall");
-            mesh.boneWeights = broken.bones.ToArray();
-            mesh.bindposes = bind;
-
             skin = new GameObject("Shattered wall");
-            skin.transform.SetParent(transform.parent, false);
-            var r = skin.AddComponent<SkinnedMeshRenderer>();
-            r.sharedMesh = mesh;
-            r.bones = bones;
-            r.sharedMaterials = Materials;
-            r.quality = SkinQuality.Bone1;
-            r.updateWhenOffscreen = true;                                         // fragments fly far from where the wall was
+            skin.transform.SetParent(transform, false);
+            skin.AddComponent<MeshFilter>().sharedMesh = mesh;
+            skin.AddComponent<MeshRenderer>().sharedMaterials = Materials;
             GetComponent<MeshRenderer>().enabled = false;
             piece.Box.enabled = false;
             CedarRally.StructuralReplication.Shattered(piece);
@@ -155,7 +151,7 @@ namespace AlliantTower
         public void FragmentBroke(Piece fragment)
         {
             fragment.transform.SetParent(transform.parent, true);                 // so it does not move with the wall
-            foreach (var c in chunks) if (c.piece == fragment) c.loose = true;
+            DetachGeometry(fragment);
             if (!piece.IsBroken && chunks.Count(c => !c.loose) < chunks.Count * HoldsAbove) piece.Break(Vector3.zero);
         }
 
@@ -174,15 +170,99 @@ namespace AlliantTower
             foreach (var c in chunks) if (!c.loose && !held.Contains(c)) c.piece.Break(Vector3.zero);
         }
 
-        /// <summary>Called when the debris cap takes a fragment. The bone has to stay, so it is shrunk to nothing.</summary>
-        public void FragmentGone(Piece fragment)
+        internal bool Small(Piece p)
         {
-            fragment.transform.localScale = Vector3.zero;
-            if (--alive > 0) return;
-            foreach (var c in chunks) if (c.piece) Destroy(c.piece.gameObject);
-            Destroy(skin);
-            Destroy(gameObject);
+            var size = Vector3.Scale(geometry.parts[p.FragmentIndex - 1].size, transform.lossyScale);
+            size = new Vector3(Mathf.Abs(size.x), Mathf.Abs(size.y), Mathf.Abs(size.z));
+            return Mathf.Max(size.x, Mathf.Max(size.y, size.z)) < 1.5f && size.x * size.y * size.z < .25f;
         }
+
+        internal void ReplicaCosmetic(Piece p, Vector3 at, Vector3 impulse, int seed, bool spawn)
+        {
+            if (p.IsBroken) return;
+            if (spawn) CosmeticDebris.Emit(p, at, impulse, seed);
+            p.ApplyReplica(true);
+            RetireCosmetic(p);
+        }
+
+        internal void RetireCosmetic(Piece p)
+        {
+            // The chunk index and loose bit are the permanent tombstone.
+            chunks[p.FragmentIndex - 1].piece = null;
+            p.gameObject.SetActive(false);
+            Destroy(p.gameObject);
+        }
+
+        void DetachGeometry(Piece p)
+        {
+            var c = chunks[p.FragmentIndex - 1];
+            if (c.loose) return;
+            enabled = c.loose = dirty = true;
+            if (Small(p)) return;
+            var part = new Mesh { name = "Major wall rubble" };
+            CopyFragment(p.FragmentIndex - 1, part);
+            p.gameObject.AddComponent<MeshFilter>().sharedMesh = part;
+            p.ownsMesh = true;
+            p.gameObject.AddComponent<MeshRenderer>().sharedMaterials = Materials;
+        }
+
+        // Cutter emits contiguous vertex ranges by fragment, even across material boundaries.
+        internal void CopyFragment(int index, Mesh target)
+        {
+            var src = geometry.mesh;
+            int first = 0;
+            while (first < geometry.bones.Count && geometry.bones[first].boneIndex0 < index) first++;
+            positions.Clear(); normals.Clear(); colors.Clear(); uv.Clear(); uv2.Clear();
+            for (int i = first; i < geometry.bones.Count && geometry.bones[i].boneIndex0 == index; i++)
+            {
+                positions.Add(src.verts[i] - geometry.parts[index].center);
+                normals.Add(src.normals[i]);
+                var a = src.uv0[i];
+                var b = src.uv1[i];
+                if (src.coloured) colors.Add(new Color(a.x, a.y, b.x, b.y));
+                else { colors.Add(Color.white); uv.Add(a); uv2.Add(b); }
+            }
+            target.Clear(false);
+            target.SetVertices(positions);
+            target.SetNormals(normals);
+            target.SetColors(colors);
+            if (!src.coloured) { target.SetUVs(0, uv); target.SetUVs(1, uv2); }
+            target.subMeshCount = src.tris.Count;
+            int sub = 0;
+            foreach (var list in src.tris.Values)
+            {
+                indices.Clear();
+                foreach (int v in list)
+                    if (v >= first && v < first + positions.Count) indices.Add(v - first);
+                target.SetTriangles(indices, sub++, false);
+            }
+            target.RecalculateBounds();
+        }
+
+        void LateUpdate()
+        {
+            if (!dirty) return;
+            enabled = dirty = false;
+            if (Holding == 0)
+            {
+                Destroy(skin);
+                Destroy(mesh);
+                geometry = null;
+                Cut = null;
+                enabled = false;
+                return;
+            }
+            int sub = 0;
+            foreach (var list in geometry.mesh.tris.Values)
+            {
+                indices.Clear();
+                foreach (int v in list)
+                    if (!chunks[geometry.bones[v].boneIndex0].loose) indices.Add(v);
+                mesh.SetTriangles(indices, sub++, false);
+            }
+        }
+
+        public void FragmentGone(Piece fragment) => Destroy(fragment.gameObject);
 
         void OnDestroy() { if (mesh) Destroy(mesh); }
     }

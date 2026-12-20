@@ -100,22 +100,23 @@ namespace AlliantTower
 
         void Loosen(Vector3 push, Vector3? spin = null)
         {
+            if (IsFragment && Wall.Small(this))
+            {
+                var at = transform.position;
+                int seed = unchecked(at.GetHashCode() * 31 + FragmentIndex);
+                CedarRally.StructuralReplication.Cosmetic(this, at, push, seed);
+                CosmeticDebris.Emit(this, at, push, seed);
+                Box.enabled = false;
+                Wall.FragmentBroke(this);
+                Wall.RetireCosmetic(this);
+                return;
+            }
             CedarRally.StructuralReplication.Detached(this);
             if (IsFragment) Wall.FragmentBroke(this);
             var debris = DebrisManager.Instance;
             if (debris && !SummitDebris) debris.ThawAround(Box.bounds);
 
-            Vector3 size = Box.size;
-            Body = gameObject.AddComponent<Rigidbody>();
-            Body.mass = Mathf.Clamp(size.x * size.y * size.z * MassPerCubicMetre, IsFragment ? FragmentMinMass : MinMass, MaxMass);
-            Body.sleepThreshold = .05f;
-            Body.maxDepenetrationVelocity = 4f;
-            Body.maxAngularVelocity = Mathf.Max(7, DestructionSettings.Current.spin);
-            if (SummitDebris)
-            {
-                Body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
-                Body.angularDamping = .4f;
-            }
+            CreateBody();
             Body.linearVelocity = push;
             Body.angularVelocity = spin ?? DestructionSettings.Current.Spin(this, push.magnitude);
 
@@ -127,11 +128,36 @@ namespace AlliantTower
             if (DustEmitter.Instance && !SummitDebris) DustEmitter.Instance.Burst(Box.bounds, IsFragment ? 1 : 4);
         }
 
+        public bool Resting { get; internal set; }
+
+        internal void ReleaseBody()
+        {
+            if (!Resting || !Body) return;
+            Destroy(Body);
+            Body = null;
+        }
+
+        void CreateBody()
+        {
+            Vector3 size = Box.size;
+            Body = gameObject.AddComponent<Rigidbody>();
+            Body.interpolation = RigidbodyInterpolation.Interpolate;
+            Body.mass = Mathf.Clamp(size.x * size.y * size.z * MassPerCubicMetre, IsFragment ? FragmentMinMass : MinMass, MaxMass);
+            Body.sleepThreshold = .05f;
+            Body.maxDepenetrationVelocity = 4f;
+            Body.maxAngularVelocity = Mathf.Max(7, DestructionSettings.Current.spin);
+            if (SummitDebris)
+            {
+                Body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
+                Body.angularDamping = .4f;
+            }
+        }
+
         /// <summary>Pushes a piece that is already loose.</summary>
         public void Shove(Vector3 push)
         {
-            if (!Body) return;
             Thaw();
+            if (!Body || Body.isKinematic) return;
             Body.linearVelocity += push;
             Body.angularVelocity += DestructionSettings.Current.Spin(this, push.magnitude);
         }
@@ -140,8 +166,15 @@ namespace AlliantTower
 
         public void Thaw()
         {
-            if (!Body) return;
-            if (Body.isKinematic && DebrisManager.Instance) DebrisManager.Instance.Unbatch(this);
+            if (CedarRally.SessionManager.IsReplica) return;
+            if (Resting && DebrisManager.Instance)
+            {
+                if (!Body) CreateBody();
+                else Body.interpolation = RigidbodyInterpolation.Interpolate;
+                DebrisManager.Instance.Unbatch(this);
+                CedarRally.StructuralReplication.Detached(this);
+            }
+            else if (!Body || Body.isKinematic) return; // flight controlled by DebrisManager
             Body.isKinematic = false;
             Body.WakeUp();
         }

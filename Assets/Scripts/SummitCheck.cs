@@ -1,4 +1,4 @@
-using System.Collections;
+﻿using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using AlliantTower;
@@ -81,11 +81,11 @@ public class SummitCheck : MonoBehaviour
     }
 
     static bool Moved(Piece piece, Pose before) =>
-        (piece.Body.position - before.position).sqrMagnitude > .04f ||
-        Quaternion.Angle(piece.Body.rotation, before.rotation) > 5;
+        (piece.transform.position - before.position).sqrMagnitude > .04f ||
+        Quaternion.Angle(piece.transform.rotation, before.rotation) > 5;
 
-    static bool RestingWreckage(Piece piece) => piece.SummitDebris && piece.Body && piece.Box.enabled &&
-        (piece.Body.isKinematic || piece.Body.IsSleeping()) &&
+    static bool RestingWreckage(Piece piece) => piece.SummitDebris && piece.Box.enabled &&
+        (piece.Resting || (piece.Body && piece.Body.IsSleeping())) &&
         piece.TryGetComponent(out MeshFilter filter) && filter.sharedMesh && filter.sharedMesh.vertexCount > 0;
 
     // -summitTest -summitAftermath separates the downtown benchmark from gun travel.
@@ -130,6 +130,44 @@ public class SummitCheck : MonoBehaviour
         var street = player.Position + Vector3.up * 2.2f;
         var forward = Quaternion.Euler(0, yaw, 0) * Vector3.forward;
         var hit = street + forward * 82;
+        if (Flag("-debrisStress"))
+        {
+            var samples = new List<float>(8192);
+            int peak = 0, shots = 0;
+            double began = Time.realtimeSinceStartupAsDouble;
+            double next = began;
+            bool soak = Flag("-debrisSoak");
+            while (shots < 100 || (soak && Time.realtimeSinceStartupAsDouble - began < 1800))
+            {
+                if (Time.realtimeSinceStartupAsDouble >= next)
+                {
+                    var rocketTarget = street + forward * best + Vector3.Cross(Vector3.up, forward)
+                        * ((shots % 9 - 4) * 3) + Vector3.up * ((shots / 9 % 10) * 3);
+                    new GameObject("Stress rocket").AddComponent<Rocket>().Explode(rocketTarget);
+                    shots++;
+                    next = Time.realtimeSinceStartupAsDouble + .25;
+                }
+                yield return null;
+                peak = Mathf.Max(peak, CosmeticDebris.Live);
+                samples.Add(Time.unscaledDeltaTime * 1000);
+                if (CosmeticDebris.Live + CosmeticDebris.Pooled > 675)
+                {
+                    Check(false, "pool exceeded capacity");
+                    break;
+                }
+                if (samples.Count >= 8192 || shots == 100 && !soak)
+                {
+                    Report(shots, "rockets", samples);
+                    samples.Clear();
+                    Debug.Log($"DEBRIS shots={shots} peak={peak} live={CosmeticDebris.Live} pooled={CosmeticDebris.Pooled} allocatedMB={UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong() >> 20}");
+                }
+            }
+            yield return new WaitForSeconds(13);
+            Check(peak > 0 && peak <= 675, $"cosmetic peak {peak}");
+            Check(CosmeticDebris.Live == 0, $"remaining cosmetics {CosmeticDebris.Live}");
+            Application.Quit(failed ? 1 : 0);
+            yield break;
+        }
         var phases = new[] { new List<float>(), new List<float>(), new List<float>() };
         var times = new[] { .3f, 1.6f, 4f, 9f, 18f, 35f, 65f };
         var released = new Dictionary<Piece, (Pose pose, Mesh mesh)>();
@@ -161,7 +199,7 @@ public class SummitCheck : MonoBehaviour
                     else if (!piece.Body.isKinematic && !piece.Body.IsSleeping() &&
                         piece.TryGetComponent(out MeshFilter filter) && filter.sharedMesh)
                     {
-                        released.Add(piece, (new Pose(piece.Body.position, piece.Body.rotation), filter.sharedMesh));
+                        released.Add(piece, (new Pose(piece.transform.position, piece.transform.rotation), filter.sharedMesh));
                     }
                 }
             }
@@ -225,14 +263,14 @@ public class SummitCheck : MonoBehaviour
     IEnumerator RepeatStrike(Piece[] resting, Vector3 firstImpact)
     {
         var target = resting.Where(p => p && RestingWreckage(p))
-            .OrderBy(p => (p.Body.position - firstImpact).sqrMagnitude)
+            .OrderBy(p => (p.transform.position - firstImpact).sqrMagnitude)
             .FirstOrDefault(DebrisManager.HasSupportBelow);
         Check(target, "repeat strike has supported textured wreckage");
         if (!target) yield break;
 
         Bounds bounds = target.Box.bounds;
         var impact = new Vector3(bounds.min.x - 1, bounds.center.y, bounds.center.z);
-        var before = new Pose(target.Body.position, target.Body.rotation);
+        var before = new Pose(target.transform.position, target.transform.rotation);
         SummitBlast.Detonate(impact);
         float end = Time.time + 2;
         while (Time.time < end && target && !Moved(target, before)) yield return null;
@@ -381,7 +419,3 @@ public class SummitCheck : MonoBehaviour
         Application.Quit(failed ? 1 : 0);
     }
 }
-
-
-
-

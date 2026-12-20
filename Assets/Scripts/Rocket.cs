@@ -11,12 +11,15 @@ namespace CedarRally
 
         public const float Nose = .58f;                                           // m from the model's middle to its tip
         const float Tail = .47f, Thickness = .06f, Range = 1500f, SpinPerSecond = 500f;
+        const float BodyReach = .8f;                                              // m: passing this close to a person counts as a hit, so people can be hit in mid-air
         public const float StandOff = .2f;                                               // goes off this far in front of the surface
 
         /// <summary>It goes off after this many metres at the latest. Trim on a building that is being split can stop being solid while the rocket is on its way.</summary>
         public float Fuse { get; set; } = Range;
 
         public PlayerWalk Owner { get; set; }
+        /// <summary>Never hit by his own rocket, even while he flies and his body stands somewhere else.</summary>
+        public Player Shooter { get; set; }
         float age, flown;
 
         void Start()
@@ -36,7 +39,15 @@ namespace CedarRally
             age += dt;
             float step = Mathf.Lerp(startSpeed, topSpeed, age / secondsToTop) * dt;
             Vector3 way = transform.forward, nose = transform.position + way * Nose;
-            if (Physics.SphereCast(nose - way * Thickness, Thickness, way, out var hit, step + Thickness, Player.World, QueryTriggerInteraction.Ignore))
+            Vector3 start = nose - way * Thickness;
+            bool solid = Physics.SphereCast(start, Thickness, way, out var hit, step + Thickness, Player.World, QueryTriggerInteraction.Ignore);
+            if (Player.Struck(start, way, solid ? hit.distance : step + Thickness, BodyReach, Shooter, out float person, out var victim))
+            {
+                PracticeBot.RocketHit(victim, Shooter);
+                Explode(start + way * person);
+                return;
+            }
+            if (solid)
             {
                 Explode(hit.point + hit.normal * StandOff);
                 return;

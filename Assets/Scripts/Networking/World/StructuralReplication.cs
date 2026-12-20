@@ -17,7 +17,7 @@ namespace CedarRally
             Tree = 4UL << 60, Prop = 5UL << 60, TypeMask = 15UL << 60;
         readonly string Channel = SessionManager.Channel("cr.world"), Motion = SessionManager.Channel("cr.rubble"),
             RepairChannel = SessionManager.Channel("cr.repair");
-        enum ActionKind : byte { Split, Shatter, Loose, Removed, Collapse, Bridge, FarBridge, CityBody }
+        enum ActionKind : byte { Split, Shatter, Loose, Removed, Collapse, Bridge, FarBridge, CityBody, Cosmetic, Rest }
         struct Change : INetworkSerializeByMemcpy
         {
             public ulong id;
@@ -26,6 +26,7 @@ namespace CedarRally
             public Vector3 position;
             public Quaternion rotation;
             public float value;
+            public int seed;
 
             public WorldChange Record()
             {
@@ -34,9 +35,9 @@ namespace CedarRally
                 w.Write(tick); w.Write((byte)action);
                 w.Write(position.x); w.Write(position.y); w.Write(position.z);
                 w.Write(rotation.x); w.Write(rotation.y); w.Write(rotation.z); w.Write(rotation.w);
-                w.Write(value);
+                w.Write(value); w.Write(seed);
                 var kind = (id & TypeMask) >= Tree ? WorldKind.StreetObject :
-                    action == ActionKind.Loose ? WorldKind.Rubble : WorldKind.Structure;
+                    action is ActionKind.Loose or ActionKind.Rest ? WorldKind.Rubble : WorldKind.Structure;
                 return new WorldChange(id, kind, InterestManager.Cell(position.x, position.z), stream.ToArray());
             }
             public static Change Decode(WorldChange r)
@@ -45,11 +46,22 @@ namespace CedarRally
                 return new Change { id = r.Id, tick = b.ReadUInt32(), action = (ActionKind)b.ReadByte(),
                     position = new Vector3(b.ReadSingle(), b.ReadSingle(), b.ReadSingle()),
                     rotation = new Quaternion(b.ReadSingle(), b.ReadSingle(), b.ReadSingle(), b.ReadSingle()),
-                    value = b.ReadSingle() };
+                    value = b.ReadSingle(), seed = b.ReadInt32() };
             }
         }
 
         static StructuralReplication active;
+        int payload;
+        float sampleStart, rate;
+        public static float DebrisBytesPerSecond => active ? active.rate : 0;
+        readonly HashSet<ulong> resting = new();
+        struct Blend
+        {
+            public Vector3 from;
+            public Quaternion rotation;
+            public float start, duration;
+        }
+        readonly Dictionary<ulong, Blend> blends = new();
         NetworkManager net;
         NetworkBootstrap map;
         readonly Dictionary<Component, ulong> sources = new();
@@ -149,8 +161,23 @@ namespace CedarRally
             ulong id = active.Key(p);
             if (id == 0) return;
             active.moving.Remove(id);
+            active.resting.Remove(id);
+            active.awake.Remove(id);
             // A wall that shatters on landing replaces its Loose record, so this has to say where it lies.
             active.Store(id, ActionKind.Shatter, p.transform.position, p.IsBroken ? 1 : 0, p.transform.rotation);
+        }
+
+        // Reuse the pose payload for an impact and impulse. Only live deltas
+        // carry a playable timestamp on the receiving side.
+        public static void Cosmetic(Piece p, Vector3 impact, Vector3 impulse, int seed)
+        {
+            if (!Recording) return;
+            ulong id = active.Key(p);
+            if (id == 0) return;
+            active.dirty[id] = new Change { id = id, tick = ++active.tick,
+                action = ActionKind.Cosmetic, position = impact, seed = seed,
+                rotation = new Quaternion(impulse.x, impulse.y, impulse.z, 0),
+                value = SessionManager.Clock };
         }
 
         public static void Detached(Piece p)
@@ -162,7 +189,8 @@ namespace CedarRally
 
         public static void Gone(Piece p)
         {
-            if (!Recording || p.NetworkKey == 0 || !active.moving.Remove(p.NetworkKey)) return;
+            if (!Recording || p.NetworkKey == 0 || (!active.moving.Remove(p.NetworkKey) && !active.resting.Remove(p.NetworkKey))) return;
+            active.awake.Remove(p.NetworkKey);
             active.Store(p.NetworkKey, ActionKind.Removed, p.transform.position);
             active.objects.Remove(p.NetworkKey);
         }
@@ -190,6 +218,7 @@ namespace CedarRally
 
         void Track(ulong id, Transform t, ActionKind kind)
         {
+            resting.Remove(id);
             objects[id] = t;
             dirty[id] = moving[id] = new Change { id = id, action = kind, position = t.position,
                 rotation = t.rotation, tick = ++tick, value = SessionManager.Clock };
@@ -230,12 +259,21 @@ namespace CedarRally
                     var part = g.pieces[n];
                     int fragment = (int)(id & 4095);
                     if (fragment != 0) part = part.Wall.NetworkFragment(fragment - 1);
-                    t = objects[id] = part.transform;
+                    if (c.action == ActionKind.Cosmetic)
+                        t = part ? part.transform : null; // Already retired on repair replay.
+                    else t = objects[id] = part.transform;
                 }
                 if (t)
                 {
                     var piece = t.GetComponent<Piece>();
-                    if (c.action == ActionKind.Shatter)
+                    if (piece.Resting) DebrisManager.Instance?.ReplicaRest(piece, false);
+                    if (c.action == ActionKind.Cosmetic)
+                    {
+                        var impulse = new Vector3(c.rotation.x, c.rotation.y, c.rotation.z);
+                        piece.Wall.ReplicaCosmetic(piece, c.position, impulse, c.seed,
+                            c.value >= 0 && SessionManager.Clock - c.value < 1f);
+                    }
+                    else if (c.action == ActionKind.Shatter)
                     {
                         loose.Remove(id);
                         if (c.value > 0)
@@ -254,10 +292,12 @@ namespace CedarRally
                             loose.Add(id);
                             piece.Box.enabled = true;
                             t.SetPositionAndRotation(c.position, c.rotation);
+                            if (c.action == ActionKind.Rest) DebrisManager.Instance?.ReplicaRest(piece, true);
                         }
                     }
                 }
             }
+            blends.Remove(id);
             applied[id] = c.tick;
             return true;
         }
@@ -365,8 +405,11 @@ namespace CedarRally
             }
         }
 
-        void Send(ulong id, FastBufferWriter w) =>
+        void Send(ulong id, FastBufferWriter w)
+        {
+            payload += w.Length;
             net.CustomMessagingManager.SendNamedMessage(Channel, id, w, NetworkDelivery.ReliableSequenced);
+        }
 
         void Repair()
         {
@@ -381,6 +424,7 @@ namespace CedarRally
         void Receive(ulong sender, FastBufferReader r)
         {
             if (sender != 0 || Server) return;
+            payload += r.Length;
             r.ReadByteSafe(out byte mode);
             switch ((Message)mode)
             {
@@ -405,7 +449,14 @@ namespace CedarRally
                     queue.Clear();
                     applied.Clear();
                     loose.Clear();
-                    foreach (var record in state.Records) queue.Enqueue(Change.Decode(record));
+                    latest.Clear();
+                    blends.Clear();
+                    foreach (var record in state.Records)
+                    {
+                        var c = Change.Decode(record);
+                        if (c.action == ActionKind.Cosmetic) c.value = -1;
+                        queue.Enqueue(c);
+                    }
                     waiting = false;
                     Debug.Log($"CRNET restored revision={state.Revision} count={state.Count}");
                     break;
@@ -438,11 +489,15 @@ namespace CedarRally
         void ReceiveMotion(ulong sender, FastBufferReader r)
         {
             if (sender != 0 || Server || waiting) return;
+            payload += r.Length;
             r.ReadByteSafe(out byte count);
             for (int i = 0; i < count; i++)
             {
                 r.ReadValueSafe(out Change c);
-                if (!latest.TryGetValue(c.id, out var old) || old.tick < c.tick) latest[c.id] = c;
+                if (applied.TryGetValue(c.id, out var last) && last >= c.tick) continue;
+                if (latest.TryGetValue(c.id, out var old) && old.tick >= c.tick) continue;
+                latest[c.id] = c;
+                blends.Remove(c.id);
             }
         }
 
@@ -465,12 +520,23 @@ namespace CedarRally
                 if (!applied.TryGetValue(entry.Key, out uint last)) continue;
                 if (last < entry.Value.tick && objects.TryGetValue(entry.Key, out var t) && t)
                 {
-                    t.SetPositionAndRotation(entry.Value.position, entry.Value.rotation);
+                    if (!blends.TryGetValue(entry.Key, out var blend))
+                    {
+                        if (t.TryGetComponent<Piece>(out var piece) && piece.Resting)
+                            DebrisManager.Instance?.ReplicaRest(piece, false);
+                        var d = Player.Instance ? entry.Value.position - Player.Instance.Position : Vector3.zero;
+                        blends[entry.Key] = blend = new Blend { from = t.position, rotation = t.rotation,
+                            start = Time.unscaledTime, duration = InterestManager.SnapshotHz(d.x, d.z) == 5 ? .2f : .05f };
+                    }
+                    float alpha = (Time.unscaledTime - blend.start + Time.unscaledDeltaTime) / blend.duration;
+                    t.SetPositionAndRotation(Vector3.Lerp(blend.from, entry.Value.position, alpha),
+                        Quaternion.Slerp(blend.rotation, entry.Value.rotation, alpha));
+                    if (alpha < 1) continue;
                     applied[entry.Key] = entry.Value.tick;
                 }
                 ids.Add(entry.Key);
             }
-            foreach (ulong id in ids) latest.Remove(id);
+            foreach (ulong id in ids) { latest.Remove(id); blends.Remove(id); }
             if (queue.Count == 0 && state.Count > 0 && !logged)
             {
                 logged = true;
@@ -512,6 +578,14 @@ namespace CedarRally
                     continue;
                 }
                 var c = moving[id];
+                if (c.action == ActionKind.Loose && t.TryGetComponent<Piece>(out var piece) && piece.Resting)
+                {
+                    moving.Remove(id);
+                    awake.Remove(id);
+                    resting.Add(id);
+                    Store(id, ActionKind.Rest, t.position, rotation: t.rotation);
+                    continue;
+                }
                 if (c.position == t.position && c.rotation == t.rotation)
                 {
                     if (awake.Remove(id)) { c.tick = ++tick; dirty[id] = moving[id] = c; }
@@ -551,6 +625,7 @@ namespace CedarRally
         {
             int end = w.Position;
             w.Seek(0); w.WriteByteSafe(count); w.Seek(end);
+            payload += end;
             net.CustomMessagingManager.SendNamedMessage(Motion, peer, w, NetworkDelivery.UnreliableSequenced);
         }
 
@@ -558,6 +633,13 @@ namespace CedarRally
         void LateUpdate()
         {
             if (!net || !net.IsListening) return;
+            float elapsed = Time.unscaledTime - sampleStart;
+            if (elapsed >= 1)
+            {
+                rate = payload / elapsed;
+                payload = 0;
+                sampleStart = Time.unscaledTime;
+            }
             if (!Server) { Render(); return; }
             if (!exercised && NetworkPlayer.Exercise && peers.Count >= 2)
             {

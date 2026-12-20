@@ -4,6 +4,9 @@ using UnityEngine;
 namespace AlliantTower
 {
     /// <summary>Limits active physics while retaining visible flights and collidable wreckage.</summary>
+    // StructureGraph can wake neighbours in LateUpdate. Retire bodies after it,
+    // since Unity defers component destruction until the end of the frame.
+    [DefaultExecutionOrder(1000)]
     public class DebrisManager : MonoBehaviour
     {
         public static DebrisManager Instance { get; private set; }
@@ -22,6 +25,8 @@ namespace AlliantTower
         float nextFreeze;
         int shatters, shatterFrame, supportCursor;
 
+        public int RestingCount => resting.Count;
+        public int ActiveBodies => ActiveStructural + ActiveFragments + SummitActive;
         public int ActiveStructural => debris.Count;
         public int ActiveFragments => fragments.Count;
         public int BallisticCount => flights.Count;
@@ -40,10 +45,37 @@ namespace AlliantTower
         readonly List<Piece> resting = new List<Piece>();
         readonly Dictionary<Piece, int> slots = new Dictionary<Piece, int>();
         readonly Dictionary<Piece, (FloorMesh mesh, Piece[] members)> batches = new Dictionary<Piece, (FloorMesh, Piece[])>();
-        readonly List<Piece> pending = new List<Piece>();
+        readonly Dictionary<Vector3Int, HashSet<Piece>> pending = new();
+        readonly Queue<Vector3Int> ready = new();
+        readonly HashSet<Vector3Int> queued = new();
+        readonly List<Piece> group = new(32);
+        readonly Queue<Piece> retire = new();
         readonly List<(Piece piece, float score)> candidates = new List<(Piece, float)>();
 
         void Awake() { Instance = this; }
+
+        bool diagnostics;
+        float nextSample, worstMs;
+        string report;
+
+        void Update()
+        {
+            if (Input.GetKeyDown(KeyCode.F3)) diagnostics = !diagnostics;
+            if (!diagnostics) return;
+            worstMs = Mathf.Max(worstMs, Time.unscaledDeltaTime * 1000);
+            if (Time.unscaledTime < nextSample) return;
+            report = $"Debris    {Time.smoothDeltaTime * 1000:F1} ms    peak {worstMs:F1} ms\n" +
+                     $"Bodies {ActiveBodies}    Flight {BallisticCount}    Resting {RestingCount}\n" +
+                     $"Cosmetic {CosmeticDebris.Live}/675    Pooled {CosmeticDebris.Pooled}\n" +
+                     $"World + rubble {CedarRally.StructuralReplication.DebrisBytesPerSecond / 1024:F1} KiB/s";
+            worstMs = 0;
+            nextSample = Time.unscaledTime + .25f;
+        }
+
+        void OnGUI()
+        {
+            if (diagnostics) GUI.Box(new Rect(14, 112, 310, 82), report ?? "");
+        }
 
         public void Register(Piece p)
         {
@@ -81,8 +113,7 @@ namespace AlliantTower
             FreezeResting(debris);
             FreezeResting(fragments);
             FreezeResting(summit);
-            CheckSupports(32);
-            BatchResting();
+            if (!CedarRally.SessionManager.IsReplica) CheckSupports(32);
         }
 
         static readonly RaycastHit[] hits = new RaycastHit[32];
@@ -152,32 +183,82 @@ namespace AlliantTower
         void Settle(Piece p)
         {
             p.Freeze();
-            slots.Add(p, resting.Count);
-            resting.Add(p);
-            if (!p.IsFragment) pending.Add(p);
+            p.Body.interpolation = RigidbodyInterpolation.None;
+            p.transform.SetPositionAndRotation(p.Body.position, p.Body.rotation);
+            ReplicaRest(p, true);
+            retire.Enqueue(p);
         }
 
-        // Retain cheap box proxies and the shared bone mesh of each fractured wall.
-        // Whole pieces are combined in small batches so a blast can undo one locally.
+        public void ReplicaRest(Piece p, bool settled)
+        {
+            if (!settled)
+            {
+                if (slots.TryGetValue(p, out int i)) RemoveResting(i);
+                return;
+            }
+            if (slots.ContainsKey(p)) return;
+            p.Resting = true;
+            slots.Add(p, resting.Count);
+            resting.Add(p);
+            Schedule(p);
+        }
+
+        static Vector3Int Cell(Piece p) => Vector3Int.FloorToInt(p.transform.position / 32f);
+
+        void Schedule(Piece p)
+        {
+            var cell = Cell(p);
+            if (!pending.TryGetValue(cell, out var bucket))
+                pending.Add(cell, bucket = new HashSet<Piece>());
+            bucket.Add(p);
+            if (bucket.Count >= 2 && queued.Add(cell)) ready.Enqueue(cell);
+        }
+
+        // Release kinematic components after all physics steps and gameplay updates.
+        // The independent box colliders remain in the static broadphase.
+        void LateUpdate()
+        {
+            for (int n = 0; n < 32 && retire.Count > 0; n++)
+            {
+                var p = retire.Dequeue();
+                if (p) p.ReleaseBody();
+            }
+            if (ready.Count > 0) BatchResting();
+        }
+
         void BatchResting()
         {
-            if (pending.Count < 4) return;
-            var group = new List<Piece>(32);
-            for (int i = pending.Count - 1; i >= 0 && group.Count < 32; --i)
+            var cell = ready.Dequeue();
+            queued.Remove(cell);
+            if (!pending.TryGetValue(cell, out var bucket)) return;
+            group.Clear();
+            foreach (var member in bucket)
             {
-                var p = pending[i];
-                pending.RemoveAt(i);
-                if (!p || !slots.ContainsKey(p) || !p.TryGetComponent(out MeshRenderer r) || !r.enabled ||
-                    !p.TryGetComponent(out MeshFilter f) || !f.sharedMesh || !f.sharedMesh.isReadable) continue;
-                group.Add(p);
+                group.Add(member);
+                if (group.Count == 32) break;
             }
-            if (group.Count < 2) return;
+            foreach (var member in group) bucket.Remove(member);
+            if (bucket.Count == 0) pending.Remove(cell);
+            else if (bucket.Count >= 2 && queued.Add(cell)) ready.Enqueue(cell);
+            for (int i = group.Count - 1; i >= 0; --i)
+            {
+                var p = group[i];
+                if (!p || !slots.ContainsKey(p) || !p.TryGetComponent(out MeshRenderer r) || !r.enabled ||
+                    !p.TryGetComponent(out MeshFilter f) || !f.sharedMesh || !f.sharedMesh.isReadable)
+                    group.RemoveAt(i);
+            }
+            if (group.Count == 0) return;
+            if (group.Count == 1) { Schedule(group[0]); return; }
             var batch = new GameObject("Static rubble").AddComponent<FloorMesh>();
             batch.transform.SetParent(transform, false);
             batch.mergeOnStart = false;
             var members = group.ToArray();
             batch.Build(members, false);
             batch.Show();
+            // Unity frustum-culls each cell. Cull sub-pixel rubble by screen size too.
+            var lod = batch.gameObject.AddComponent<LODGroup>();
+            lod.SetLODs(new[] { new LOD(.015f, batch.GetComponentsInChildren<MeshRenderer>()) });
+            lod.RecalculateBounds();
             foreach (var p in group) batches.Add(p, (batch, members));
         }
 
@@ -198,10 +279,16 @@ namespace AlliantTower
                 foreach (var member in batch.members)
                 {
                     batches.Remove(member);
-                    if (member && member != p) pending.Add(member);
+                    if (member && member != p) Schedule(member);
                 }
             }
-            else if (p && !p.IsFragment) pending.Remove(p);
+            else if (p)
+            {
+                var cell = Cell(p);
+                if (pending.TryGetValue(cell, out var bucket) && bucket.Remove(p) && bucket.Count == 0)
+                    pending.Remove(cell);
+            }
+            if (p) p.Resting = false;
             resting[i] = resting[resting.Count - 1];
             slots[resting[i]] = i;
             resting.RemoveAt(resting.Count - 1);
@@ -215,7 +302,7 @@ namespace AlliantTower
             {
                 supportCursor %= resting.Count;
                 var p = resting[supportCursor];
-                if (!p || !p.Body) { RemoveResting(supportCursor); continue; }
+                if (!p || !p.Box) { RemoveResting(supportCursor); continue; }
                 ++supportCursor;
                 // Summit chunks can rest at any angle. Other settled chunks recheck their
                 // own support after a supporting body is removed or blasted loose.
@@ -284,7 +371,7 @@ namespace AlliantTower
             float length = sweep.magnitude;
             if (length < .0001f) return false;
             int count = Physics.BoxCastNonAlloc(start, flight.halfSize, sweep / length, hits,
-                flight.piece.transform.rotation, length, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                flight.piece.Body.rotation, length, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
             float distance = float.PositiveInfinity;
             for (int i = 0; i < count; i++)
             {
@@ -306,10 +393,11 @@ namespace AlliantTower
                 if (p && p.Body)
                 {
                     var t = p.transform;
-                    var start = t.TransformPoint(p.Box.center);
+                    var offset = Vector3.Scale(p.Box.center, t.lossyScale);
+                    var start = p.Body.position + p.Body.rotation * offset;
                     f.velocity += Physics.gravity * dt;
                     var center = start + f.velocity * dt;
-                    var rotation = Quaternion.AngleAxis(f.spin.magnitude * dt * Mathf.Rad2Deg, f.spin) * t.rotation;
+                    var rotation = Quaternion.AngleAxis(f.spin.magnitude * dt * Mathf.Rad2Deg, f.spin) * p.Body.rotation;
                     var up = Quaternion.Inverse(rotation) * Vector3.up;
                     float height = Vector3.Dot(f.halfSize, new Vector3(Mathf.Abs(up.x), Mathf.Abs(up.y), Mathf.Abs(up.z)));
                     // Sweep to the new bottom. Ignore side faces so fragments cannot hang on facades.
@@ -322,7 +410,7 @@ namespace AlliantTower
                     {
                         // Keep the swept orientation at contact and turn aside from walls.
                         center = start + (center - start).normalized * Mathf.Max(0, contact.distance - .02f);
-                        rotation = t.rotation;
+                        rotation = p.Body.rotation;
                         landed = f.velocity.y <= 0 && Stable(contact);
                         if (!landed) f.velocity = Vector3.Reflect(f.velocity, contact.normal) * .35f;
                     }
@@ -331,8 +419,17 @@ namespace AlliantTower
                         center = hit.point + Vector3.up * height;
                         landed = true;
                     }
-                    t.SetPositionAndRotation(center - rotation * Vector3.Scale(p.Box.center, t.lossyScale), rotation);
-                    if (!landed && center.y > -500f) { flights[i] = f; continue; }
+                    var position = center - rotation * offset;
+                    if (!landed && center.y > -500f)
+                    {
+                        // Kinematic Move interpolates each render frame using the same
+                        // fixed-step samples as dynamic debris, without moving the sweep.
+                        p.Body.Move(position, rotation);
+                        flights[i] = f;
+                        continue;
+                    }
+                    p.Body.position = position;
+                    p.Body.rotation = rotation;
                     if (landed)
                     {
                         p.Box.enabled = true;
@@ -359,7 +456,7 @@ namespace AlliantTower
                 Bounds cur = queue.Dequeue();
                 foreach (var c in Physics.OverlapBox(cur.center, cur.extents + Vector3.one * .35f))
                 {
-                    if (c.TryGetComponent(out Piece p) && p.Body && p.Body.isKinematic)
+                    if (c.TryGetComponent(out Piece p) && p.Resting)
                     {
                         p.Thaw();
                         thawed++;

@@ -353,6 +353,30 @@ namespace CedarRally
             Knock((away.normalized + Vector3.up * .5f).normalized * (speed * Mathf.Lerp(.35f, 1, force)));
         }
 
+        static readonly RaycastHit[] struck = new RaycastHit[64];
+
+        /// <summary>The first person along a path, limp or standing, with nothing solid in between. Not this one, who sent the shot.</summary>
+        internal static bool Struck(Vector3 from, Vector3 way, float length, float radius, Player shooter, out float distance, out Player victim)
+        {
+            distance = float.MaxValue;
+            victim = null;
+            if (!SessionManager.AllowKnockback) return false;
+            int count = Physics.SphereCastNonAlloc(from, radius, way, struck, length, 1 << Layer, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+            {
+                var hit = struck[i];
+                if (hit.distance >= distance) continue;
+                var person = hit.collider.GetComponentInParent<Player>();
+                if (!person || person == shooter) continue;
+                Vector3 at = from + way * hit.distance, body = hit.collider.ClosestPoint(at);
+                if (Vector3.Dot(body - from, way) < 0) continue;                  // beside the start, but already passed
+                if (Physics.Linecast(at, body, World, QueryTriggerInteraction.Ignore)) continue;
+                distance = hit.distance;
+                victim = person;
+            }
+            return distance < float.MaxValue;
+        }
+
         RallyCar NearestCar()
         {
             RallyCar best = null;

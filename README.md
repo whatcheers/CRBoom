@@ -23,6 +23,7 @@ In Unity, **Alliant Tower > Build Windows Game** writes `Build/CRBoom/`. From th
 | Left click | Fire a rocket at the crosshair (at the mouse while flying), or stick a charge on a building |
 | Hold right mouse, on foot | Take aim with the launcher |
 | F | Set off the charges. Stand back |
+| G | Playing alone: add or remove a practice bot that keeps throwing itself into the air. Rocket hits on it in mid-air are counted |
 | Esc | Menu: resume, restart, quit, volume |
 | Driving: WASD, Space, Shift, R | Drive, brake, handbrake, flip the car upright. Hit a wall at about 25 km/h or more to go through it |
 | Driving: C, Q/V, B | Cycle five views, look left/right, look back |
@@ -81,6 +82,8 @@ One charge between columns only makes a hole. Two on the river face, about 14 m 
 ## Weapons
 - `Weapons` handles choosing, aiming, firing and reloading. `LauncherPose` positions the launcher and both hands after the gait update.
 - `Rocket` flies straight and sets off an `Explosive` where it hits. A building starts splitting when a rocket is fired at it, or once you take aim at it with the right mouse button. The largest landmarks take up to about 7 seconds to split, and the hole appears when that is done.
+- Rockets also go off on other players, standing, knocked down or tumbling through the air, so a ragdolled player can be kept airborne. Passing within `BodyReach` (Rocket.cs) counts as a hit. They pass through people when the host turns knockback off.
+- `PracticeBot` (G) is a second player rig without a keyboard, for solo games only. How high and how often it goes up are the constants at the top of the file.
 - Blasts throw cars, from charges too.
 - **Tools > Cedar Rally > Set Up Weapons** makes the prefabs in `Assets/Resources/Weapons` from the model: see [the credits](Assets/Resources/Weapons/CREDITS.md).
 
@@ -221,3 +224,17 @@ Run the Windows player with `-summitTest -logFile summit.log` from a writable ca
 
 The mounted gun limits active structural and fragment bodies to 96 and 48 respectively, with overflow using ballistic motion. Each shot selects at most one intact building within 64 m for detailed destruction. Distant landmarks tip in textured sections. The shared atmospheric field uses 48 m horizontal cells and 24 m vertical cells, advances four times per second and fades out 120 seconds after the last shot.
 On displays taller than 1440 pixels, the wide mounted view renders at 1440p and upscales behind the native UI. Zoom and dismount restore native rendering. The benchmark uncaps VSync for the test process only.
+
+### Destruction diagnostics and stress runs
+
+Press **F3** to toggle [debris diagnostics](Assets/Scripts/DebrisManager.cs). The overlay samples every quarter second. Bodies counts managed structural, major fragment and Summit bodies. Flight counts simplified trajectories. World + rubble reports application payload KiB/s across the structural channels, including structural changes. It excludes transport headers and cannot isolate cosmetic savings.
+
+[Local chips](Assets/Scripts/CosmeticDebris.cs) use camera bands of 50, 150 and 300 metres. The respective caps are 400, 200 and 75. Lifetimes are 12, 6 and 3 seconds, including a one-second opacity fade. Leaving range or overflowing a band can retire a chip immediately. [Protocol 4](Assets/Scripts/Networking/Core/NetworkProtocol.cs) records the damaged section for late joiners. Only fresh events produce visual chips.
+
+Run the graphics-enabled [Windows game](Build/CRBoom/CRBoom.exe) from separate writable directories with these [benchmark flags](Assets/Scripts/SummitCheck.cs).
+
+- Use `-summitTest -summitAftermath` for the downtown artillery sequence, street and aerial captures, and frame statistics.
+- Add `-debrisStress` to replace artillery with 100 rocket detonations. The run checks allocated pool size throughout and waits 13 seconds for expiry.
+- Add `-debrisSoak` to the rocket run for 30 minutes of repeated shots. The logged memory figure covers the whole Unity player.
+
+See the [multiplayer verification scripts](Tools/Multiplayer.md) for loopback coverage.

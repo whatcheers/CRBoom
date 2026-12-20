@@ -841,7 +841,7 @@ namespace AlliantTower
         // ------------------------------------------------------------------ Controls Cheat Sheet (H)
         void DrawHelpModal(float sw, float sh)
         {
-            float w = 380f, h = 404f;
+            float w = 380f, h = 426f;
             var r = new Rect(14f, sh - h - 44f, w, h);
             DrawPanel(r, ColGlassDark, ColAmber);
             float x = r.x + 14f, y = r.y + 10f;
@@ -856,6 +856,7 @@ namespace AlliantTower
                 "<color=#F5A623>1 / 2 / Scroll</color>         Switch RPG-7 & C4 Charges",
                 "<color=#F5A623>Left / Right Click</color>     Fire or Plant / Zoom Aim",
                 "<color=#F5A623>Rocket jump</color>   Jump and fire the RPG at your feet",
+                "<color=#F5A623>G</color>                      Practice bot for aerials (solo)",
                 "<color=#F5A623>F</color>                      Detonate Armed C4 Charges",
                 "<color=#38D9C0>E</color>                      Enter / Exit Rally Car",
                 "<color=#38D9C0>WASD / Space / Shift</color>   Drive, Brake, Handbrake",
