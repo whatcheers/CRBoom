@@ -51,7 +51,7 @@ namespace AlliantTower
             bool flying = owner ? owner.Flying : Flying;
             if (command.Fire && !command.Zoom && (!owner || owner.Loadout.Now == Weapon.Charges))
             {
-                if (owner && owner.Aiming)
+                if (owner && owner.Aiming && !owner.Climbing)
                 {
                     var view = owner.GetComponent<PlayerCamera>();
                     Place(new Ray(view.Eye + view.Look * view.Reach, view.Look), charges, owner);

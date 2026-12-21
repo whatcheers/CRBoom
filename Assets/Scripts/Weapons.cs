@@ -82,7 +82,7 @@ namespace CedarRally
             else if (command.Rockets) Select(Weapon.Rockets);
             else if (command.Charges) Select(Weapon.Charges);
             else if (command.Cycle) Select((Weapon)(1 - (int)selected));
-            if (IsHolstered || Now != Weapon.Rockets) return;
+            if (IsHolstered || player.Climbing || Now != Weapon.Rockets) return;
             fire = command.Fire;
             view.Zoomed = player.Aiming && command.Zoom;
         }
@@ -90,7 +90,7 @@ namespace CedarRally
         void LateUpdate()
         {
             bool onFoot = !player.Flying && player.Now == Player.State.OnFoot;
-            launcher.Held = !IsHolstered && selected == Weapon.Rockets && player.Now != Player.State.InCar;
+            launcher.Held = !IsHolstered && !player.Climbing && selected == Weapon.Rockets && player.Now != Player.State.InCar;
             launcher.RocketIn = Loaded;
             if (IsHolstered)
             {
@@ -150,7 +150,7 @@ namespace CedarRally
         internal Rocket Fire(Ray? requested)
         {
             bool remote = requested.HasValue, onFoot = player.Aiming && (remote || launcher.Ready);
-            if (IsHolstered || Time.time < ready - (remote ? NetworkGrace : 0) || Now != Weapon.Rockets || !onFoot && !player.Flying) return null;
+            if (IsHolstered || player.Climbing || Time.time < ready - (remote ? NetworkGrace : 0) || Now != Weapon.Rockets || !onFoot && !player.Flying) return null;
             ready = (remote ? Mathf.Max(Time.time, ready) : Time.time) + reloadSeconds;
             bool found = Aim(onFoot, requested);
             bool predicted = NetworkWeapons.Request(true, sight);

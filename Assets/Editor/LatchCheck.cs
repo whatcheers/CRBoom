@@ -52,6 +52,7 @@ public static class LatchCheck
             var ragdoll = go.AddComponent<PlayerRagdoll>();
             var cam = go.AddComponent<PlayerCamera>();
             var player = go.AddComponent<Player>();
+            var weapons = go.AddComponent<Weapons>();
             player.keyboard = false;
 
             var flyGo = new GameObject("Test FlyCamera");
@@ -66,8 +67,11 @@ public static class LatchCheck
             typeof(PlayerRagdoll).GetMethod("Awake", Private).Invoke(ragdoll, null);
             typeof(PlayerCamera).GetMethod("Awake", Private).Invoke(cam, null);
             typeof(Player).GetMethod("Awake", Private).Invoke(player, null);
+            typeof(Weapons).GetMethod("Awake", Private).Invoke(weapons, null);
+            typeof(Player).GetProperty("Loadout", BindingFlags.Instance | BindingFlags.Public).SetValue(player, weapons);
 
             var fixedUpdate = (Action)typeof(PlayerRagdoll).GetMethod("FixedUpdate", Private).CreateDelegate(typeof(Action), ragdoll);
+            var walkTick = (Action<float>)typeof(PlayerWalk).GetMethod("Walk", Private).CreateDelegate(typeof(Action<float>), walk);
             var chestField = typeof(PlayerRagdoll).GetField("chestBody", Private);
             var leftForearmField = typeof(PlayerRagdoll).GetField("leftForearm", Private);
             var rightForearmField = typeof(PlayerRagdoll).GetField("rightForearm", Private);
@@ -75,6 +79,7 @@ public static class LatchCheck
             var downSinceField = typeof(PlayerRagdoll).GetField("downSince", Private);
             var stillSinceField = typeof(PlayerRagdoll).GetField("stillSince", Private);
             var cooldownField = typeof(PlayerRagdoll).GetField("latchCooldown", Private);
+            var latchedAtField = typeof(PlayerRagdoll).GetField("latchedAt", Private);
             var commandProp = typeof(Player).GetProperty("Command", BindingFlags.Instance | BindingFlags.Public);
 
             var pelvisBody = ragdoll.Pelvis.GetComponent<Rigidbody>();
@@ -129,7 +134,7 @@ public static class LatchCheck
             Physics.SyncTransforms();
             Step(3);
             Check(!ragdoll.Latched, "must not latch onto flat ground");
-            Debug.Log("LatchCheck [1/7] reject flat ground OK");
+            Debug.Log("LatchCheck [1/8] reject flat ground OK");
 
             // Move floor away for remaining air/debris tests
             floor.transform.position = new Vector3(0f, -100f, 0f);
@@ -166,7 +171,7 @@ public static class LatchCheck
                 "auto-GetUp suppressed while latched");
             Check((float)downSinceField.GetValue(ragdoll) >= Time.time - 0.05f,
                 "downSince refreshed while latched");
-            Debug.Log("LatchCheck [2/7] latch intact static Piece & suppress GetUp OK");
+            Debug.Log("LatchCheck [2/8] latch intact static Piece & suppress GetUp OK");
 
             // 3. Piece breaks & launches -> player goes flying with it
             Vector3 pieceStart = piece.transform.position;
@@ -181,13 +186,13 @@ public static class LatchCheck
             float pieceDeltaX = piece.Body.position.x - pieceStart.x;
             float pelvisDeltaX = ragdoll.Pelvis.position.x - pelvisStart.x;
             float distToPiece = Vector3.Distance(ragdoll.Pelvis.position, piece.Body.position);
-            Debug.Log($"LatchCheck [3/7] pieceDeltaX={pieceDeltaX:F2} pelvisDeltaX={pelvisDeltaX:F2} dist={distToPiece:F2} pelvisVelX={pelvisBody.linearVelocity.x:F2}");
+            Debug.Log($"LatchCheck [3/8] pieceDeltaX={pieceDeltaX:F2} pelvisDeltaX={pelvisDeltaX:F2} dist={distToPiece:F2} pelvisVelX={pelvisBody.linearVelocity.x:F2}");
             Check(pieceDeltaX > 10f, $"piece moved > 10 m in +X (got {pieceDeltaX:F2})");
             Check(pelvisDeltaX > 9f, $"pelvis moved > 9 m in +X (got {pelvisDeltaX:F2})");
             Check(distToPiece < 2.2f, $"pelvis stayed near piece (got {distToPiece:F2} m)");
             Check(pelvisBody.linearVelocity.x > 5f && pelvisBody.linearVelocity.x < 45f,
                 $"pelvis velocity realistic while riding (got {pelvisBody.linearVelocity.x:F2})");
-            Debug.Log("LatchCheck [3/7] ride breaking piece OK");
+            Debug.Log("LatchCheck [3/8] ride breaking piece OK");
 
             // 4. Release latch mid-flight
             SetClimb(false);
@@ -199,9 +204,10 @@ public static class LatchCheck
                 "all 3 latch joints removed on release");
             Check(pelvisBody.linearVelocity.x > 5f,
                 $"player kept +X launch momentum after release (got {pelvisBody.linearVelocity.x:F2})");
-            Debug.Log("LatchCheck [4/7] release mid-flight & preserve momentum OK");
+            Debug.Log("LatchCheck [4/8] release mid-flight & preserve momentum OK");
 
             // 5. Latch mid-air onto an already-broken flying Piece
+            pieceGo.SetActive(false);
             var flyingGo = new GameObject("Flying debris piece");
             flyingGo.transform.position = chestBody.position + new Vector3(0.4f, 0f, 0.45f);
             var flyingBox = flyingGo.AddComponent<BoxCollider>();
@@ -221,10 +227,10 @@ public static class LatchCheck
             Step(25);
             float flyPieceDeltaX = flyingPiece.Body.position.x - flyStartX;
             float flyPelvisDeltaX = ragdoll.Pelvis.position.x - flyPelvisStartX;
-            Debug.Log($"LatchCheck [5/7] flyPieceDeltaX={flyPieceDeltaX:F2} flyPelvisDeltaX={flyPelvisDeltaX:F2}");
+            Debug.Log($"LatchCheck [5/8] flyPieceDeltaX={flyPieceDeltaX:F2} flyPelvisDeltaX={flyPelvisDeltaX:F2}");
             Check(flyPieceDeltaX < -4f && flyPelvisDeltaX < -3.5f,
                 "traveled with already-broken flying Piece");
-            Debug.Log("LatchCheck [5/7] latch already-broken flying piece OK");
+            Debug.Log("LatchCheck [5/8] latch already-broken flying piece OK");
 
             // 6. Collider-replacement transfer (OnColliderReplaced)
             SetClimb(false);
@@ -255,7 +261,7 @@ public static class LatchCheck
             onColliderReplaced.Invoke(null, new object[] { oldBox });
             Check(ragdoll.Latched && ragdoll.LatchedPiece == fragment && !oldPiece.IsLatched && fragment.IsLatched,
                 "OnColliderReplaced transferred latch from old wall to fragment");
-            Debug.Log("LatchCheck [6/7] OnColliderReplaced transfer OK");
+            Debug.Log("LatchCheck [6/8] OnColliderReplaced transfer OK");
 
             // 7. ResetStanding() cleanup
             ragdoll.ResetStanding();
@@ -264,7 +270,73 @@ public static class LatchCheck
                 && BaseJointCount(leftForearm) == baseLeftJoints
                 && BaseJointCount(rightForearm) == baseRightJoints,
                 "ResetStanding removed all latch joints");
-            Debug.Log("LatchCheck [7/7] ResetStanding cleanup OK");
+            Debug.Log("LatchCheck [7/8] ResetStanding cleanup OK");
+
+            // 8. Climb after latching onto a tall stationary building wall
+            oldGo.SetActive(false);
+            fragGo.SetActive(false);
+            var climbWallGo = new GameObject("Tall climbable building wall");
+            climbWallGo.transform.position = new Vector3(0f, 5f, 0.95f); // front face at z = 0.45
+            var climbWallBox = climbWallGo.AddComponent<BoxCollider>();
+            climbWallBox.size = new Vector3(4f, 10f, 1f);
+            var climbPiece = climbWallGo.AddComponent<Piece>();
+            typeof(Piece).GetMethod("Awake", Private).Invoke(climbPiece, null);
+
+            weapons.Select(Weapon.Rockets);
+            Check(!weapons.IsHolstered, "weapon starts unholstered before latch-to-climb");
+
+            go.transform.position = new Vector3(0f, 2f, 0f);
+            player.StandUp(go.transform.position);
+            player.Knock(Vector3.zero);
+            BypassGraceAndCooldown();
+            Physics.SyncTransforms();
+            commandProp.SetValue(player, new PlayerCommand { Climb = true, Move = Vector2.zero });
+            fixedUpdate();
+            Check(ragdoll.Latched && ragdoll.LatchedPiece == climbPiece && player.CanClimbFromLatch,
+                "latched onto tall stationary wall and CanClimbFromLatch");
+
+            latchedAtField.SetValue(ragdoll, Time.time - 1f);
+            var climbCmd = new PlayerCommand { Climb = true, Move = Vector2.up };
+            commandProp.SetValue(player, climbCmd);
+            fixedUpdate();
+            Check(!ragdoll.Latched && !climbPiece.IsLatched, "released latch upon starting climb");
+            Check(player.Now == Player.State.OnFoot && player.Climbing, "transitioned directly into wall climbing");
+            Check(!weapons.IsHolstered, "weapon remains unholstered when climbing from latch");
+
+            // Turn camera AWAY from the wall (yaw 180) and keep climbing
+            cam.Yaw = 180f;
+            float climbStartY = go.transform.position.y;
+            for (int i = 0; i < 30; i++)
+            {
+                commandProp.SetValue(player, climbCmd);
+                walk.move = climbCmd.Move;
+                walkTick(0.02f);
+            }
+            float climbDeltaY = go.transform.position.y - climbStartY;
+            Debug.Log($"LatchCheck [8/8] climbDeltaY={climbDeltaY:F2} climbing={player.Climbing} holstered={weapons.IsHolstered}");
+            Check(climbDeltaY > 1.0f && player.Climbing, $"climbed > 1.0 m while facing away (got {climbDeltaY:F2})");
+
+            // Releasing Space stops climbing
+            var releaseCmd = new PlayerCommand { Climb = false, Move = Vector2.up };
+            commandProp.SetValue(player, releaseCmd);
+            walk.move = releaseCmd.Move;
+            walkTick(0.02f);
+            Check(!player.Climbing, "releasing Space stops climbing");
+
+            // Climbing directly on foot also works while unholstered
+            cam.Yaw = 0f;
+            float footStartY = go.transform.position.y;
+            for (int i = 0; i < 20; i++)
+            {
+                commandProp.SetValue(player, climbCmd);
+                walk.move = climbCmd.Move;
+                walkTick(0.02f);
+            }
+            float footClimbDeltaY = go.transform.position.y - footStartY;
+            Check(player.Climbing && !weapons.IsHolstered && footClimbDeltaY > 0.5f,
+                $"direct wall climb works unholstered (deltaY={footClimbDeltaY:F2}, climbing={player.Climbing}, holstered={weapons.IsHolstered})");
+            Debug.Log($"LatchCheck [8/8] unholstered direct climbDeltaY={footClimbDeltaY:F2} OK");
+            Debug.Log("LatchCheck [8/8] climb after latching OK");
 
             Debug.Log("LatchCheck PASS");
         }

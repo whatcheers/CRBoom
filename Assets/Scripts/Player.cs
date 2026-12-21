@@ -65,6 +65,7 @@ namespace CedarRally
         public bool Latched => Now == State.Down && ragdoll && ragdoll.Latched;
         public bool CanLatch => Now == State.Down && !Flying && ragdoll && ragdoll.CanLatch;
         public bool RidingDebris => Latched && ragdoll.RidingDebris;
+        public bool CanClimbFromLatch => Latched && ragdoll.CanClimbFromLatch;
         bool voluntaryTumble;
         public bool ShowKnockdown => Now == State.Down && !voluntaryTumble && !Tumbling && !Latched;
         public Vector3 Position => Now == State.InCar && Car ? Car.transform.position : Now == State.Down ? ragdoll.Pelvis.position : transform.position;
@@ -371,6 +372,22 @@ namespace CedarRally
         {
             Now = State.OnFoot;
             walk.Place(at, Vector3.zero);
+        }
+
+        internal void ClimbFromLatch(Vector3 feet, Vector3 wallIn)
+        {
+            if (Eliminated) return;
+            ragdoll.ResetStanding();
+            Now = State.OnFoot;
+            walk.StartClimb(feet, wallIn);
+        }
+
+        internal void StandFromLatch(Vector3 feet)
+        {
+            if (Eliminated) return;
+            ragdoll.ResetStanding();
+            Now = State.OnFoot;
+            walk.Place(feet, Vector3.zero);
         }
 
         /// <summary>An explosion went off.</summary>

@@ -105,7 +105,7 @@ namespace CedarRally
 
         void LateUpdate()
         {
-            bool shown = Held && !weapons.IsHolstered && player.Now != Player.State.InCar;
+            bool shown = Held && !weapons.IsHolstered && !player.Climbing && player.Now != Player.State.InCar;
             if (tube.gameObject.activeSelf != shown) tube.gameObject.SetActive(shown);
             bool up = shown && player.Now == Player.State.OnFoot && !ragdoll.Rising;
             walk.aimYaw = up && !player.Flying ? view.Yaw : (float?)null;
@@ -116,7 +116,7 @@ namespace CedarRally
                 if (weight > 0) for (int i = 0; i < posed.Length; i++) posed[i].localRotation = last[i];
                 return;
             }
-            if (player.Now == Player.State.Down) weight = 0;                      // the ragdoll has the arms now
+            if (player.Now == Player.State.Down || player.Climbing) weight = 0;                      // the ragdoll or climb has the arms now
             else weight = Mathf.MoveTowards(weight, up ? 1 : 0, dt * 4);
             kick = Mathf.MoveTowards(kick, 0, dt * 3.5f);
             if (shown) Grip();

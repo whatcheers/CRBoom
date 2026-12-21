@@ -12,7 +12,7 @@ namespace CedarRally
     public partial class PlayerRagdoll
     {
         const float LatchReach = 1.25f, HandReach = 0.72f;
-        const float LatchGraceAfterFall = 0.08f, LatchReleaseCooldown = 0.22f;
+        const float LatchGraceAfterFall = 0.08f, LatchReleaseCooldown = 0.22f, LatchClimbDelay = 0.16f;
         const float NormalMaxLinearVelocity = 35f, LatchedMaxLinearVelocity = 95f;
         const float HandSpread = 0.16f, HandSurfaceOffset = 0.05f;
         const float DynamicMassScale = 0.12f;
@@ -36,11 +36,13 @@ namespace CedarRally
         public bool CanLatch => !Latched && canLatch;
         public bool RidingDebris => Latched && latchedBody != null && !latchedBody.isKinematic
             && latchedBody.linearVelocity.sqrMagnitude > 2.25f;
+        public bool CanClimbFromLatch => Latched && !RidingDebris
+            && (!latchedBody || latchedBody.isKinematic || latchedBody.linearVelocity.sqrMagnitude < 1f);
         public Piece LatchedPiece => latchedPiece;
 
         readonly Collider[] latchHits = new Collider[48];
         bool canLatch;
-        float latchCooldown;
+        float latchCooldown, latchedAt;
         float handLimit = 0.06f, chestLimit = 0.65f;
         Transform latchedTransform;
         Collider latchedCollider;
@@ -143,6 +145,12 @@ namespace CedarRally
                 lastGrabWorld = latchedTransform.TransformPoint(grabLocalCenter);
                 downSince = Time.time;
                 stillSince = Time.time;
+                if (!SessionManager.IsReplica || player.IsLocal)
+                {
+                    if (CanClimbFromLatch && player.Command.Move.y > 0.25f && Time.time - latchedAt >= LatchClimbDelay
+                        && TryStartClimbFromLatch())
+                        return true;
+                }
                 SwingWhileLatched(player.Command.Move);
                 return true;
             }
@@ -331,7 +339,9 @@ namespace CedarRally
 
         void AttachLatch(Collider col, Vector3 point, Vector3 normal, bool playSound)
         {
+            bool wasLatched = Latched;
             ReleaseLatch(false);
+            if (!wasLatched) latchedAt = Time.time;
 
             if (normal.sqrMagnitude < 1e-6f) normal = Vector3.up;
             else normal.Normalize();
@@ -540,6 +550,77 @@ namespace CedarRally
                     Push(dir * 2.4f + Vector3.up * 1.4f);
                 }
             }
+        }
+
+        bool TryStartClimbFromLatch()
+        {
+            if (!latchedTransform) return false;
+            Vector3 worldGrab = latchedTransform.TransformPoint(grabLocalCenter);
+            Vector3 worldNormal = latchedTransform.TransformDirection(grabLocalNormal);
+            worldNormal = worldNormal.sqrMagnitude > 1e-6f ? worldNormal.normalized : Vector3.up;
+
+            // Case A: near-flat roof/ledge — stand straight up on it if there's room.
+            if (worldNormal.y >= 0.55f)
+            {
+                if (Player.Ground(worldGrab + Vector3.up * 0.55f, 1.1f, out var ground))
+                {
+                    Vector3 stand = ground + Vector3.up * 0.05f;
+                    if ((!PlayableArea.Active || PlayableArea.Contains(stand)) && Player.Clear(stand))
+                    {
+                        player.StandFromLatch(stand);
+                        return true;
+                    }
+                }
+                return false;
+            }
+
+            // Case B: building wall — find a clear standing/climbing capsule against the face.
+            Vector3 wallOut = Vector3.ProjectOnPlane(worldNormal, Vector3.up);
+            if (wallOut.sqrMagnitude < 0.01f) return false;
+            wallOut.Normalize();
+            Vector3 wallIn = -wallOut;
+
+            bool HasClimbWall(Vector3 feetPos) =>
+                (Physics.Raycast(feetPos + Vector3.up * 1.0f, wallIn, out var h1, PlayerWalk.Radius + 0.30f, Player.World, QueryTriggerInteraction.Ignore)
+                    && Mathf.Abs(h1.normal.y) < 0.28f && Vector3.Dot(h1.normal, wallIn) < -0.72f && (!h1.rigidbody || h1.rigidbody.isKinematic))
+                || (Physics.Raycast(feetPos + Vector3.up * 0.38f, wallIn, out var h2, PlayerWalk.Radius + 0.30f, Player.World, QueryTriggerInteraction.Ignore)
+                    && Mathf.Abs(h2.normal.y) < 0.28f && Vector3.Dot(h2.normal, wallIn) < -0.72f && (!h2.rigidbody || h2.rigidbody.isKinematic));
+
+            Vector3 ledgeProbe = worldGrab + wallIn * (PlayerWalk.Radius + 0.14f) + Vector3.up * 0.95f;
+            bool hasLedge = Player.Ground(ledgeProbe, 1.35f, out var top)
+                && (!PlayableArea.Active || PlayableArea.Contains(top))
+                && Player.Clear(top + Vector3.up * 0.06f);
+
+            float[] dyOffsets = { -1.10f, -0.85f, -0.55f, -0.25f, 0.05f };
+            float[] outPads = { 0.06f, 0.14f };
+
+            foreach (float dy in dyOffsets)
+            {
+                foreach (float outPad in outPads)
+                {
+                    Vector3 candidate = worldGrab + wallOut * (PlayerWalk.Radius + outPad) + Vector3.up * dy;
+                    if (PlayableArea.Active && !PlayableArea.Contains(candidate)) continue;
+                    if (!Player.Clear(candidate)) continue;
+                    if (HasClimbWall(candidate))
+                    {
+                        player.ClimbFromLatch(candidate, wallIn);
+                        return true;
+                    }
+                    if (hasLedge)
+                    {
+                        player.StandFromLatch(top + Vector3.up * 0.06f);
+                        return true;
+                    }
+                }
+            }
+
+            if (hasLedge)
+            {
+                player.StandFromLatch(top + Vector3.up * 0.06f);
+                return true;
+            }
+
+            return false;
         }
 
         void SwingWhileLatched(Vector2 input)

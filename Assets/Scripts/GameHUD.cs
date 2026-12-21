@@ -476,11 +476,12 @@ namespace AlliantTower
             float x0 = sw - totalW - 14f;
             float y0 = sh - cardH - 14f;
 
-            if (Weapons.Holstered)
+            bool climbing = Player.Instance && Player.Instance.Climbing;
+            if (Weapons.Holstered || climbing)
             {
                 var status = new Rect(x0, y0, totalW, cardH);
                 DrawPanel(status, ColGlassDark, ColAmber);
-                GUI.Label(status, Player.Instance.Climbing ? "CLIMBING" : "WEAPON HOLSTERED", sCenterBold);
+                GUI.Label(status, climbing ? "CLIMBING" : "WEAPON HOLSTERED", sCenterBold);
                 return;
             }
 
@@ -610,11 +611,13 @@ namespace AlliantTower
             {
                 if (player.Latched)
                 {
-                    var pill = new Rect(cx - 122f, cy + 70f, 244f, 28f);
+                    var pill = new Rect(cx - 148f, cy + 70f, 296f, 28f);
                     DrawPanel(pill, ColGlassDark, player.RidingDebris ? ColTeal : ColAmber);
                     string msg = player.RidingDebris
                         ? "<color=#38D9C0>● RIDING PIECE</color>   ·   Release [SPACE]"
-                        : "<color=#F5A623>● LATCHED</color>   ·   Release [SPACE]";
+                        : player.CanClimbFromLatch
+                            ? "<color=#F5A623>● LATCHED</color>   ·   <color=#52DB75>[W]</color> Climb   ·   Release [SPACE]"
+                            : "<color=#F5A623>● LATCHED</color>   ·   Release [SPACE]";
                     GUI.Label(pill, msg, sCenterBold);
                     return;
                 }
@@ -642,7 +645,7 @@ namespace AlliantTower
                 return;
             }
 
-            if (Weapons.Holstered) return;
+            if (Weapons.Holstered || player.Climbing) return;
             bool targetHit = weapons && weapons.AimedDestructible;
             Color retCol = targetHit ? ColAmber : new Color(1f, 1f, 1f, 0.88f);
 
@@ -708,7 +711,9 @@ namespace AlliantTower
                 : flying
                 ? "<color=#F5A623>[RMB+WASD/QE]</color> Fly   <color=#F5A623>[LMB]</color> Fire/Plant   <color=#F5A623>[TAB]</color> Drop   <color=#F5A623>[M]</color> Map   <color=#A3B5CC>[H]</color> Help"
                 : player && player.Latched
-                ? "<color=#38D9C0>[HOLD SPACE]</color> Latched (release to let go)   <color=#F5A623>[WASD]</color> Swing   <color=#FF6B2B>[F]</color> Detonate C4"
+                ? (player.RidingDebris
+                    ? "<color=#38D9C0>[HOLD SPACE]</color> Riding piece (release to fling)   <color=#F5A623>[WASD]</color> Swing   <color=#FF6B2B>[F]</color> Detonate C4"
+                    : "<color=#52DB75>[HOLD W + SPACE]</color> Climb building   <color=#38D9C0>[SPACE]</color> Release   <color=#FF6B2B>[F]</color> Detonate C4")
                 : player && player.Tumbling
                 ? "<color=#F5A623>[WASD]</color> Steer & spin   <color=#38D9C0>[HOLD SPACE]</color> Latch onto building or flying piece"
                 : player && player.Now == Player.State.Down
@@ -883,9 +888,9 @@ namespace AlliantTower
             {
                 "<color=#F5A623>WASD / Shift / Space</color>   Walk, Sprint, Jump",
                 "<color=#F5A623>3</color>   Holster or draw your weapon",
-                "<color=#F5A623>Hold W + Space</color>   Climb a wall while holstered",
+                "<color=#F5A623>Hold W + Space</color>   Climb a wall",
                 "<color=#F5A623>In air: T</color>   Go limp. Use WASD to steer and spin",
-                "<color=#38D9C0>While ragdolling: Hold Space</color>   Latch onto a building or flying piece",
+                "<color=#38D9C0>While ragdolling: Hold Space</color>   Latch onto building/debris (<color=#52DB75>+ W</color> to climb)",
                 "<color=#F5A623>1 / 2 / Scroll</color>         Switch RPG-7 & C4 Charges",
                 "<color=#F5A623>Left / Right Click</color>     Fire or Plant / Zoom Aim",
                 "<color=#F5A623>Rocket jump</color>   Jump and fire the RPG at your feet",

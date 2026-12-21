@@ -171,28 +171,43 @@ namespace CedarRally
             ledge = null;
         }
 
+        public void StartClimb(Vector3 at, Vector3 wallForward)
+        {
+            Place(at, Vector3.zero);
+            Vector3 flat = Vector3.ProjectOnPlane(wallForward, Vector3.up);
+            if (flat.sqrMagnitude > .0001f) transform.rotation = Quaternion.LookRotation(flat);
+            Climbing = true;
+            air = .1f;
+        }
+
         bool TryClimb(float dt, Vector3 forward, bool requested)
         {
-            if (!requested || !player.Aiming || !player.Loadout || !player.Loadout.IsHolstered || RocketJumping ||
-                GetComponent<PlayerRagdoll>().Rising) return false;
+            if (!requested || !player.Aiming || RocketJumping || GetComponent<PlayerRagdoll>().Rising) return false;
 
             Vector3 feet = transform.position;
             Vector3 up = Vector3.up;
-            bool Wall(float height, out RaycastHit hit) =>
-                Physics.Raycast(feet + up * height, forward, out hit, Radius + .26f, Player.World, QueryTriggerInteraction.Ignore)
-                && Mathf.Abs(hit.normal.y) < .22f && Vector3.Dot(hit.normal, forward) < -.72f
+            bool Wall(float height, Vector3 dir, out RaycastHit hit) =>
+                Physics.Raycast(feet + up * height, dir, out hit, Radius + .26f, Player.World, QueryTriggerInteraction.Ignore)
+                && Mathf.Abs(hit.normal.y) < .28f && Vector3.Dot(hit.normal, dir) < -.72f
                 && (!hit.rigidbody || hit.rigidbody.isKinematic);
+
+            Vector3 climbDir = forward;
+            if (Climbing && !Wall(1f, climbDir, out _) && !Wall(.38f, climbDir, out _))
+            {
+                Vector3 facing = Vector3.ProjectOnPlane(transform.forward, up);
+                if (facing.sqrMagnitude > .0001f) climbDir = facing.normalized;
+            }
 
             Vector3 step = up * (2.4f * dt);
             if (!ledge.HasValue)
             {
-                if (!Wall(1f, out var wall) && !Wall(.38f, out wall)) return false;
-                forward = Vector3.ProjectOnPlane(-wall.normal, up).normalized;
-                Vector3 probe = wall.point + forward * (Radius + .12f);
+                if (!Wall(1f, climbDir, out var wall) && !Wall(.38f, climbDir, out wall)) return false;
+                climbDir = Vector3.ProjectOnPlane(-wall.normal, up).normalized;
+                Vector3 probe = wall.point + climbDir * (Radius + .12f);
                 probe.y = feet.y + 1.15f;
                 if (Player.Ground(probe, .95f, out var top) && PlayableArea.Contains(top)
                     && Player.Clear(top + up * .06f)) ledge = top;
-                else step += forward * Mathf.Clamp(wall.distance - Radius - .02f, 0, dt);
+                else step += climbDir * Mathf.Clamp(wall.distance - Radius - .02f, 0, dt);
             }
             if (ledge.HasValue)
             {
@@ -201,11 +216,11 @@ namespace CedarRally
                 Vector3 target = ledge.Value;
                 if (!Player.Ground(target + up * .1f, .2f, out _) || !Player.Clear(target + up * .06f)) return false;
                 Vector3 across = Vector3.ProjectOnPlane(target - feet, up);
-                if (across.magnitude < .04f || Vector3.Dot(across, forward) <= 0) return false;
+                if (across.magnitude < .04f || Vector3.Dot(across, climbDir) <= 0) return false;
                 float lift = target.y + .06f - feet.y;
                 step = lift > .002f ? up * Mathf.Min(lift, step.y) : Vector3.ClampMagnitude(across, 3f * dt);
             }
-            Turn(forward, dt);
+            Turn(climbDir, dt);
             body.Move(step);
             if (Vector3.Dot(transform.position - feet, step) < .05f * step.sqrMagnitude) return false;
             Climbing = true;
