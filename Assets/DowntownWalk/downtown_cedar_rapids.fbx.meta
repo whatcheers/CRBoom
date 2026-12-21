@@ -262,6 +262,46 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Hero_Church_Membrane
+    second: {fileID: 2100000, guid: 8a1aca63e5a053e4096c39dfe1c61dfd, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_Church_Palette
+    second: {fileID: 2100000, guid: c7dcd3e88faea214eb38631d1014adea, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_Church_RoofBrown
+    second: {fileID: 2100000, guid: b0f8c6b6a41faa84b923d56562bea14b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_Church_RoofGrey
+    second: {fileID: 2100000, guid: 70bc793985f864b4c9d7e3c35cc8aab5, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_Church_Siding
+    second: {fileID: 2100000, guid: f4924522f13e9d14aae4edcfe06ecdde, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_Church_Stained
+    second: {fileID: 2100000, guid: a97ec5e558b28374ca9dc470bf85bb45, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_Church_StoneA
+    second: {fileID: 2100000, guid: b4610444e3e27f945b26d68f00125a7d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_Church_StoneB
+    second: {fileID: 2100000, guid: 2aa6776fc9233184882579f2ce5efa3f, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Hero_FlatRoof_Light
     second: {fileID: 2100000, guid: e795f98f2f9da0349a75785a6616aa0c, type: 2}
   - first:

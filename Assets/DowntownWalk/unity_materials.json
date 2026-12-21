@@ -703,6 +703,94 @@
    "smoothness": 0.2,
    "emission": "",
    "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_Church_StoneA",
+   "albedo": "Hero_Church_StoneA",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.0,
+   "smoothness": 0.08,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_Church_StoneB",
+   "albedo": "Hero_Church_StoneB",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.0,
+   "smoothness": 0.08,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_Church_RoofGrey",
+   "albedo": "Hero_Church_RoofGrey",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.0,
+   "smoothness": 0.08,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_Church_RoofBrown",
+   "albedo": "Hero_Church_RoofBrown",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.0,
+   "smoothness": 0.08,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_Church_Membrane",
+   "albedo": "Hero_Church_Membrane",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.0,
+   "smoothness": 0.06,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_Church_Siding",
+   "albedo": "Hero_Church_Siding",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.0,
+   "smoothness": 0.2,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_Church_Stained",
+   "albedo": "Hero_Church_Stained",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.0,
+   "smoothness": 0.45,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_Church_Palette",
+   "albedo": "Hero_Church_Palette",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.0,
+   "smoothness": 0.2,
+   "emission": "",
+   "emission_strength": 0.0
   }
  ]
 }

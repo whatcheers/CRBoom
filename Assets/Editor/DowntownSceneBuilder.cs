@@ -586,6 +586,33 @@ namespace AlliantTower.EditorTools
             if (Application.isBatchMode) EditorApplication.Exit(0);
         }
 
+        /// <summary>Batch: puts the two rebuilt churches into the saved scene, without building the scene again. Run after build_churches_blender.py.</summary>
+        public static void ChurchesInSavedScene()
+        {
+            DowntownWalkSetup.Setup();                                            // makes the Hero_Church_* materials
+            var scene = EditorSceneManager.OpenScene(ScenePath);
+            var churches = Object.FindObjectsByType<BreakableBuilding>(FindObjectsInactive.Include).Where(x => x.name == "First Presbyterian Church" || x.name == "Grace Episcopal Church").ToArray();
+            if (churches.Length != 2) throw new System.InvalidOperationException($"Found {churches.Length} churches, not 2");
+            var city = churches[0].transform.parent;
+            foreach (var b in churches) b.GetComponent<MeshCollider>().sharedMesh = b.GetComponent<MeshFilter>().sharedMesh;
+            AttachTrim(city, churches, AssetDatabase.LoadAssetAtPath<MeshStore>(MeshPath));
+            var grounds = city.Find("Landscape Churches").gameObject;
+            var solid = grounds.GetComponent<MeshCollider>();
+            if (!solid) solid = grounds.AddComponent<MeshCollider>();
+            solid.sharedMesh = grounds.GetComponent<MeshFilter>().sharedMesh;
+            Physics.SyncTransforms();
+            foreach (var b in churches)
+            {
+                SampleGround(b, b.GetComponent<Renderer>().bounds);
+                EditorUtility.SetDirty(b);
+                Debug.Log($"Church {b.name}: bounds {b.GetComponent<Renderer>().bounds}, materials {string.Join(", ", b.GetComponent<MeshRenderer>().sharedMaterials.Select(m => m ? m.name : "none"))}; trim {string.Join(", ", b.details.sharedMaterials.Select(m => m ? m.name : "none"))}; street {b.streetY:F2}, {b.ground.Length} ground points");
+            }
+            EditorSceneManager.MarkSceneDirty(scene);
+            AssetDatabase.SaveAssets();
+            Debug.Log($"Churches saved {EditorSceneManager.SaveScene(scene)}");
+            if (Application.isBatchMode) EditorApplication.Exit(0);
+        }
+
         static List<BreakableBuilding> MakeLandmarks(Transform city, Landmark[] marks, List<BuildingCutter.DetailUnit>[] ofMark, Material[] skin, MeshStore store, Material pad, Material inner)
         {
             var made = new List<BreakableBuilding>();

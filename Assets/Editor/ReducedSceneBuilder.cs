@@ -22,7 +22,7 @@ namespace AlliantTower.EditorTools
         {
             "Ground base", "Far terrain", "Sidewalks", "Roads", "Parking lots",
             "Plazas", "Grass", "Scrub", "Bridge decks", I380Builder.RootName + " Deck",
-            I380Builder.RootName + " Asphalt", "Landscape Casino"
+            I380Builder.RootName + " Asphalt", "Landscape Casino", "Landscape Churches"
         };
 
         [MenuItem("Alliant Tower/Generate Reduced Downtown Scene")]

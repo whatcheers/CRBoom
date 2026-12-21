@@ -150,6 +150,18 @@ Rebuilt 2026-12-19 from the November 2026 county aerial views. The photos were u
 - Check: `sound-samples/TempCasinoSite.cs.txt` (run like the other room tests, with `SITECUT` set to the outline file) looks for holes, steps at the edge, and takes pictures.
 - Not modelled: parked cars, the construction work on the gravel lot, overhead wires. Lamp and tree positions are approximate.
 
+### First Presbyterian and Grace Episcopal churches
+
+Rebuilt 2026-12-21 from the November 2026 county aerial views and the county lidar (roof slopes). The photos were used for measuring only. Both break, and the parts with clear glass have rooms.
+
+- `downtown-walk/scripts/generate_church_textures.py` makes the `Hero_Church_*` textures. `build_churches_blender.py` holds every measurement, builds both churches and exports the FBX (add `-- --preview <folder>` for pictures only).
+- Then run `DowntownSceneBuilder.ChurchesInSavedScene` in Unity. It updates only the churches in the saved scene.
+- Each church has two objects, as the casino does: `<name>` is walls and roofs, `<name> trim` is everything hung on them. The steep main roofs are in the first, so they are solid. The tower cap, dormers and rooflight are trim and have no collider.
+- `Landscape Churches` is the steps, the canopy, the garden walls and the patches that fill the ground where the old outlines were larger. It does not break.
+- Stained glass is a painted panel on a solid wall, with no room behind it.
+- Guesses: window spacing on First Presbyterian's shaded street side, its hall windows facing the building next door, and everything inside.
+- Check: `sound-samples/TempChurches.cs.txt`, run like the other room tests.
+
 ### Real windows and rooms
 
 Every ordinary downtown building has real openings in its walls, separate glass, and furnished rooms with floors, ceilings, walls and lamps. The rooms are made while the game is being built, on a temporary copy of the scene, so `DowntownWalk.unity` keeps the plain painted windows.
