@@ -95,7 +95,7 @@ namespace CedarRally
             bool down = subject.Now == Player.State.Down;
             zoom = Mathf.MoveTowards(zoom, Zoomed && !down ? 1 : 0, Time.deltaTime * 6);
             lens.fieldOfView = usualView * Mathf.Lerp(1, zoomView, zoom);
-            tumbleView = Mathf.MoveTowards(tumbleView, player.Tumbling ? 1 : 0, Time.deltaTime * 4);
+            tumbleView = Mathf.MoveTowards(tumbleView, (player.Tumbling || player.Latched) ? 1 : 0, Time.deltaTime * 4);
             Vector3 at = subject.Position + Vector3.up * (down ? .7f * (1 - tumbleView) : height);
             // Sideways at once, up and down softly: kerbs and rubble should not jolt the view
             float soft = 1 - Mathf.Exp(-14 * Time.deltaTime);

@@ -111,7 +111,7 @@ namespace CedarRally
 
             bool rocketJump = walk && walk.RocketJumping;
             bool down = player.Now == Player.State.Down;
-            bool airborne = rocketJump || player.Tumbling;
+            bool airborne = rocketJump || player.Tumbling || player.RidingDebris;
 
             Step(bodyPos, rocketJump, down, airborne, invalid, dt);
         }

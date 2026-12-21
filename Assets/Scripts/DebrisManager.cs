@@ -174,7 +174,7 @@ namespace AlliantTower
                 }
                 bool quiet = p.Body.IsSleeping() || (p.SummitDebris &&
                     p.Body.linearVelocity.sqrMagnitude < .04f && p.Body.angularVelocity.sqrMagnitude < .04f);
-                if (!quiet || !HasSupportBelow(p)) continue;
+                if (!quiet || p.IsLatched || !HasSupportBelow(p)) continue;
                 list.RemoveAt(i);
                 Settle(p);
             }
@@ -318,25 +318,32 @@ namespace AlliantTower
             return priority == 0 ? a.score.CompareTo(b.score) : priority;
         }
 
+        readonly List<Piece> keptLatched = new List<Piece>();
+
         void Trim(List<Piece> list, int max, bool prioritizeSummit = false)
         {
             if (list.Count <= max) return;
             FreezeResting(list);
-            int excess = list.Count - Mathf.Max(1, max);
-            if (excess <= 0) return;
+            int cap = Mathf.Max(1, max);
+            if (list.Count <= cap) return;
 
-            // Rank once per overflow, keeping massive, fast and elevated bodies in PhysX.
+            // Rank once per overflow, keeping latched, massive, fast and elevated bodies in PhysX.
             candidates.Clear();
+            keptLatched.Clear();
             foreach (var p in list)
             {
+                if (p.IsLatched) { keptLatched.Add(p); continue; }
                 var body = p.Body;
                 float score = body.mass * (1f + body.linearVelocity.magnitude +
                     Mathf.Sqrt(Mathf.Max(0, body.position.y)));
                 candidates.Add((p, score));
             }
+            int excess = candidates.Count - Mathf.Max(0, cap - keptLatched.Count);
+            if (excess <= 0) { candidates.Clear(); keptLatched.Clear(); return; }
             if (prioritizeSummit) candidates.Sort(CompareSummitCandidates);
             else candidates.Sort((a, b) => a.score.CompareTo(b.score));
             list.Clear();
+            for (int i = 0; i < keptLatched.Count; ++i) list.Add(keptLatched[i]);
             for (int i = 0; i < candidates.Count; ++i)
             {
                 var p = candidates[i].piece;
@@ -344,6 +351,7 @@ namespace AlliantTower
                 BeginFlight(p);
             }
             candidates.Clear();
+            keptLatched.Clear();
         }
 
         static Vector3 HalfSize(BoxCollider box)

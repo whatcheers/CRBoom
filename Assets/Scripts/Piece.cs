@@ -30,10 +30,14 @@ namespace AlliantTower
         }
 
         float damage;
+        int latchCount;
 
         public float Health => IsBroken ? 0 : maxHealth - damage;
         public bool IsBroken { get; private set; }
         public bool IsFragment { get; set; }
+        public bool IsLatched => latchCount > 0;
+        internal void AddLatch() => latchCount++;
+        internal void RemoveLatch() => latchCount = Mathf.Max(0, latchCount - 1);
         public bool SummitDebris { get; private set; }
         public float SummitPriority { get; private set; }
         public bool Rammed { get; set; }                                          // knocked loose by the car: its landings raise no dust, which would blind the driver
@@ -100,7 +104,7 @@ namespace AlliantTower
 
         void Loosen(Vector3 push, Vector3? spin = null)
         {
-            if (IsFragment && Wall.Small(this))
+            if (IsFragment && Wall.Small(this) && !IsLatched)
             {
                 var at = transform.position;
                 int seed = unchecked(at.GetHashCode() * 31 + FragmentIndex);
@@ -119,6 +123,7 @@ namespace AlliantTower
             CreateBody();
             Body.linearVelocity = push;
             Body.angularVelocity = spin ?? DestructionSettings.Current.Spin(this, push.magnitude);
+            CedarRally.PlayerRagdoll.OnPieceBodyReady(this);
 
             if (debris)
             {
@@ -177,6 +182,7 @@ namespace AlliantTower
             else if (!Body || Body.isKinematic) return; // flight controlled by DebrisManager
             Body.isKinematic = false;
             Body.WakeUp();
+            CedarRally.PlayerRagdoll.OnPieceBodyReady(this);
         }
 
         /// <summary>Taken away by the debris cap.</summary>
@@ -243,6 +249,7 @@ namespace AlliantTower
             Destroy(Body);
             Body = null;
             Wall.DropAll(velocity * .5f);
+            CedarRally.PlayerRagdoll.OnColliderReplaced(Box);
         }
 
         void OnDestroy()

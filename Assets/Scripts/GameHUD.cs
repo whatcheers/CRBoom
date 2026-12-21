@@ -222,7 +222,7 @@ namespace AlliantTower
                 if (HelpOpen) DrawHelpModal(sw, sh);
                 return;
             }
-            DrawLaunchCard();
+            DrawLaunchCard(player);
             DrawMinimap(sw, refPos, refYaw, player);
 
             if (driving) DrawDrivingCluster(sw, sh, player.Car, placer);
@@ -335,7 +335,7 @@ namespace AlliantTower
         static string FormatMeters(float m) => m >= 1000f ? $"{m:0} m" : $"{m:0.0} m";
 
         // ------------------------------------------------------------------ Top-Left Launch Meter Card
-        void DrawLaunchCard()
+        void DrawLaunchCard(Player player)
         {
             var r = new Rect(14f, 12f, 268f, 102f);
             Color border = launchMeter.Active ? ColAmber : ColBorder;
@@ -349,6 +349,8 @@ namespace AlliantTower
             GUI.Label(new Rect(x, y, 110f, 18f), "LAUNCH", sTitle);
             string status = launchMeter.Active
                 ? (launchMeter.NewBest ? "<color=#52DB75>● NEW BEST!</color>"
+                    : player && player.RidingDebris ? "<color=#38D9C0>● RIDING</color>"
+                    : player && player.Latched ? "<color=#38D9C0>● LATCHED</color>"
                     : launchMeter.Airborne ? "<color=#F5A623>● AIRBORNE</color>"
                     : "<color=#FF6B2B>● TUMBLING</color>")
                 : (launchMeter.HasLaunch
@@ -606,10 +608,27 @@ namespace AlliantTower
 
             if (player.Now == Player.State.Down)
             {
+                if (player.Latched)
+                {
+                    var pill = new Rect(cx - 122f, cy + 70f, 244f, 28f);
+                    DrawPanel(pill, ColGlassDark, player.RidingDebris ? ColTeal : ColAmber);
+                    string msg = player.RidingDebris
+                        ? "<color=#38D9C0>● RIDING PIECE</color>   ·   Release [SPACE]"
+                        : "<color=#F5A623>● LATCHED</color>   ·   Release [SPACE]";
+                    GUI.Label(pill, msg, sCenterBold);
+                    return;
+                }
+                if (player.CanLatch)
+                {
+                    var pill = new Rect(cx - 98f, cy + 70f, 196f, 28f);
+                    DrawPanel(pill, ColGlassDark, ColTeal);
+                    GUI.Label(pill, "<color=#38D9C0>[HOLD SPACE]</color>  LATCH", sCenterBold);
+                    return;
+                }
                 if (!player.ShowKnockdown) return;
-                var pill = new Rect(cx - 86f, cy + 70f, 172f, 28f);
-                DrawPanel(pill, new Color(0.25f, 0.06f, 0.06f, 0.88f), ColRed);
-                GUI.Label(pill, "KNOCKED DOWN", sCenterBold);
+                var kdPill = new Rect(cx - 86f, cy + 70f, 172f, 28f);
+                DrawPanel(kdPill, new Color(0.25f, 0.06f, 0.06f, 0.88f), ColRed);
+                GUI.Label(kdPill, "KNOCKED DOWN", sCenterBold);
                 return;
             }
 
@@ -688,10 +707,12 @@ namespace AlliantTower
                 ? "<color=#38D9C0>[WASD]</color> Drive   <color=#38D9C0>[SPACE]</color> Brake   <color=#38D9C0>[SHIFT]</color> Handbrake   <color=#38D9C0>[E]</color> Exit   <color=#F5A623>[M]</color> Map   <color=#A3B5CC>[H]</color> Help"
                 : flying
                 ? "<color=#F5A623>[RMB+WASD/QE]</color> Fly   <color=#F5A623>[LMB]</color> Fire/Plant   <color=#F5A623>[TAB]</color> Drop   <color=#F5A623>[M]</color> Map   <color=#A3B5CC>[H]</color> Help"
+                : player && player.Latched
+                ? "<color=#38D9C0>[HOLD SPACE]</color> Latched (release to let go)   <color=#F5A623>[WASD]</color> Swing   <color=#FF6B2B>[F]</color> Detonate C4"
                 : player && player.Tumbling
-                ? "<color=#F5A623>[WASD]</color> Steer and spin   Release to coast"
+                ? "<color=#F5A623>[WASD]</color> Steer & spin   <color=#38D9C0>[HOLD SPACE]</color> Latch onto building or flying piece"
                 : player && player.Now == Player.State.Down
-                ? "Getting up once you stop rolling"
+                ? "<color=#38D9C0>[HOLD SPACE]</color> Latch onto nearby building/piece   Getting up once still"
                 : player && player.CanTumble
                 ? "<color=#F5A623>[WASD]</color> Steer   <color=#F5A623>[T]</color> Go limp and tumble"
                 : player && player.Climbing
@@ -852,7 +873,7 @@ namespace AlliantTower
         // ------------------------------------------------------------------ Controls Cheat Sheet (H)
         void DrawHelpModal(float sw, float sh)
         {
-            float w = 380f, h = 426f;
+            float w = 380f, h = 448f;
             var r = new Rect(14f, sh - h - 44f, w, h);
             DrawPanel(r, ColGlassDark, ColAmber);
             float x = r.x + 14f, y = r.y + 10f;
@@ -864,6 +885,7 @@ namespace AlliantTower
                 "<color=#F5A623>3</color>   Holster or draw your weapon",
                 "<color=#F5A623>Hold W + Space</color>   Climb a wall while holstered",
                 "<color=#F5A623>In air: T</color>   Go limp. Use WASD to steer and spin",
+                "<color=#38D9C0>While ragdolling: Hold Space</color>   Latch onto a building or flying piece",
                 "<color=#F5A623>1 / 2 / Scroll</color>         Switch RPG-7 & C4 Charges",
                 "<color=#F5A623>Left / Right Click</color>     Fire or Plant / Zoom Aim",
                 "<color=#F5A623>Rocket jump</color>   Jump and fire the RPG at your feet",

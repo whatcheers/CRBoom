@@ -11,7 +11,7 @@ namespace CedarRally
     /// The body parts are built on the skeleton at the start, and only wake up when he falls.
     /// </summary>
     [DefaultExecutionOrder(10)]
-    public class PlayerRagdoll : MonoBehaviour
+    public partial class PlayerRagdoll : MonoBehaviour
     {
         const float HitSpeed = 3.5f, HitMomentum = 160f;                          // m/s and kg m/s at which something knocks him over
         const float StillSpeed = .5f, StillFor = .7f, AtLeast = 1.3f, AtMost = 9f;
@@ -41,6 +41,10 @@ namespace CedarRally
         Vector3 pelvisFront;
         bool faceUp;
         Transform spine, leftThigh, rightThigh, leftKnee, rightKnee;
+        Rigidbody chestBody, leftForearm, rightForearm;
+        Collider chestCol, leftArmCol, rightArmCol;
+        Vector3 leftHandLocal, rightHandLocal, chestTetherLocal;
+        AudioClip[] latchClips;
         float fellAt, downSince, stillSince, gettingUp = -1;
 
         void Awake()
@@ -54,7 +58,15 @@ namespace CedarRally
             bones = Pelvis.GetComponentsInChildren<Transform>();
             rest = bones.Select(b => b.localPosition).ToArray();
             lying = new Quaternion[bones.Length];
+            latchClips = GameAudio.Clips("step");
+            RegisterLatchRagdoll();
             Build();
+        }
+
+        void OnDestroy()
+        {
+            ReleaseLatch(false);
+            UnregisterLatchRagdoll();
         }
 
         Transform Bone(HumanBodyBones id) => rig.GetBoneTransform(id);
@@ -69,6 +81,9 @@ namespace CedarRally
             rightKnee = Bone(RightLowerLeg);
             var hips = Box(Pelvis, 14, .01f, new Vector3(.30f, .18f, .20f));
             var chest = Box(Bone(Chest), 22, .09f, new Vector3(.32f, .32f, .21f));
+            chestBody = chest;
+            chestCol = chest.GetComponent<Collider>();
+            chestTetherLocal = chest.transform.InverseTransformPoint(Bone(Chest).position + transform.up * .16f);
             Join(chest, hips, Vector3.up, -15, 15, 25, 15);
             var skull = Part(head, 11);
             var ball = head.gameObject.AddComponent<SphereCollider>();
@@ -97,8 +112,21 @@ namespace CedarRally
                 var knee = left ? LeftLowerLeg : RightLowerLeg;
                 var upperArm = Limb(left ? LeftUpperArm : RightUpperArm, elbow, 2.5f, .05f, 0);
                 Join(upperArm, chest, Vector3.right, -50, 50, 100, 80);
-                Hinge(Limb(elbow, left ? LeftHand : RightHand, 2, .042f, .1f), upperArm,
-                    left ? Vector3.up : Vector3.down, ElbowLow, ElbowHigh);
+                var handBone = left ? LeftHand : RightHand;
+                var forearm = Limb(elbow, handBone, 2, .042f, .1f);
+                Hinge(forearm, upperArm, left ? Vector3.up : Vector3.down, ElbowLow, ElbowHigh);
+                if (left)
+                {
+                    leftForearm = forearm;
+                    leftArmCol = forearm.GetComponent<Collider>();
+                    leftHandLocal = forearm.transform.InverseTransformPoint(Bone(handBone).position);
+                }
+                else
+                {
+                    rightForearm = forearm;
+                    rightArmCol = forearm.GetComponent<Collider>();
+                    rightHandLocal = forearm.transform.InverseTransformPoint(Bone(handBone).position);
+                }
                 var thigh = Limb(left ? LeftUpperLeg : RightUpperLeg, knee, 8, .075f, 0);
                 Join(thigh, hips, Vector3.right, HipLow, HipHigh, 25, 20);
                 Hinge(Limb(knee, left ? LeftFoot : RightFoot, 4.5f, .055f, .08f), thigh, Vector3.right, KneeLow, KneeHigh);
@@ -195,6 +223,7 @@ namespace CedarRally
         /// <param name="sweptLegs">Hit low, as by a car: he goes over backwards onto it. Otherwise his head goes first.</param>
         public void Fall(Vector3 velocity, bool sweptLegs)
         {
+            ReleaseLatch(false);
             gettingUp = -1;
             fellAt = downSince = stillSince = Time.time;
             GoLimp(true);
@@ -209,6 +238,7 @@ namespace CedarRally
 
         public void Push(Vector3 velocity)
         {
+            if (Latched && RidingDebris) velocity *= 0.25f;
             foreach (var r in parts) r.AddForce(velocity, ForceMode.VelocityChange);
             stillSince = Time.time;
         }
@@ -216,6 +246,7 @@ namespace CedarRally
         /// <summary>Cancels ragdoll immediately when teleporting out of fly mode.</summary>
         public void ResetStanding()
         {
+            ReleaseLatch(false);
             gettingUp = -1;
             GoLimp(false);
             for (int i = 0; i < bones.Length; i++) bones[i].localPosition = rest[i];
@@ -239,8 +270,9 @@ namespace CedarRally
             if (player.Replica) return;
             bool hosted = SessionManager.IsReplica;                               // the host says when he is hit and when he gets up
             if (player.Now == Player.State.OnFoot && !hosted) LookForHits();
-            if (player.Now != Player.State.Down) return;
+            if (player.Now != Player.State.Down) { ReleaseLatch(false); canLatch = false; return; }
             if (!hosted && (walk.FellOutOfWorld(Pelvis.position) || walk.InRiver(Pelvis.position))) { GetUp(walk.Safe); return; }
+            if (UpdateLatch(!player.Flying && player.Command.Climb)) return;
             if (parts[0].linearVelocity.magnitude > StillSpeed) stillSince = Time.time;
             float down = Time.time - downSince;
             // A body can come to rest draped across a gap with nothing below its hips.
@@ -320,6 +352,7 @@ namespace CedarRally
 
         internal void GetUp(Vector3 at)
         {
+            ReleaseLatch(false);
             // Keep the pose he lies in, while the object itself moves to where he will stand
             Vector3 hips = Pelvis.position, along = head.position - hips;
             var turn = Pelvis.rotation;

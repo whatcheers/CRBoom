@@ -145,6 +145,7 @@ namespace AlliantTower
             skin.AddComponent<MeshRenderer>().sharedMaterials = Materials;
             GetComponent<MeshRenderer>().enabled = false;
             piece.Box.enabled = false;
+            CedarRally.PlayerRagdoll.OnColliderReplaced(piece.Box);
             CedarRally.StructuralReplication.Shattered(piece);
         }
 

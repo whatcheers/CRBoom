@@ -105,6 +105,7 @@ namespace AlliantTower
                     if (part.Count > 0) Section(part, turn, push);
                 }
             }
+            CedarRally.PlayerRagdoll.OnColliderReplaced(GetComponent<MeshCollider>());
             enabled = false;
         }
 

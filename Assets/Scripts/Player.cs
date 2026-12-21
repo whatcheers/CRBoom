@@ -62,8 +62,11 @@ namespace CedarRally
         public bool Climbing => Aiming && walk.Climbing;
         public bool CanTumble => walk.CanTumble;
         public bool Tumbling => Now == State.Down && ragdoll.Airborne;
+        public bool Latched => Now == State.Down && ragdoll && ragdoll.Latched;
+        public bool CanLatch => Now == State.Down && !Flying && ragdoll && ragdoll.CanLatch;
+        public bool RidingDebris => Latched && ragdoll.RidingDebris;
         bool voluntaryTumble;
-        public bool ShowKnockdown => Now == State.Down && !voluntaryTumble && !Tumbling;
+        public bool ShowKnockdown => Now == State.Down && !voluntaryTumble && !Tumbling && !Latched;
         public Vector3 Position => Now == State.InCar && Car ? Car.transform.position : Now == State.Down ? ragdoll.Pelvis.position : transform.position;
         public Vector3 DowntownStart { get; private set; }
 

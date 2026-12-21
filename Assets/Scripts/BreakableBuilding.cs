@@ -169,6 +169,7 @@ namespace AlliantTower
             GetComponent<MeshCollider>().enabled = false;
             foreach (var charge in GetComponentsInChildren<Explosive>()) Restick(charge.transform);
             Ready = true;
+            CedarRally.PlayerRagdoll.OnColliderReplaced(GetComponent<MeshCollider>());
             CedarRally.StructuralReplication.Prepared(this);
         }
 
