@@ -74,7 +74,7 @@ namespace CedarRally
 
         void Update()
         {
-            if (player.Now == Player.State.Artillery) return;
+            if (player.Now == Player.State.Artillery || player.Now == Player.State.Splatted) return;
             var command = player.Command;
             view.Zoomed = false;
             if (player.Now == Player.State.InCar && !player.Flying) return;
@@ -90,7 +90,7 @@ namespace CedarRally
         void LateUpdate()
         {
             bool onFoot = !player.Flying && player.Now == Player.State.OnFoot;
-            launcher.Held = !IsHolstered && !player.Climbing && selected == Weapon.Rockets && player.Now != Player.State.InCar;
+            launcher.Held = !IsHolstered && !player.Climbing && selected == Weapon.Rockets && player.Now != Player.State.InCar && player.Now != Player.State.Splatted;
             launcher.RocketIn = Loaded;
             if (IsHolstered)
             {

@@ -130,6 +130,22 @@ namespace AlliantTower
             }
         }
 
+        public void Splat(Vector3 at, Vector3 normal)
+        {
+            Vector3 n = normal.sqrMagnitude > 0.01f ? normal.normalized : Vector3.up;
+            Vector3 t1 = Vector3.Cross(n, Mathf.Abs(n.y) < 0.9f ? Vector3.up : Vector3.right).normalized;
+            Vector3 t2 = Vector3.Cross(n, t1).normalized;
+            const int puffs = 12;
+            for (int i = 0; i < puffs; i++)
+            {
+                float a = (Mathf.PI * 2f * i) / puffs;
+                Vector3 dir = t1 * Mathf.Cos(a) + t2 * Mathf.Sin(a);
+                Emit(at + dir * 0.45f + n * 0.12f,
+                    dir * Random.Range(2.4f, 4.8f) + n * Random.Range(0.4f, 1.2f),
+                    Random.Range(1.4f, 2.6f), Random.Range(0.8f, 1.5f), Dust(0.55f));
+            }
+        }
+
         public void Explosion(Vector3 at, float radius)
         {
             for (int i = 0; i < 14; i++)

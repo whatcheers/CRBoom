@@ -93,20 +93,22 @@ namespace CedarRally
                 Pitch = 14;
             }
             bool down = subject.Now == Player.State.Down;
-            zoom = Mathf.MoveTowards(zoom, Zoomed && !down ? 1 : 0, Time.deltaTime * 6);
+            bool splatted = subject.Now == Player.State.Splatted;
+            zoom = Mathf.MoveTowards(zoom, Zoomed && !down && !splatted ? 1 : 0, Time.deltaTime * 6);
             lens.fieldOfView = usualView * Mathf.Lerp(1, zoomView, zoom);
             tumbleView = Mathf.MoveTowards(tumbleView, (player.Tumbling || player.Latched) ? 1 : 0, Time.deltaTime * 4);
-            Vector3 at = subject.Position + Vector3.up * (down ? .7f * (1 - tumbleView) : height);
+            Vector3 at = subject.Position + Vector3.up * (splatted ? 0.45f : down ? .7f * (1 - tumbleView) : height);
             // Sideways at once, up and down softly: kerbs and rubble should not jolt the view
             float soft = 1 - Mathf.Exp(-14 * Time.deltaTime);
-            bool far = down || new Vector2(at.x - pivot.x, at.z - pivot.z).sqrMagnitude > .25f;
+            bool far = down || splatted || new Vector2(at.x - pivot.x, at.z - pivot.z).sqrMagnitude > .25f;
             pivot = far ? Vector3.Lerp(pivot, at, soft) : new Vector3(at.x, Mathf.Lerp(pivot.y, at.y, soft), at.z);
 
             var turn = Quaternion.Euler(Pitch, Yaw, 0);
-            // Centre the sight over the feet when looking straight down.
-            float offset = shoulder * Mathf.InverseLerp(89, 65, Pitch) * (1 - tumbleView);
+            // Centre the sight over the feet when looking straight down or splatted.
+            float offset = splatted ? 0f : shoulder * Mathf.InverseLerp(89, 65, Pitch) * (1 - tumbleView);
             Vector3 side = pivot + turn * Vector3.right * Free(pivot, turn * Vector3.right, offset);
-            float room = Free(side, turn * Vector3.back, Mathf.Lerp(distance + 1.4f * tumbleView, zoomDistance, zoom));
+            float baseDist = splatted ? distance + 0.8f : distance + 1.4f * tumbleView;
+            float room = Free(side, turn * Vector3.back, Mathf.Lerp(baseDist, zoomDistance, zoom));
             cameraReach = room < Reach ? room : Mathf.Lerp(Reach, room, 1 - Mathf.Exp(-5 * Time.deltaTime));   // in at once, out slowly
             player.fly.transform.SetPositionAndRotation(side + turn * Vector3.back * Reach, turn);
         }

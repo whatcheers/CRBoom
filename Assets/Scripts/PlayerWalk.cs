@@ -26,6 +26,9 @@ namespace CedarRally
         Vector3? ledge;
         public Vector3 Velocity => velocity;
         public Vector3 Safe { get; private set; }                                 // the last solid ground he stood on that cannot collapse
+        public float PeakAirY { get; private set; }
+        internal bool AirTracked => airTracked;
+        bool airTracked;
 
         CharacterController body;
         Player player;
@@ -77,6 +80,8 @@ namespace CedarRally
             rocketFlight = jump = false;
             jumpBuffer = 0;
             air = 0;
+            PeakAirY = at.y;
+            airTracked = true;
             if (newSafe.HasValue)
             {
                 Safe = newSafe.Value;
@@ -94,6 +99,8 @@ namespace CedarRally
             rocketFlight = jump = false;
             jumpBuffer = 0;
             velocity = Vector3.zero;
+            airTracked = false;
+            PeakAirY = transform.position.y;
         }
 
         /// <summary>Walks to a car door, then calls back.</summary>
@@ -178,6 +185,8 @@ namespace CedarRally
             if (flat.sqrMagnitude > .0001f) transform.rotation = Quaternion.LookRotation(flat);
             Climbing = true;
             air = .1f;
+            airTracked = false;
+            PeakAirY = at.y;
         }
 
         bool TryClimb(float dt, Vector3 forward, bool requested)
@@ -228,6 +237,8 @@ namespace CedarRally
             jump = false;
             jumpBuffer = pace = 0;
             air = .1f;
+            airTracked = false;
+            PeakAirY = transform.position.y;
             return true;
         }
 
@@ -254,6 +265,11 @@ namespace CedarRally
             if (TryClimb(dt, Quaternion.Euler(0, view.Yaw, 0) * Vector3.forward, requested)) return;
             EndClimb();
             bool wading = InWater(transform.position, out float waterY);
+            if (wading)
+            {
+                PeakAirY = transform.position.y;
+                airTracked = false;
+            }
             Vector2 want = Vector2.ClampMagnitude(move, 1);
             float maxSpeed = (run ? runSpeed : walkSpeed) * (wading ? 0.65f : 1f);
             Vector3 input = Quaternion.Euler(0, view.Yaw, 0) * new Vector3(want.x, 0, want.y);
@@ -303,10 +319,33 @@ namespace CedarRally
             {
                 if (ground && fall < 0) velocity.y = 0;
                 air += dt;
+                if (!wading)
+                {
+                    if (!airTracked)
+                    {
+                        PeakAirY = Mathf.Max(before.y, transform.position.y);
+                        airTracked = true;
+                    }
+                    else PeakAirY = Mathf.Max(PeakAirY, transform.position.y);
+                }
             }
             else
             {
                 rocketFlight = false;
+                float drop = airTracked ? PeakAirY - transform.position.y : 0f;
+                float impactSpeed = -fall;
+                if (!wading && !FellOutOfWorld(transform.position) && !InRiver(transform.position)
+                    && player && !SessionManager.IsReplica
+                    && drop >= Player.SplatHeight && impactSpeed >= Player.SplatImpactSpeed)
+                {
+                    bool hitGround = Physics.Raycast(transform.position + Vector3.up * 0.5f, Vector3.down, out var groundHit, 1.5f, Player.World, QueryTriggerInteraction.Ignore);
+                    Vector3 groundPoint = hitGround ? groundHit.point : transform.position;
+                    Vector3 groundNormal = hitGround && groundHit.normal.y > 0.5f ? groundHit.normal : Vector3.up;
+                    player.Splat(groundPoint, groundNormal);
+                    return;
+                }
+                PeakAirY = transform.position.y;
+                airTracked = false;
                 if (air > .14f) landing = Mathf.Clamp01(-fall / 6);
                 air = 0;
                 velocity.y = 0;
@@ -350,7 +389,7 @@ namespace CedarRally
             return rp != null && rp.SampleWaterY(at, out float wy) && at.y < wy - 1.2f;
         }
 
-        bool InWater(Vector3 at, out float waterY)
+        internal bool InWater(Vector3 at, out float waterY)
         {
             if (HighWater.Active)
             {

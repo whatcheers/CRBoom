@@ -288,7 +288,8 @@ namespace CedarRally
                 var sample = new Sample
                 {
                     id = p.PlayerId, ack = p.Command.Sequence, mode = (byte)p.Now,
-                    at = p.Position, turn = hips ? hips.rotation : p.transform.rotation,
+                    at = p.Position,
+                    turn = hips ? hips.rotation : p.Now == Player.State.Splatted ? Quaternion.FromToRotation(Vector3.up, p.SplatNormal) * p.transform.rotation : p.transform.rotation,
                     flight = p.Flying ? p.FlightPosition : Vector3.zero,
                     yaw = cam.Yaw, pitch = cam.Pitch, speed = hips ? hips.linearVelocity : walk.Velocity,
                     spin = hips ? hips.angularVelocity : Vector3.zero,
@@ -337,6 +338,17 @@ namespace CedarRally
             }
             var rag = p.GetComponent<PlayerRagdoll>();
             var walk = p.GetComponent<PlayerWalk>();
+            if (mode == Player.State.Splatted)
+            {
+                if (p.IsLocal) previousMode = mode;
+                if (p.Now != Player.State.Splatted) p.ApplyReplicaSplat(s.at, s.turn);
+                return;
+            }
+            if (p.Now == Player.State.Splatted)
+            {
+                p.EndReplicaSplat(s.at);
+                if (p.IsLocal) anchored = false;
+            }
             if (mode == Player.State.Down)
             {
                 if (p.IsLocal) previousMode = mode;
@@ -357,7 +369,7 @@ namespace CedarRally
             }
             if (p.IsLocal)
             {
-                if (!anchored || previousMode == Player.State.Down)
+                if (!anchored || previousMode == Player.State.Down || previousMode == Player.State.Splatted)
                 {
                     walk.Place(s.at, s.speed, (s.flags & 1) != 0 ? s.at : walk.Safe);
                     anchored = true;

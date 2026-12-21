@@ -11,7 +11,7 @@ namespace CedarRally
     [RequireComponent(typeof(PlayerWalk), typeof(PlayerRagdoll), typeof(PlayerCamera))]
     public class Player : MonoBehaviour
     {
-        public enum State { OnFoot, GettingIn, InCar, Down, Artillery }
+        public enum State { OnFoot, GettingIn, InCar, Down, Artillery, Splatted }
         public SummitGun Gun { get; private set; }
 
         public static Player Instance => PlayerRegistry.LocalPlayer;
@@ -31,6 +31,10 @@ namespace CedarRally
         const float CarReach = 2.5f, CarStopped = 3f;                             // m from the bodywork, m/s
         const float ThrownOutAbove = 5.5f;                                        // m/s: getting out faster than this knocks him down
         const float BlastReach = 1.6f;                                            // a blast throws people farther away than it breaks walls
+        public const float SplatHeight = 18f;                                     // m (~6 stories): above a single flat-ground rocket jump
+        public const float SplatImpactSpeed = 16.5f;                              // m/s downward impact speed on foot
+        public const float SplatRagdollImpactSpeed = 15.5f;                       // m/s downward impact speed while ragdolling
+        public const float SplatDuration = 5f;                                    // seconds frozen flat as penalty
 
         // Where he gets out, from the middle of the car: driver's door, passenger door, behind, in front
         static readonly Vector3[] Doors = { new Vector3(-1.4f, 0, 0), new Vector3(1.4f, 0, 0), new Vector3(0, 0, -2.8f), new Vector3(0, 0, 2.8f) };
@@ -68,6 +72,11 @@ namespace CedarRally
         public bool CanClimbFromLatch => Latched && ragdoll.CanClimbFromLatch;
         bool voluntaryTumble;
         public bool ShowKnockdown => Now == State.Down && !voluntaryTumble && !Tumbling && !Latched;
+        public bool Splatted => Now == State.Splatted;
+        public float SplatElapsed => Now == State.Splatted ? splatElapsed : 0f;
+        public float SplatRemaining => Now == State.Splatted ? Mathf.Max(0f, SplatDuration - splatElapsed) : 0f;
+        public Vector3 SplatNormal { get; private set; } = Vector3.up;
+        public bool FallScreaming => fallScreamActive;
         public Vector3 Position => Now == State.InCar && Car ? Car.transform.position : Now == State.Down ? ragdoll.Pelvis.position : transform.position;
         public Vector3 DowntownStart { get; private set; }
 
@@ -78,6 +87,9 @@ namespace CedarRally
         RallyCar near;                                                            // the car E would get into
         Renderer[] looks;
         AudioSource knockedOver;
+        AudioSource fallScream;
+        float splatElapsed, fallScreamRemaining;
+        bool fallScreamActive;
 
         void Awake()
         {
@@ -99,11 +111,17 @@ namespace CedarRally
             knockedOver.spatialBlend = 0;                                         // equally loud however far she is thrown
             knockedOver.clip = GameAudio.Clip("knocked-over");
             knockedOver.volume = .8f;
+            fallScream = GameAudio.Source(gameObject);
+            fallScream.clip = Resources.Load<AudioClip>("DeanScream");
+            fallScream.volume = .9f;
+            fallScream.minDistance = 18f;
+            fallScream.spatialBlend = IsLocal ? 0f : 1f;
             foreach (var t in GetComponentsInChildren<Transform>()) t.gameObject.layer = Layer;
         }
 
         void Start()
         {
+            if (fallScream) fallScream.spatialBlend = IsLocal ? 0f : 1f;
             Loadout = GetComponent<Weapons>();
             if (!Loadout) Loadout = gameObject.AddComponent<Weapons>();
             if (IsLocal) Gun = SummitGun.Install(this);
@@ -145,6 +163,7 @@ namespace CedarRally
                 if (Car) Car.occupied = Car.playerControl = false;
                 Car = near = null;
                 if (Now == State.Down || ragdoll.Rising) ragdoll.ResetStanding();
+                if (Now == State.Splatted) { walk.ResetSplatPose(); StopFallScream(); }
                 Now = State.OnFoot;
                 walk.Stop();
                 transform.position = at;
@@ -158,6 +177,7 @@ namespace CedarRally
         void Update()
         {
             if (Eliminated) { FinishRun(); return; }
+            TickSplat(Time.deltaTime);
             if (Replica) return;
             if (IsLocal && Flying && !SessionManager.AllowFlight) ToggleFly();
             if (Now != State.GettingIn) near = Now == State.OnFoot ? NearestCar() : null;
@@ -184,8 +204,8 @@ namespace CedarRally
         void Simulate(PlayerCommand command)
         {
             Command = command;
-            if (IsLocal && Now != State.Artillery && command.ToggleFly) ToggleFly();
-            if (!Flying && command.Use && !NetworkPlayer.Client) UseCar();
+            if (IsLocal && Now != State.Artillery && Now != State.Splatted && command.ToggleFly) ToggleFly();
+            if (!Flying && Now != State.Splatted && command.Use && !NetworkPlayer.Client) UseCar();
             walk.SetInput(command, Aiming);
         }
 
@@ -193,9 +213,10 @@ namespace CedarRally
         {
             if (Eliminated || Replica || !PlayableArea.Active) return;
 
-            if ((Now == State.OnFoot || Now == State.Down || Now == State.GettingIn) && !PlayableArea.Contains(Position))
+            if ((Now == State.OnFoot || Now == State.Down || Now == State.GettingIn || Now == State.Splatted) && !PlayableArea.Contains(Position))
             {
                 if (Now == State.Down || ragdoll.Rising) ragdoll.ResetStanding();
+                if (Now == State.Splatted) { walk.ResetSplatPose(); StopFallScream(); }
                 walk.Stop();
                 Now = State.OnFoot;
                 walk.Place(PlayableArea.Clamp(walk.Safe, PlayerWalk.Radius + .2f), Vector3.zero);
@@ -221,6 +242,7 @@ namespace CedarRally
         public void ToggleFly()
         {
             if (!IsLocal || !Flying && !SessionManager.AllowFlight) return;
+            if (Now == State.Splatted) return;
             Flying = !Flying;
             if (!Flying) DropAtFly();
             Apply();
@@ -244,6 +266,7 @@ namespace CedarRally
                 Show(true);
             }
             if (Now == State.Down || ragdoll.Rising) ragdoll.ResetStanding();
+            if (Now == State.Splatted) { walk.ResetSplatPose(); StopFallScream(); }
             if (Now == State.GettingIn) walk.Stop();
 
             Now = State.OnFoot;
@@ -290,6 +313,7 @@ namespace CedarRally
         {
             if (Car == car || car && Eliminated) return;
             if (Now == State.Down) ragdoll.ResetStanding();
+            if (Now == State.Splatted) { walk.ResetSplatPose(); StopFallScream(); }
             if (Now == State.Artillery) LeaveGun();
             if (Car) Car.playerControl = false;
             Car = car;
@@ -307,6 +331,7 @@ namespace CedarRally
             Gun = Player.Instance.Gun;
             if (!Gun) return;
             if (Now == State.Down) ragdoll.ResetStanding();
+            if (Now == State.Splatted) { walk.ResetSplatPose(); StopFallScream(); }
             Now = State.Artillery;
             walk.Stop();
             Show(false);
@@ -356,15 +381,112 @@ namespace CedarRally
         public void Knock(Vector3 velocity, bool sweptLegs = false, bool voluntary = false)
         {
             if (Eliminated) return;
+            if (Now == State.Splatted) return;
             if (Now == State.Artillery) LeaveGun();
             if (Now == State.InCar) return;
             // Once per fall, from the top. A tumble she chose is silent until something hits her.
             if (IsLocal && !voluntary && (Now != State.Down || voluntaryTumble)) knockedOver.Play();
             voluntaryTumble = voluntary;
             if (Now == State.Down) { ragdoll.Push(velocity); return; }
+            if (ragdoll && walk && walk.AirTracked) ragdoll.InheritFall(walk.PeakAirY);
             Now = State.Down;
             walk.Stop();
             ragdoll.Fall(velocity, sweptLegs);
+        }
+
+        internal void PlayFallScream()
+        {
+            fallScreamActive = true;
+            fallScreamRemaining = fallScream && fallScream.clip ? fallScream.clip.length : 1.54f;
+            if (fallScream && fallScream.clip)
+            {
+                fallScream.spatialBlend = IsLocal ? 0f : 1f;
+                fallScream.Stop();
+                fallScream.Play();
+            }
+        }
+
+        internal void StopFallScream()
+        {
+            fallScreamActive = false;
+            fallScreamRemaining = 0f;
+            if (fallScream && fallScream.isPlaying) fallScream.Stop();
+        }
+
+        /// <summary>Flattens the player cartoonishly onto the ground for SplatDuration seconds.</summary>
+        public void Splat(Vector3 groundPoint, Vector3 groundNormal)
+        {
+            if (Eliminated || Now == State.InCar || Now == State.Artillery || Now == State.Splatted) return;
+            if (Now == State.Down || (ragdoll && ragdoll.Rising)) ragdoll.ResetStanding();
+            walk.Stop();
+            Now = State.Splatted;
+            splatElapsed = 0f;
+            SplatNormal = groundNormal.sqrMagnitude > 0.01f ? groundNormal.normalized : Vector3.up;
+            transform.position = groundPoint;
+            walk.StartSplat(SplatNormal);
+            PlaySplatEffects(groundPoint, SplatNormal);
+        }
+
+        void PlaySplatEffects(Vector3 groundPoint, Vector3 groundNormal)
+        {
+            PlayFallScream();
+            if (DustEmitter.Instance) DustEmitter.Instance.Splat(groundPoint, groundNormal);
+            if (IsLocal && CameraShake.Instance) CameraShake.Instance.Shake(0.65f, groundPoint);
+        }
+
+        internal void TickSplat(float dt)
+        {
+            if (dt <= 0f) return;
+            if (fallScreamActive)
+            {
+                fallScreamRemaining -= dt;
+                if (fallScreamRemaining <= 0f)
+                {
+                    fallScreamRemaining = 0f;
+                    fallScreamActive = false;
+                }
+            }
+            if (Now != State.Splatted) return;
+            splatElapsed += dt;
+            if (!Replica && !SessionManager.IsReplica && splatElapsed >= SplatDuration) RecoverFromSplat();
+        }
+
+        internal void RecoverFromSplat(Vector3? explicitStandAt = null)
+        {
+            if (Now != State.Splatted) return;
+            Vector3 standAt = explicitStandAt ?? (ragdoll ? ragdoll.StandingRoom(transform.position) : transform.position);
+            StopFallScream();
+            Now = State.OnFoot;
+            splatElapsed = 0f;
+            SplatNormal = Vector3.up;
+            walk.Place(standAt, Vector3.zero);
+            walk.BeginSplatPopBack();
+        }
+
+        internal void ApplyReplicaSplat(Vector3 at, Quaternion orientation)
+        {
+            Vector3 nrm = orientation * Vector3.up;
+            Vector3 fwd = Vector3.ProjectOnPlane(orientation * Vector3.forward, Vector3.up);
+            if (Now == State.Down || (ragdoll && ragdoll.Rising)) ragdoll.ResetStanding();
+            walk.Stop();
+            Now = State.Splatted;
+            splatElapsed = 0f;
+            SplatNormal = nrm.sqrMagnitude > 0.01f ? nrm.normalized : Vector3.up;
+            transform.position = at;
+            if (fwd.sqrMagnitude > 0.001f) transform.rotation = Quaternion.LookRotation(fwd.normalized);
+            walk.StartSplat(SplatNormal);
+            PlaySplatEffects(at, SplatNormal);
+        }
+
+        internal void EndReplicaSplat(Vector3 standAt)
+        {
+            StopFallScream();
+            Now = State.OnFoot;
+            splatElapsed = 0f;
+            SplatNormal = Vector3.up;
+            if (IsLocal) walk.Place(standAt, Vector3.zero);
+            else transform.position = standAt;
+            walk.BeginSplatPopBack();
         }
 
         /// <summary>PlayerRagdoll calls this once he lies still.</summary>
@@ -393,7 +515,7 @@ namespace CedarRally
         /// <summary>An explosion went off.</summary>
         public void Blast(Vector3 centre, float radius, float speed)
         {
-            if (Now == State.InCar) return;
+            if (Now == State.InCar || Now == State.Splatted) return;
             Vector3 away = Position + Vector3.up * (Now == State.Down ? 0 : 1) - centre;
             float force = 1 - away.magnitude / (radius * BlastReach);
             if (force <= 0) return;
@@ -476,6 +598,7 @@ namespace CedarRally
         public bool TryTeleportTo(Vector3 targetXZ, float yaw = 0f, bool nearLandmark = false)
         {
             if (!SessionManager.AllowTravel) return false;
+            if (!Flying && Now == State.Splatted) return false;
             if (IsLocal && NetworkPlayer.Client) return MultiplayerHUD.Request(targetXZ, yaw);
             var heading = Quaternion.Euler(0f, yaw, 0f);
             var area = PlayableArea.Active;

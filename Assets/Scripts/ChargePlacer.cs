@@ -47,7 +47,7 @@ namespace AlliantTower
         void Process(Player owner, PlayerCommand command, List<Explosive> charges)
         {
             charges.RemoveAll(c => !c);
-            if (owner && (owner.Now == Player.State.Artillery || !owner.Loadout || owner.Loadout.IsHolstered)) return;
+            if (owner && (owner.Now == Player.State.Artillery || owner.Now == Player.State.Splatted || !owner.Loadout || owner.Loadout.IsHolstered)) return;
             bool flying = owner ? owner.Flying : Flying;
             if (command.Fire && !command.Zoom && (!owner || owner.Loadout.Now == Weapon.Charges))
             {

@@ -16,11 +16,17 @@ namespace CedarRally
             public Vector3 contact;
         }
 
+        const float SplatPopDuration = 0.35f;
+
         readonly Limb[] limbs = new Limb[2];
-        Transform hips, spine, head, hair, necklace, hem;
+        Transform hips, spine, head, hair, necklace, hem, armature;
         Transform[] joints;
         Quaternion[] rest;
         Vector3 origin, lastTravel, direction, lean;
+        Vector3 armatureRestPos, armatureRestScale, armatureUpAxis;
+        Quaternion armatureRestRot = Quaternion.identity;
+        Vector3 splatNormal = Vector3.up;
+        float splatAge, splatPop;
         Vector2 neckAngle, neckSpeed;
         float lastYaw, effort, sprint, flight, landing, duck, pivot, sway, adjustment;
 
@@ -33,6 +39,15 @@ namespace CedarRally
             spine = Joint(Bone.Spine);
             head = Joint(Bone.Head);
             origin = hips.localPosition;
+            if (hips && hips.parent && hips.parent != transform)
+            {
+                armature = hips.parent;
+                armatureRestPos = armature.localPosition;
+                armatureRestRot = armature.localRotation;
+                armatureRestScale = armature.localScale;
+                Vector3 upLocal = Quaternion.Inverse(armatureRestRot) * Vector3.up;
+                armatureUpAxis = new Vector3(Mathf.Abs(upLocal.x), Mathf.Abs(upLocal.y), Mathf.Abs(upLocal.z));
+            }
             joints = hips.GetComponentsInChildren<Transform>(true);
             rest = joints.Select(t => t.localRotation).ToArray();
             hair = joints.FirstOrDefault(t => t.name == "Hair");
@@ -72,9 +87,54 @@ namespace CedarRally
             Pose(0);
         }
 
+        internal void StartSplat(Vector3 normal)
+        {
+            splatNormal = normal.sqrMagnitude > 0.01f ? normal.normalized : Vector3.up;
+            splatAge = 0f;
+            splatPop = 0f;
+            if (hips) PoseSplatted(0f);
+        }
+
+        internal void BeginSplatPopBack()
+        {
+            splatPop = SplatPopDuration;
+        }
+
+        internal void ResetSplatPose()
+        {
+            splatPop = 0f;
+            splatAge = 0f;
+            splatNormal = Vector3.up;
+            if (armature)
+            {
+                armature.localPosition = armatureRestPos;
+                armature.localRotation = armatureRestRot;
+                armature.localScale = armatureRestScale;
+            }
+        }
+
+        Vector3 SquashScale(float wide, float flat)
+        {
+            var factor = new Vector3(
+                Mathf.Lerp(wide, flat, armatureUpAxis.x),
+                Mathf.Lerp(wide, flat, armatureUpAxis.y),
+                Mathf.Lerp(wide, flat, armatureUpAxis.z));
+            return Vector3.Scale(armatureRestScale, factor);
+        }
+
         void LateUpdate()
         {
-            if (player.Now == Player.State.Down || player.Now == Player.State.InCar) return;
+            if (!hips) return;
+            if (player.Now == Player.State.Splatted)
+            {
+                PoseSplatted(Time.deltaTime);
+                return;
+            }
+            if (player.Now == Player.State.Down || player.Now == Player.State.InCar)
+            {
+                if (armature && splatPop > 0f) ResetSplatPose();
+                return;
+            }
             float dt = Time.deltaTime;
             if (dt > 0)
             {
@@ -99,6 +159,89 @@ namespace CedarRally
                 SwingHead(acceleration, dt);
             }
             Pose(dt);
+            if (armature && splatPop > 0f)
+            {
+                splatPop = Mathf.Max(0f, splatPop - Mathf.Max(0f, dt));
+                if (splatPop <= 0f) ResetSplatPose();
+                else
+                {
+                    float u = 1f - splatPop / SplatPopDuration;
+                    // Cartoon spring-back: flat/wide -> stretch overshoot around u=0.58 -> rest (1,1)
+                    float flat, wide;
+                    if (u < 0.58f)
+                    {
+                        float k = Mathf.SmoothStep(0f, 1f, u / 0.58f);
+                        flat = Mathf.Lerp(0.055f, 1.14f, k);
+                        wide = Mathf.Lerp(1.42f, 0.88f, k);
+                    }
+                    else
+                    {
+                        float k = Mathf.SmoothStep(0f, 1f, (u - 0.58f) / 0.42f);
+                        flat = Mathf.Lerp(1.14f, 1f, k);
+                        wide = Mathf.Lerp(0.88f, 1f, k);
+                    }
+                    Vector3 localNormal = transform.InverseTransformDirection(splatNormal);
+                    armature.localRotation = Quaternion.Slerp(Quaternion.FromToRotation(Vector3.up, localNormal) * armatureRestRot, armatureRestRot, Mathf.SmoothStep(0f, 1f, u));
+                    armature.localScale = SquashScale(wide, flat);
+                    armature.localPosition = Vector3.Lerp(armatureRestPos + localNormal * 0.015f, armatureRestPos, Mathf.SmoothStep(0f, 1f, u));
+                }
+            }
+        }
+
+        void PoseSplatted(float dt)
+        {
+            splatAge += Mathf.Max(0f, dt);
+            if (armature)
+            {
+                armature.localPosition = armatureRestPos;
+                armature.localRotation = armatureRestRot;
+                armature.localScale = armatureRestScale;
+            }
+            for (int i = 0; i < joints.Length; i++) joints[i].localRotation = rest[i];
+            hips.localPosition = origin;
+            hips.position = transform.position + transform.up * 0.16f;
+            Rotate(hips, 90f, 0f, 0f);                                            // face down on the ground plane
+            Rotate(spine, 0f, 6f, 0f);
+            Rotate(head, -6f, 74f, 8f);                                           // cheek plastered sideways
+            Rotate(hair, 18f, 0f, -14f);
+            Rotate(hem, 14f, 0f, 8f);
+
+            float twitch = Mathf.Exp(-Mathf.Pow((splatAge - 2.4f) / 0.14f, 2f)) * Mathf.Sin((splatAge - 2.4f) * 35f);
+            var left = limbs[0];
+            var right = limbs[1];
+            if (left != null)
+            {
+                left.planted = false;
+                // Left side is -X: +Y rotates arms forward toward head and legs outward away from center
+                Rotate(left.arm, 0f, 18f, 0f);
+                Rotate(left.elbow, 0f, 16f, 0f);
+                Rotate(left.hand, 0f, 10f + 12f * twitch, 0f);
+                Rotate(left.thigh, 0f, 28f, 0f);
+                Rotate(left.shin, 0f, 12f, 0f);
+                Rotate(left.foot, -78f, 35f, 0f);
+            }
+            if (right != null)
+            {
+                right.planted = false;
+                // Right side is +X: -Y rotates arms forward toward head and legs outward away from center
+                Rotate(right.arm, 0f, -12f, 0f);
+                Rotate(right.elbow, 0f, -24f, 0f);
+                Rotate(right.hand, 0f, -8f, 0f);
+                Rotate(right.thigh, 0f, -22f, 0f);
+                Rotate(right.shin, 0f, -16f - 8f * twitch, 0f);
+                Rotate(right.foot, -78f, -40f, 0f);
+            }
+
+            if (armature)
+            {
+                float wobble = Mathf.Exp(-14f * splatAge) * Mathf.Cos(splatAge * 42f);
+                float flat = Mathf.Clamp(0.055f - 0.025f * wobble, 0.028f, 0.085f);
+                float wide = 1.42f + 0.18f * wobble;
+                Vector3 localNormal = transform.InverseTransformDirection(splatNormal);
+                armature.localRotation = Quaternion.FromToRotation(Vector3.up, localNormal) * armatureRestRot;
+                armature.localScale = SquashScale(wide, flat);
+                armature.localPosition = armatureRestPos + localNormal * 0.015f;
+            }
         }
 
         void SwingHead(Vector3 acceleration, float dt)

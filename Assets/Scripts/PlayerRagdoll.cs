@@ -46,6 +46,8 @@ namespace CedarRally
         Vector3 leftHandLocal, rightHandLocal, chestTetherLocal;
         AudioClip[] latchClips;
         float fellAt, downSince, stillSince, gettingUp = -1;
+        float ragdollPeakY, recentDownSpeed, recentDownHold;
+        bool ragdollFallTracked;
 
         void Awake()
         {
@@ -220,12 +222,28 @@ namespace CedarRally
             }
         }
 
+        internal void InheritFall(float peakY)
+        {
+            ragdollPeakY = peakY;
+            ragdollFallTracked = true;
+            recentDownSpeed = 0f;
+            recentDownHold = 0f;
+        }
+
         /// <param name="sweptLegs">Hit low, as by a car: he goes over backwards onto it. Otherwise his head goes first.</param>
         public void Fall(Vector3 velocity, bool sweptLegs)
         {
             ReleaseLatch(false);
             gettingUp = -1;
             fellAt = downSince = stillSince = Time.time;
+            if (!ragdollFallTracked)
+            {
+                ragdollPeakY = Pelvis.position.y;
+                ragdollFallTracked = true;
+            }
+            else ragdollPeakY = Mathf.Max(ragdollPeakY, Pelvis.position.y);
+            recentDownSpeed = Mathf.Max(0f, -velocity.y);
+            recentDownHold = 0.16f;
             GoLimp(true);
             // The whole body turns over, and every limb goes its own way a little
             Vector3 spin = Vector3.ClampMagnitude(Vector3.Cross(Vector3.up, velocity) * (sweptLegs ? -.5f : .5f), 6) + Random.insideUnitSphere;
@@ -248,6 +266,9 @@ namespace CedarRally
         {
             ReleaseLatch(false);
             gettingUp = -1;
+            ragdollFallTracked = false;
+            recentDownSpeed = 0f;
+            recentDownHold = 0f;
             GoLimp(false);
             for (int i = 0; i < bones.Length; i++) bones[i].localPosition = rest[i];
             walk.PoseStanding();
@@ -272,11 +293,48 @@ namespace CedarRally
             if (player.Now == Player.State.OnFoot && !hosted) LookForHits();
             if (player.Now != Player.State.Down) { ReleaseLatch(false); canLatch = false; return; }
             if (!hosted && (walk.FellOutOfWorld(Pelvis.position) || walk.InRiver(Pelvis.position))) { GetUp(walk.Safe); return; }
-            if (UpdateLatch(!player.Flying && player.Command.Climb)) return;
+            if (UpdateLatch(!player.Flying && player.Command.Climb))
+            {
+                ragdollPeakY = Pelvis.position.y;
+                recentDownSpeed = 0f;
+                recentDownHold = 0f;
+                return;
+            }
+            ragdollPeakY = Mathf.Max(ragdollPeakY, Pelvis.position.y);
+            float downSpeed = -HipsBody.linearVelocity.y;
+            if (downSpeed >= recentDownSpeed)
+            {
+                recentDownSpeed = downSpeed;
+                recentDownHold = 0.16f;
+            }
+            else
+            {
+                recentDownHold -= Time.fixedDeltaTime;
+                if (recentDownHold <= 0f) recentDownSpeed = Mathf.Max(0f, downSpeed);
+            }
+            bool air = Airborne;
+            if (!air && !hosted)
+            {
+                if (Physics.SphereCast(Pelvis.position + Vector3.up * 0.4f, 0.25f, Vector3.down, out var groundHit, 1.3f, Player.World, QueryTriggerInteraction.Ignore)
+                    && groundHit.normal.y > 0.5f && !walk.InWater(groundHit.point, out _))
+                {
+                    float drop = ragdollPeakY - groundHit.point.y;
+                    if (drop >= Player.SplatHeight && recentDownSpeed >= Player.SplatRagdollImpactSpeed)
+                    {
+                        player.Splat(groundHit.point, groundHit.normal);
+                        return;
+                    }
+                }
+                if (HipsBody.linearVelocity.magnitude < StillSpeed)
+                {
+                    ragdollPeakY = Pelvis.position.y;
+                    recentDownSpeed = 0f;
+                }
+            }
             if (parts[0].linearVelocity.magnitude > StillSpeed) stillSince = Time.time;
             float down = Time.time - downSince;
             // A body can come to rest draped across a gap with nothing below its hips.
-            if (Airborne && Time.time - stillSince <= StillFor)
+            if (air && Time.time - stillSince <= StillFor)
             {
                 // Give the impact and roll time to play out even after a long fall.
                 downSince = Time.time;
@@ -335,7 +393,7 @@ namespace CedarRally
         }
 
         // The nearest place with room to stand: where he lies, then around it, then on top of whatever buries him
-        Vector3 StandingRoom(Vector3 from)
+        internal Vector3 StandingRoom(Vector3 from)
         {
             foreach (float up in new[] { .6f, 2.5f, 8f, 80f })
                 for (int ring = 0; ring <= 8; ring++)
@@ -353,6 +411,9 @@ namespace CedarRally
         internal void GetUp(Vector3 at)
         {
             ReleaseLatch(false);
+            ragdollFallTracked = false;
+            recentDownSpeed = 0f;
+            recentDownHold = 0f;
             // Keep the pose he lies in, while the object itself moves to where he will stand
             Vector3 hips = Pelvis.position, along = head.position - hips;
             var turn = Pelvis.rotation;

@@ -607,6 +607,14 @@ namespace AlliantTower
                 return;
             }
 
+            if (player.Now == Player.State.Splatted)
+            {
+                var splatPill = new Rect(cx - 94f, cy + 70f, 188f, 28f);
+                DrawPanel(splatPill, new Color(0.28f, 0.05f, 0.05f, 0.92f), ColAmber);
+                GUI.Label(splatPill, $"<color=#FF5555>SPLAT!</color>   {player.SplatRemaining:0.0} s", sCenterBold);
+                return;
+            }
+
             if (player.Now == Player.State.Down)
             {
                 if (player.Latched)
@@ -716,6 +724,8 @@ namespace AlliantTower
                     : "<color=#52DB75>[HOLD W + SPACE]</color> Climb building   <color=#38D9C0>[SPACE]</color> Release   <color=#FF6B2B>[F]</color> Detonate C4")
                 : player && player.Tumbling
                 ? "<color=#F5A623>[WASD]</color> Steer & spin   <color=#38D9C0>[HOLD SPACE]</color> Latch onto building or flying piece"
+                : player && player.Now == Player.State.Splatted
+                ? $"<color=#FF5555>SPLATTED!</color>  Frozen for {player.SplatRemaining:0.0} s   ·   Move mouse to orbit camera"
                 : player && player.Now == Player.State.Down
                 ? "<color=#38D9C0>[HOLD SPACE]</color> Latch onto nearby building/piece   Getting up once still"
                 : player && player.CanTumble
