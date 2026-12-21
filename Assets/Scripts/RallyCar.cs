@@ -494,6 +494,7 @@ namespace CedarRally
 
         void RecoverCar()
         {
+            if (HighWater.Active) return;
             var t = transform;
             t.SetPositionAndRotation(t.position + Vector3.up * 1.2f, Quaternion.Euler(0, t.eulerAngles.y, 0));
             if (rb != null) { rb.linearVelocity = Vector3.zero; rb.angularVelocity = Vector3.zero; }
@@ -514,6 +515,11 @@ namespace CedarRally
         void Simulate(in VehicleCommand command, float fullDt)
         {
             ApplyCommand(command);
+            if (HighWater.Active && rb.position.y <= HighWater.Height)
+            {
+                throttle = steer = 0;
+                brake = 1;
+            }
             float subDt = fullDt / Substeps;
 
             // Sync manual/auto shift requests and gear state with drivetrain

@@ -219,13 +219,24 @@ namespace AlliantTower
             // Primary actions
             if (MenuButton(new Rect(x, y, bw, 40f), "RESUME", true)) Show(false);
             y += 48f;
-            if (MenuButton(new Rect(x, y, bw, 38f), session.Active ? "PLAYERS & SESSION" : "MULTIPLAYER", false)) networkPage = true;
+            bool rescue = CedarRally.HighWater.Active;
+            if (rescue && !session.Active)
+            {
+                if (MenuButton(new Rect(x, y, bw, 38f), "RETURN TO SANDBOX", false)) session.Solo(false);
+            }
+            else if (MenuButton(new Rect(x, y, bw, 38f), session.Active ? "PLAYERS & SESSION" : "MULTIPLAYER", false)) networkPage = true;
             y += 46f;
-            if (MenuButton(new Rect(x, y, bw, 38f), "FAST TRAVEL MAP  (M)", false)) { Show(false); GameHUD.MapOpen = true; }
+            if (rescue) GUI.Label(new Rect(x,y,bw,38f), "HIGH WATER   /   RESCUE", sLabel);
+            else if (MenuButton(new Rect(x, y, bw, 38f), "FAST TRAVEL MAP  (M)", false)) { Show(false); GameHUD.MapOpen = true; }
             y += 46f;
             if (MenuButton(new Rect(x, y, bw, 38f), "DISPLAY SETTINGS", false)) { SyncDisplaySelection(); displayPage = true; }
             y += 46f;
-            if (!session.Active && MenuButton(new Rect(x, y, bw, 38f), "RESTART CITY", false)) { Show(false); SceneManager.LoadScene(SceneManager.GetActiveScene().name); }
+            if (!session.Active)
+            {
+                float width = (bw - 8) / 2;
+                if (MenuButton(new Rect(x, y, width, 38f), rescue ? "RESTART ROUND" : "RESTART CITY", false)) session.Solo(rescue);
+                if (!rescue && MenuButton(new Rect(x + width + 8, y, width, 38f), "HIGH WATER", true)) session.Solo(true);
+            }
             y += 50f;
 
             // Settings divider

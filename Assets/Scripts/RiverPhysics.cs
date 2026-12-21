@@ -192,6 +192,7 @@ namespace AlliantTower
 
         public bool SampleWaterY(Vector3 worldPos, out float waterY)
         {
+            if (HighWater.Active) { waterY = HighWater.Height; return true; }
             waterY = NoWater;
             if (!gridReady) return false;
             int gx = Mathf.FloorToInt((worldPos.x - MinX) / CellSize);
@@ -232,7 +233,7 @@ namespace AlliantTower
 
         void FixedUpdate()
         {
-            if (!gridReady) return;
+            if (!gridReady && !HighWater.Active) return;
             if (cachedCars == null || Time.time > nextCarScan)
             {
                 cachedCars = FindObjectsByType<RallyCar>(FindObjectsSortMode.None);
@@ -245,7 +246,7 @@ namespace AlliantTower
                 var car = cachedCars[i];
                 if (!car) continue;
                 var rb = car.GetComponent<Rigidbody>();
-                if (!rb) continue;
+                if (!rb || HighWater.Active && car.Replica) continue;
 
                 bool inW = SampleWaterY(rb.position, out float wy) && rb.position.y < wy + 0.15f;
                 wasInWater.TryGetValue(car, out bool prev);
@@ -263,7 +264,7 @@ namespace AlliantTower
                     }
 
                     // Buoyancy + hydrodynamic drag + subtle downstream SE current
-                    float buoy = Mathf.Min(depth * 14.5f, 15.5f);
+                    float buoy = HighWater.Active ? 0f : Mathf.Min(depth * 14.5f, 15.5f);
                     rb.AddForce(Vector3.up * buoy, ForceMode.Acceleration);
                     rb.AddForce(-rb.linearVelocity * (1.35f + depth * 0.9f) + new Vector3(0.7f, 0f, -1.0f), ForceMode.Acceleration);
                     rb.angularVelocity *= 0.96f;

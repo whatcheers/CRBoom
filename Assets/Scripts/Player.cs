@@ -55,7 +55,10 @@ namespace CedarRally
         public RallyCar Car { get; private set; }
         public RallyCar NearCar => near;
         public RallyCar[] AllCars => cars;
-        public bool Aiming => Now == State.OnFoot && !Flying;
+        internal bool Eliminated => HighWater.Active && HighWater.Status(PlayerId) != 0;
+        float? outTime;
+        internal float OutSeconds => Time.time - (outTime ?? Time.time);
+        public bool Aiming => !Eliminated && Now == State.OnFoot && !Flying;
         public bool Climbing => Aiming && walk.Climbing;
         public bool CanTumble => walk.CanTumble;
         public bool Tumbling => Now == State.Down && ragdoll.Airborne;
@@ -127,8 +130,30 @@ namespace CedarRally
             Cursor.visible = true;
         }
 
+        void FinishRun()
+        {
+            if (!outTime.HasValue)
+            {
+                outTime = Time.time;
+                Command = default;
+                pending.Clear();
+                var at = Position;
+                if (Car) Car.occupied = Car.playerControl = false;
+                Car = near = null;
+                if (Now == State.Down || ragdoll.Rising) ragdoll.ResetStanding();
+                Now = State.OnFoot;
+                walk.Stop();
+                transform.position = at;
+                Apply();
+            }
+            bool sinking = HighWater.Status(PlayerId) == 1 && OutSeconds < 1.4f;
+            if (sinking) transform.position += Vector3.down * (2f * Time.deltaTime);
+            Show(sinking);
+        }
+
         void Update()
         {
+            if (Eliminated) { FinishRun(); return; }
             if (Replica) return;
             if (IsLocal && Flying && !SessionManager.AllowFlight) ToggleFly();
             if (Now != State.GettingIn) near = Now == State.OnFoot ? NearestCar() : null;
@@ -162,7 +187,7 @@ namespace CedarRally
 
         void LateUpdate()
         {
-            if (Replica || !PlayableArea.Active) return;
+            if (Eliminated || Replica || !PlayableArea.Active) return;
 
             if ((Now == State.OnFoot || Now == State.Down || Now == State.GettingIn) && !PlayableArea.Contains(Position))
             {
@@ -226,6 +251,7 @@ namespace CedarRally
         /// <summary>Gets in the nearest car, or out of this one.</summary>
         public void UseCar()
         {
+            if (Eliminated) return;
             if (Now == State.Artillery) { LeaveGun(); return; }
             if (Now == State.InCar) { GetOut(); return; }
             if (Now != State.OnFoot || ragdoll.Rising) return;
@@ -258,7 +284,7 @@ namespace CedarRally
 
         public void SetSeat(RallyCar car)
         {
-            if (Car == car) return;
+            if (Car == car || car && Eliminated) return;
             if (Now == State.Down) ragdoll.ResetStanding();
             if (Now == State.Artillery) LeaveGun();
             if (Car) Car.playerControl = false;
@@ -325,6 +351,7 @@ namespace CedarRally
         /// <summary>Goes limp, moving at this velocity.</summary>
         public void Knock(Vector3 velocity, bool sweptLegs = false, bool voluntary = false)
         {
+            if (Eliminated) return;
             if (Now == State.Artillery) LeaveGun();
             if (Now == State.InCar) return;
             // Once per fall, from the top. A tumble she chose is silent until something hits her.
@@ -384,7 +411,7 @@ namespace CedarRally
             Vector3 waist = transform.position + Vector3.up * .8f;
             foreach (var c in cars)
             {
-                if (!c || c.occupied || (c.transform.position - waist).sqrMagnitude > 50) continue;
+                if (!c || HighWater.Active && c.transform.position.y <= HighWater.Height || c.occupied || (c.transform.position - waist).sqrMagnitude > 50) continue;
                 float d = Vector3.Distance(c.GetComponent<BoxCollider>().ClosestPoint(waist), waist);
                 if (d < least && !PlayerRegistry.Reserved(c) && c.GetComponent<Rigidbody>().linearVelocity.magnitude < CarStopped) { best = c; least = d; }
             }

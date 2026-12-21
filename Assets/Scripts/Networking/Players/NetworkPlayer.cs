@@ -248,6 +248,7 @@ namespace CedarRally
                 !(Mathf.Abs(frame.yaw) <= 1000000 && Mathf.Abs(frame.pitch) <= 90)) return;
             t.lastInput = frame.sequence;
             var p = t.player;
+            if (p.Eliminated) return;
             var camera = p.GetComponent<PlayerCamera>();
             camera.Yaw = frame.yaw;
             camera.Pitch = frame.pitch;
@@ -324,6 +325,7 @@ namespace CedarRally
 
         void Apply(Player p, Sample s)
         {
+            if (p.Eliminated) return;
             var mode = (Player.State)s.mode;
             p.SetFlight((s.flags & 16) != 0, s.flight);
             if (p.IsLocal && mode == Player.State.InCar) anchored = false;

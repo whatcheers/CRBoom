@@ -33,6 +33,7 @@ namespace CedarRally
         void Start()
         {
             instance = this;
+            hostFlood = Arg("-crHighWater") != null;
             lobby = gameObject.AddComponent<SteamLobbyManager>();
             lobby.JoinRequested += JoinInvitation;
             if (int.TryParse(Arg("-crLimit"), out var n)) limit = Mathf.Clamp(n, 2, 8);
@@ -49,6 +50,7 @@ namespace CedarRally
             else if (Arg("-crJoin") != null) { address = Arg("-crJoin"); Connect(false, false); }
             else if (Arg("-crSteamHost") != null) Connect(true, true);
             else if (ulong.TryParse(Arg("-crSteamJoin"), out var id)) JoinInvitation(id);
+            else if (hostFlood) new GameObject("High Water").AddComponent<HighWater>().Initialize(null);
             startup = false;
         }
 
@@ -71,6 +73,7 @@ namespace CedarRally
             uint attempt = ++generation;
             pending = true;
             hosting = host;
+            flood = host && hostFlood;
             steam = useSteam;
             bool fresh = startup;
             Report("Connecting...");
@@ -148,6 +151,8 @@ namespace CedarRally
         void Approve(NetworkManager.ConnectionApprovalRequest request, NetworkManager.ConnectionApprovalResponse response)
         {
             string reason = NetworkProtocol.Reject(hello, request.Payload, net.ConnectedClientsIds.Count, limit);
+            if (reason == null && HighWater.Active && HighWater.Finished)
+                reason = "Rescue complete. Join after the host restarts.";
             response.Approved = reason == null;
             response.Reason = reason ?? "";
             response.CreatePlayerObject = false;
@@ -205,7 +210,8 @@ namespace CedarRally
             {
                 GUILayout.Label("Server name");
                 title = GUILayout.TextField(title, 40);
-                SandboxOptions();
+                hostFlood = GUILayout.Toggle(hostFlood, "High Water   /   Flood rescue");
+                if (!hostFlood) SandboxOptions();
                 GUILayout.Label($"Player limit   {limit}");
                 limit = Mathf.RoundToInt(GUILayout.HorizontalSlider(limit, 2, 8));
                 if (GUILayout.Button("Host LAN")) Connect(true, false);

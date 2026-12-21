@@ -63,14 +63,40 @@ namespace CedarRally
             Pitch = Mathf.Clamp(Pitch - look.y * turn, -70, 89);
         }
 
+        Player watching;
+
+        Player Subject()
+        {
+            if (!player.Eliminated || HighWater.Status(player.PlayerId) == 1 && player.OutSeconds < 1.4f)
+                return player;
+            bool cycle = !GameMenu.Open && Input.GetKeyDown(KeyCode.Space);
+            if (!cycle && watching && !watching.Eliminated) return watching;
+            Player first = null, next = null;
+            foreach (var other in PlayerRegistry.ConnectedPlayers)
+            {
+                if (!other || other.Eliminated) continue;
+                if (!first || other.PlayerId < first.PlayerId) first = other;
+                if (watching && other.PlayerId > watching.PlayerId && (!next || other.PlayerId < next.PlayerId))
+                    next = other;
+            }
+            watching = next ? next : first;
+            return watching ? watching : player;
+        }
+
         void LateUpdate()
         {
             if (!player.IsLocal) return;
-            bool down = player.Now == Player.State.Down;
+            var subject = Subject();
+            if (subject != player)
+            {
+                Yaw = subject.transform.eulerAngles.y;
+                Pitch = 14;
+            }
+            bool down = subject.Now == Player.State.Down;
             zoom = Mathf.MoveTowards(zoom, Zoomed && !down ? 1 : 0, Time.deltaTime * 6);
             lens.fieldOfView = usualView * Mathf.Lerp(1, zoomView, zoom);
             tumbleView = Mathf.MoveTowards(tumbleView, player.Tumbling ? 1 : 0, Time.deltaTime * 4);
-            Vector3 at = player.Position + Vector3.up * (down ? .7f * (1 - tumbleView) : height);
+            Vector3 at = subject.Position + Vector3.up * (down ? .7f * (1 - tumbleView) : height);
             // Sideways at once, up and down softly: kerbs and rubble should not jolt the view
             float soft = 1 - Mathf.Exp(-14 * Time.deltaTime);
             bool far = down || new Vector2(at.x - pivot.x, at.z - pivot.z).sqrMagnitude > .25f;

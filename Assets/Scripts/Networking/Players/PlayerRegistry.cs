@@ -3,6 +3,14 @@ using UnityEngine;
 
 namespace CedarRally
 {
+    public static class FloodPlayers
+    {
+        public static IEnumerable<ulong> Ids => PlayerRegistry.PlayersById.Keys;
+        public static ulong LocalId => Player.Instance ? Player.Instance.PlayerId : 0;
+        public static Vector3 Position(ulong id) => PlayerRegistry.LookupPlayer(id).Position;
+        public static bool SafeGrip(ulong id) => PlayerRegistry.LookupPlayer(id).Climbing;
+    }
+
     public static class PlayerRegistry
     {
         static readonly Dictionary<ulong, Player> players = new();

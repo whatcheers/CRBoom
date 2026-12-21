@@ -125,7 +125,7 @@ namespace CedarRally
 
         void Update()
         {
-            if (player.Replica) return;
+            if (player.Replica || player.Eliminated) return;
             float dt = Time.deltaTime;
             if (dt <= 0) return;
             if (player.Now == Player.State.GettingIn) Step(dt);
@@ -268,7 +268,7 @@ namespace CedarRally
                 air = Mathf.Max(.1f, air);
             }
             fall += Physics.gravity.y * dt;
-            if (wading && transform.position.y < waterY - 0.85f)
+            if (!HighWater.Active && wading && transform.position.y < waterY - 0.85f)
             {
                 float targetVy = (waterY - 0.85f - transform.position.y) * 6f;
                 fall = Mathf.Max(fall, targetVy);
@@ -330,12 +330,18 @@ namespace CedarRally
 
         public bool InRiver(Vector3 at)
         {
+            if (HighWater.Active) return false;
             var rp = RiverPhysics.Instance;
             return rp != null && rp.SampleWaterY(at, out float wy) && at.y < wy - 1.2f;
         }
 
         bool InWater(Vector3 at, out float waterY)
         {
+            if (HighWater.Active)
+            {
+                waterY = HighWater.Height;
+                return at.y <= waterY;
+            }
             var rp = RiverPhysics.Instance;
             if (rp != null && rp.SampleWaterY(at, out waterY) && at.y < waterY + 0.1f)
                 return true;
