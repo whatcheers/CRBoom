@@ -9,7 +9,7 @@ namespace AlliantTower
     /// <summary>
     /// Modern tactical/arcade HUD for CRBoom:
     ///   - Top-center scrolling heading compass + district/landmark readout
-    ///   - Top-left citywide destruction stats + targeted building integrity bar
+    ///   - Top-left avatar launch height & distance meter + per-game high scores
     ///   - Top-right live Cedar Rapids GIS minimap (M toggles full map + click-to-teleport fast travel)
     ///   - Bottom-right contextual weapon loadout (RPG-7 / C4) OR Rally Car speedometer/tachometer/gear cluster
     ///   - Center dynamic reticle (RPG zoom-responsive reticle + C4 bracket reticle) & sleek keycap prompts
@@ -88,10 +88,11 @@ namespace AlliantTower
         Texture2D keyTex;
 
         Font uiFont;
-        GUIStyle sTitle, sBody, sSmall, sTiny, sBold, sBoldRight, sCenter, sCenterBold, sBigNum, sGear, sKey, sBtn, sBtnActive;
+        GUIStyle sTitle, sBody, sSmall, sTiny, sBold, sBoldRight, sCenter, sCenterBold, sStat, sStatRight, sBigNum, sGear, sKey, sBtn, sBtnActive;
         bool stylesReady;
         bool travelFailed;
         float reticleSpread = 16f;
+        readonly LaunchMeter launchMeter = new LaunchMeter();
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Create()
@@ -102,7 +103,7 @@ namespace AlliantTower
             var go = new GameObject("Game HUD");
             Instance = go.AddComponent<GameHUD>();
             DontDestroyOnLoad(go);
-            SceneManager.sceneLoaded += (_, __) => { MapOpen = false; HelpOpen = false; };
+            SceneManager.sceneLoaded += (_, __) => { MapOpen = false; HelpOpen = false; if (Instance) Instance.launchMeter.Reset(); };
         }
 
         void Awake()
@@ -128,6 +129,11 @@ namespace AlliantTower
             var w = Weapons.Instance;
             float targetSpread = (w && w.IsZoomed) ? 10f : 18f;
             reticleSpread = Mathf.Lerp(reticleSpread, targetSpread, 1f - Mathf.Exp(-14f * Time.unscaledDeltaTime));
+        }
+
+        void LateUpdate()
+        {
+            launchMeter.Sample(Player.Instance, Time.deltaTime);
         }
 
         void EnsureStyles()
@@ -157,6 +163,8 @@ namespace AlliantTower
             sTiny       = Make(10, FontStyle.Bold,   ColMuted, TextAnchor.MiddleCenter);
             sCenter     = Make(12, FontStyle.Normal, ColText,  TextAnchor.MiddleCenter);
             sCenterBold = Make(13, FontStyle.Bold,   ColText,  TextAnchor.MiddleCenter);
+            sStat       = Make(18, FontStyle.Bold,   ColText);
+            sStatRight  = Make(18, FontStyle.Bold,   ColText,  TextAnchor.MiddleRight);
             sBigNum     = Make(42, FontStyle.Bold,   ColText,  TextAnchor.MiddleRight);
             sGear       = Make(26, FontStyle.Bold,   ColAmber, TextAnchor.MiddleCenter);
             sKey        = Make(11, FontStyle.Bold,   ColText,  TextAnchor.MiddleCenter);
@@ -214,7 +222,7 @@ namespace AlliantTower
                 if (HelpOpen) DrawHelpModal(sw, sh);
                 return;
             }
-            DrawDestructionCard(placer, weapons);
+            DrawLaunchCard();
             DrawMinimap(sw, refPos, refYaw, player);
 
             if (driving) DrawDrivingCluster(sw, sh, player.Car, placer);
@@ -324,57 +332,60 @@ namespace AlliantTower
             180 => "S", 225 => "SW", 270 => "W", 315 => "NW", _ => null
         };
 
-        // ------------------------------------------------------------------ Top-Left Destruction Card
-        void DrawDestructionCard(ChargePlacer placer, Weapons weapons)
+        static string FormatMeters(float m) => m >= 1000f ? $"{m:0} m" : $"{m:0.0} m";
+
+        // ------------------------------------------------------------------ Top-Left Launch Meter Card
+        void DrawLaunchCard()
         {
             var r = new Rect(14f, 12f, 268f, 102f);
-            DrawPanel(r, ColGlass, ColBorder);
-            DrawRect(new Rect(r.x, r.y + 8f, 3f, r.height - 16f), ColOrange);
+            Color border = launchMeter.Active ? ColAmber : ColBorder;
+            Color accent = launchMeter.NewBest ? ColGreen : (launchMeter.Active ? ColAmber : ColOrange);
+            DrawPanel(r, ColGlass, border);
+            DrawRect(new Rect(r.x, r.y + 8f, 3f, r.height - 16f), accent);
 
             float x = r.x + 14f, y = r.y + 8f, w = r.width - 26f;
 
-            // Header: Citywide destruction summary
-            GUI.Label(new Rect(x, y, 140f, 18f), "CRBOOM", sTitle);
-            int debris = SessionManager.IsReplica ? StructuralReplication.LooseCount : DebrisManager.Instance ? DebrisManager.Instance.Count : 0;
-            GUI.Label(new Rect(x + 100f, y, w - 100f, 18f), $"<color=#A3B5CC>DEBRIS</color> {debris}", sBoldRight);
-            y += 22f;
+            // Header: Launch title + live status
+            GUI.Label(new Rect(x, y, 110f, 18f), "LAUNCH", sTitle);
+            string status = launchMeter.Active
+                ? (launchMeter.NewBest ? "<color=#52DB75>● NEW BEST!</color>"
+                    : launchMeter.Airborne ? "<color=#F5A623>● AIRBORNE</color>"
+                    : "<color=#FF6B2B>● TUMBLING</color>")
+                : (launchMeter.HasLaunch
+                    ? (launchMeter.NewBest ? "<color=#52DB75>NEW BEST</color>" : "<color=#A3B5CC>LAST LAUNCH</color>")
+                    : "<color=#A3B5CC>RPG / C4</color>");
+            GUI.Label(new Rect(x + 96f, y, w - 96f, 18f), status, sBoldRight);
 
-            // Citywide counters row
-            GUI.Label(new Rect(x, y, w * 0.52f, 16f), $"<color=#A3B5CC>BROKEN</color>  <color=#F5A623>{StructureGraph.TotalBrokenPieces}</color>", sBold);
-            GUI.Label(new Rect(x + w * 0.50f, y, w * 0.50f, 16f), $"<color=#A3B5CC>BUILDINGS</color>  {StructureGraph.DamagedBuildings}", sBoldRight);
-            y += 22f;
+            // Height & Distance columns
+            float col1W = w * 0.50f;
+            float col2X = x + w * 0.52f;
+            float col2W = w * 0.48f;
+            bool showValues = launchMeter.Active || launchMeter.HasLaunch;
+
+            float statY = r.y + 29f;
+            GUI.Label(new Rect(x, statY, col1W, 13f), "<color=#A3B5CC>HEIGHT</color>", sSmall);
+            GUI.Label(new Rect(col2X, statY, col2W, 13f), "<color=#A3B5CC>DISTANCE</color>", sSmall);
+
+            string hText = showValues ? FormatMeters(launchMeter.Height) : "--";
+            string dText = showValues ? FormatMeters(launchMeter.Distance) : "--";
+            Color hCol = launchMeter.NewBestHeight ? ColGreen : (launchMeter.Active ? ColAmber : ColText);
+            Color dCol = launchMeter.NewBestDistance ? ColGreen : (launchMeter.Active ? ColTeal : ColText);
+
+            var prevStatCol = sStat.normal.textColor;
+            sStat.normal.textColor = hCol;
+            GUI.Label(new Rect(x, statY + 13f, col1W, 22f), hText, sStat);
+            sStat.normal.textColor = dCol;
+            GUI.Label(new Rect(col2X, statY + 13f, col2W, 22f), dText, sStat);
+            sStat.normal.textColor = prevStatCol;
 
             // Divider
-            DrawRect(new Rect(x, y, w, 1f), new Color(1, 1, 1, 0.10f));
-            y += 6f;
+            DrawRect(new Rect(x, r.y + 70f, w, 1f), new Color(1, 1, 1, 0.10f));
 
-            // Targeted / active building integrity bar
-            StructureGraph g = (weapons && weapons.AimedStructure) ? weapons.AimedStructure
-                             : StructureGraph.LastDamaged ? StructureGraph.LastDamaged
-                             : (placer ? placer.structure : null);
-            string bName = (weapons && !string.IsNullOrEmpty(weapons.AimedTargetName))
-                ? weapons.AimedTargetName
-                : (g ? g.name.Replace(" (pieces)", "").Replace(" (breakable)", "") : "Cedar Rapids");
-            if (bName.Length > 24) bName = bName.Substring(0, 23) + "…";
-
-            if (g && g.pieces != null && g.pieces.Length > 0)
-            {
-                float frac = Mathf.Clamp01(g.Standing / (float)g.pieces.Length);
-                GUI.Label(new Rect(x, y, w - 68f, 16f), bName, sBold);
-                GUI.Label(new Rect(x + w - 72f, y, 72f, 16f), $"{g.Standing}/{g.pieces.Length}", sBoldRight);
-                y += 19f;
-
-                var barBg = new Rect(x, y, w, 8f);
-                DrawRect(barBg, new Color(0, 0, 0, 0.55f));
-                Color barCol = frac > 0.65f ? ColGreen : (frac > 0.30f ? ColAmber : ColRed);
-                DrawRect(new Rect(barBg.x + 1f, barBg.y + 1f, (barBg.width - 2f) * frac, barBg.height - 2f), barCol);
-            }
-            else
-            {
-                GUI.Label(new Rect(x, y, w, 16f), bName, sBold);
-                y += 18f;
-                GUI.Label(new Rect(x, y, w, 14f), "Aim at any building to inspect", sSmall);
-            }
+            // Per-game high scores
+            string bestH = launchMeter.BestHeight > 0f ? FormatMeters(launchMeter.BestHeight) : "--";
+            string bestD = launchMeter.BestDistance > 0f ? FormatMeters(launchMeter.BestDistance) : "--";
+            GUI.Label(new Rect(x, r.y + 76f, col1W, 18f), $"<color=#A3B5CC>BEST</color>  <color=#F5A623>{bestH}</color>", sBold);
+            GUI.Label(new Rect(col2X, r.y + 76f, col2W, 18f), $"<color=#A3B5CC>BEST</color>  <color=#38D9C0>{bestD}</color>", sBold);
         }
 
         // ------------------------------------------------------------------ Top-Right Live GIS Minimap
