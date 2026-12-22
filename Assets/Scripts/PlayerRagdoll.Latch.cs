@@ -91,9 +91,9 @@ namespace CedarRally
         {
             if (Latched)
             {
-                if (!wantLatch || player.Eliminated)
+                if (!wantLatch)
                 {
-                    ReleaseLatch(!wantLatch && !player.Eliminated);
+                    ReleaseLatch(true);
                     return false;
                 }
 
@@ -155,7 +155,7 @@ namespace CedarRally
                 return true;
             }
 
-            if (Time.time < latchCooldown || SinceFall < LatchGraceAfterFall || player.Flying || player.Eliminated)
+            if (Time.time < latchCooldown || SinceFall < LatchGraceAfterFall || player.Flying)
             {
                 canLatch = false;
                 return false;

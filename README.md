@@ -97,10 +97,6 @@ Solo only. Leaving the ground by rocket jump, blast or tumble starts a run, show
 
 Checks: `-executeMethod RunScoreCheck.Run` and `BotAimCheck.Run`, and `TempMatchTest.cs.txt`, `TempMatchNetTest.cs.txt`, `TempEndTest.cs.txt`, `TempTripTest.cs.txt`, `TempCollectTest.cs.txt`, `TempLevelTest.cs.txt` and `TempAiTest.cs.txt` in `../sound-samples`.
 
-### The flood, put away
-
-Seasons on every roof and the rising water are still in the code but off. Start the exe with `-crFlood` to play it. Rules and checks: [HighWater.md](HighWater.md), [TestHighWater.ps1](TestHighWater.ps1), `TempRoofTest.cs.txt` (needs `-crFlood`). Files: HighWater.cs, Rooftops.cs, FloodWorld.cs, FloodView.cs.
-
 ## Mount Trashmore howitzer
 
 Press **M** and select **Mount Trashmore** on foot. Press **E** at the gun to take the sight. Move the mouse to aim and use the predicted impact marker to line up the shot. Right-click to zoom and left-click to fire. The sight stays on the summit through impact. Press **R** to start a ten-second reload. Ammunition is unlimited. Press **E** to step away.

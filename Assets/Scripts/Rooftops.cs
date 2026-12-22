@@ -50,7 +50,7 @@ namespace CedarRally
         public int Nearest { get; private set; } = -1;
         public Vector3 At(int i) => spots[i].roof + Vector3.up * Hover;
         public static int Season(int i) => i % Seasons;
-        public bool Available(int i) => spots[i].state == State.There && !(HighWater.Active && spots[i].roof.y + .5f < HighWater.Height);
+        public bool Available(int i) => spots[i].state == State.There;
 
         internal void Initialize(NetworkManager manager)
         {

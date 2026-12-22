@@ -41,7 +41,7 @@ namespace AlliantTower
             DrawPanel(box, ColGlassDark, ink);
             Big(new Rect(box.x + 14f, box.y + 2f, box.width, 34f), lost ? $"LOST  {run.EndedWith:N0}" : $"BANKED  {run.EndedWith:N0}", 24, ink);
             GUI.Label(new Rect(box.x + 14f, box.y + 36f, box.width - 20f, 18f),
-                lost ? "So close. Go again." : run.Style > 0 ? $"<color=#38D9C0>Style  +{run.Style}</color>" : run.Held >= .5f ? $"<color=#38D9C0>Water held {run.Held:0} s</color>" :
+                lost ? "So close. Go again." : run.Style > 0 ? $"<color=#38D9C0>Style  +{run.Style}</color>" :
                     (run.NewBest ? "<color=#52DB75>NEW BEST</color>   " : "") +
                     (run.Ended == RunScore.Result.Rough ? "Crash landing: half" : "Clean landing"), sBold);
         }

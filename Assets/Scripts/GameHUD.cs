@@ -458,16 +458,6 @@ namespace AlliantTower
                     }
                 }
 
-                // Seasons on the roofs nearby
-                var roofs = HighWater.Roofs;
-                if (roofs)
-                    foreach (int i in roofs.Close(40))
-                    {
-                        var at = roofs.At(i);
-                        var sp = toScreen(at.x, at.z);
-                        if (sp.HasValue) DrawTinted(new Rect(sp.Value.x - 2f, sp.Value.y - 2f, 4f, 4f), circleTex, Rooftops.Colors[Rooftops.Season(i)]);
-                    }
-
                 var boosts = Match.Boosts;
                 if (boosts)
                     for (int i = 0; i < Boosts.Count; i++)

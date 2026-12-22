@@ -17,9 +17,9 @@ namespace CedarRally
         Vector2 scroll;
         public static bool Online => instance && instance.net && instance.net.IsListening;
         public static bool IsReplica => Online && !instance.net.IsServer;
-        public static bool AllowFlight => !HighWater.Active && !Match.Active && (!Online || instance.flight);
-        public static bool AllowTravel => !HighWater.Active && !Match.Active && (!Online || instance.travel);
-        public static bool AllowKnockback => HighWater.Active || Match.Active || !Online || instance.knockback;
+        public static bool AllowFlight => !Match.Active && (!Online || instance.flight);
+        public static bool AllowTravel => !Match.Active && (!Online || instance.travel);
+        public static bool AllowKnockback => Match.Active || !Online || instance.knockback;
         public static float Clock => Online ? (float)instance.net.ServerTime.Time : Time.time;
         internal uint Epoch => epoch;
         /// <summary>Netcode drops messages with no handler, so packets from before a city restart never reach the new one.</summary>
@@ -46,8 +46,7 @@ namespace CedarRally
         void StartSimulation()
         {
             simulation = new GameObject("Shared Downtown");
-            if (HighWater.Wanted) simulation.AddComponent<HighWater>().Initialize(net);
-            else simulation.AddComponent<Match>().Initialize(net);
+            simulation.AddComponent<Match>().Initialize(net);
             simulation.AddComponent<StructuralReplication>().Initialize(net);
             simulation.AddComponent<NetworkPlayer>().Initialize(net);
             simulation.AddComponent<NetworkVehicle>().Initialize(net);

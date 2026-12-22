@@ -55,9 +55,8 @@ namespace CedarRally
         // Solo games: every fresh city gets its Seasons. Online the shared simulation brings them.
         void LateUpdate()
         {
-            if (Active || HighWater.Exists || Match.Exists || !Player.Instance) return;
-            if (HighWater.Wanted) new GameObject("High Water").AddComponent<HighWater>().Initialize(null);
-            else new GameObject("Match").AddComponent<Match>().Initialize(null);
+            if (Active || Match.Exists || !Player.Instance) return;
+            new GameObject("Match").AddComponent<Match>().Initialize(null);
         }
 
         void JoinInvitation(ulong id)
@@ -156,8 +155,6 @@ namespace CedarRally
         void Approve(NetworkManager.ConnectionApprovalRequest request, NetworkManager.ConnectionApprovalResponse response)
         {
             string reason = NetworkProtocol.Reject(hello, request.Payload, net.ConnectedClientsIds.Count, limit);
-            if (reason == null && HighWater.Active && HighWater.Finished)
-                reason = "The round is over. Join after the host restarts.";
             response.Approved = reason == null;
             response.Reason = reason ?? "";
             response.CreatePlayerObject = false;

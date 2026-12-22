@@ -104,7 +104,6 @@ namespace CedarRally
                 : player.transform.position + Vector3.up * 0.95f;
 
             bool invalid = player.Flying
-                        || player.Eliminated
                         || player.Now == Player.State.InCar
                         || player.Now == Player.State.Artillery
                         || player.Climbing;

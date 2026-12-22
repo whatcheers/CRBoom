@@ -189,7 +189,6 @@ namespace CedarRally
         }
 
         /// <summary>Seconds the last banked run held the water back.</summary>
-        public float Held { get; private set; }
 
         /// <summary>Match points the last banked run gave.</summary>
         public int Style { get; private set; }
@@ -223,7 +222,7 @@ namespace CedarRally
             Step(new Sample
             {
                 at = foot ? at + Vector3.up * .95f : at,                          // hips, as when he is down
-                off = player.Flying || player.Eliminated || player.Dead || !foot && !down && !player.Splatted,
+                off = player.Flying || player.Dead || !foot && !down && !player.Splatted,
                 airborne = walk.RocketJumping || player.Tumbling,
                 standing = foot && walk.Grounded && !walk.RocketJumping && !player.Climbing,
                 rising = foot && ragdoll.Rising,
@@ -236,12 +235,10 @@ namespace CedarRally
                 piece = held ? held.GetHashCode() : 0,
                 jumps = walk.RocketJumps,
                 aerials = PracticeBot.Hits,
-                broken = StructureGraph.TotalBrokenPieces,
-                grabs = HighWater.Got(player.PlayerId)
+                broken = StructureGraph.TotalBrokenPieces
             }, dt);
             if (SinceEnd == 0)
             {
-                Held = Ended == Result.Lost ? 0 : HighWater.HoldBack(EndedWith);
                 Style = Ended == Result.Lost ? 0 : Match.Style(player.PlayerId, EndedWith);
             }
             if (Best == best) return;

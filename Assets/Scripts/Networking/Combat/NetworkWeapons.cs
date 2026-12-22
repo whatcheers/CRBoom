@@ -81,7 +81,7 @@ namespace CedarRally
         }
         public static bool CanMount(Player p)
         {
-            if (HighWater.Active || Match.Active || p.Dead) return false;
+            if (Match.Active || p.Dead) return false;
             var gun = Player.Instance ? Player.Instance.Gun : null;
             if (!gun || Vector3.Distance(p.Position, gun.transform.position) >= 5.2f) return false;
             foreach (var other in PlayerRegistry.ConnectedPlayers)
@@ -215,7 +215,7 @@ namespace CedarRally
             if (net.IsServer)
             {
                 var player = PlayerRegistry.LookupPlayer(sender);
-                if (!player || player.Eliminated || !player.Loadout || !float.IsFinite(p.at.sqrMagnitude) || !float.IsFinite(p.origin.sqrMagnitude))
+                if (!player || !player.Loadout || !float.IsFinite(p.at.sqrMagnitude) || !float.IsFinite(p.origin.sqrMagnitude))
                 {
                     if (exercising) Debug.Log($"CRNET combat reject invalid player/loadout sender={sender} op={p.action}");
                     return;

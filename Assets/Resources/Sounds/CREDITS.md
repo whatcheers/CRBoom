@@ -20,6 +20,4 @@ Every clip except knocked-over.ogg is a real recording released under [CC0](http
 
 knocked-over.ogg is Hillary Clinton's "I'm just chilling in Cedar Rapids" Vine (2015), cut from [this upload](https://www.youtube.com/watch?v=Kf-Wo58yawQ). It is not from Freesound and not covered by the CC0 statement above.
 
-High Water uses [air raid sirens](https://freesound.org/people/nsstudios/sounds/351512/) by nsstudios (CC0), saved as flood-siren.mp3.
-
-High Water plays [Howard Dean Scream](https://www.myinstants.com/en/instant/howard-dean-scream-77142/) on drowning (Resources/DeanScream.wav). Redistribution rights unverified.
+The splat after a long fall plays [Howard Dean Scream](https://www.myinstants.com/en/instant/howard-dean-scream-77142/) (Resources/DeanScream.wav). Redistribution rights unverified.
