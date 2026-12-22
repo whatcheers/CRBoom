@@ -292,7 +292,7 @@ namespace CedarRally
             bool hosted = SessionManager.IsReplica;                               // the host says when he is hit and when he gets up
             if (player.Now == Player.State.OnFoot && !hosted) LookForHits();
             if (player.Now != Player.State.Down) { ReleaseLatch(false); canLatch = false; return; }
-            if (!hosted && (walk.FellOutOfWorld(Pelvis.position) || walk.InRiver(Pelvis.position))) { GetUp(walk.Safe); return; }
+            if (!hosted && (walk.FellOutOfWorld(Pelvis.position) || walk.InRiver(Pelvis.position))) { if (!player.Dead) GetUp(walk.Safe); return; }
             if (UpdateLatch(!player.Flying && player.Command.Climb))
             {
                 ragdollPeakY = Pelvis.position.y;
@@ -338,13 +338,13 @@ namespace CedarRally
             {
                 // Give the impact and roll time to play out even after a long fall.
                 downSince = Time.time;
-                if (!player.Flying) SteerAir(player.Command.Move);
+                if (!player.Flying) SteerAir(player.Command.Move, player.Command.Run);
                 return;
             }
-            if (!hosted && down > AtLeast && (Time.time - stillSince > StillFor || down > AtMost)) GetUp(StandingRoom(Pelvis.position));
+            if (!hosted && !player.Dead && down > AtLeast && (Time.time - stillSince > StillFor || down > AtMost)) GetUp(StandingRoom(Pelvis.position));
         }
 
-        void SteerAir(Vector2 input)
+        void SteerAir(Vector2 input, bool boost)
         {
             if (input.sqrMagnitude < .001f) return;
             Vector3 direction = Quaternion.Euler(0, view.Yaw, 0) * new Vector3(input.x, 0, input.y).normalized;
@@ -357,7 +357,7 @@ namespace CedarRally
             }
             // Preserve blast momentum. Only limit how much speed the player can add.
             float speed = Vector3.Dot(momentum, direction) / mass;
-            float acceleration = Mathf.Clamp((12f - speed) / Time.fixedDeltaTime, 0, 10f);
+            float acceleration = Mathf.Clamp(((boost ? 18f : 12f) - speed) / Time.fixedDeltaTime, 0, boost ? 16f : 10f);
             foreach (var part in parts)
                 part.AddForce(direction * acceleration, ForceMode.Acceleration);
 
@@ -374,6 +374,7 @@ namespace CedarRally
         // Cars, rubble and anything else that comes at him fast enough
         void LookForHits()
         {
+            if (Match.SafeLeft(player.PlayerId) > 0) return;
             Vector3 feet = transform.position, middle = feet + Vector3.up * .95f;
             int count = Physics.OverlapCapsuleNonAlloc(feet + Vector3.up * .5f, feet + Vector3.up * 1.8f, .5f, touching, Player.World, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < count; i++)
@@ -387,6 +388,7 @@ namespace CedarRally
                 var car = other.GetComponent<RallyCar>();
                 if (walk.RocketJumping && !car) continue;
                 float share = other.mass / (other.mass + 80);                     // a small piece hardly moves him, a car takes him along
+                Match.Struck(player, car, speed, share);
                 player.Knock(Vector3.ClampMagnitude(at * share + Vector3.up * Mathf.Min(4, speed * .25f), 25), car);
                 return;
             }

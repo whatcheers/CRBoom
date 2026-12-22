@@ -311,6 +311,7 @@ public static class FallSplatCheck
             tempWaterHost = new GameObject("TempHighWater");
             var hw = tempWaterHost.AddComponent<HighWater>();
             typeof(HighWater).GetField("current", StaticPrivate).SetValue(null, hw);
+            typeof(HighWater).GetField("begun", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(hw, true);
             typeof(HighWater).GetProperty("Height", BindingFlags.Static | BindingFlags.Public).SetValue(null, 2f);
 
             bool splatWater = UprightDrop(25f, 0.02f, out bool screamWater, out _);

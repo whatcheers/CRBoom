@@ -109,6 +109,7 @@ namespace AlliantTower.EditorTools
             result.subMeshCount = triangles.Length;
             for (int s = 0; s < triangles.Length; s++) result.SetTriangles(triangles[s], s, false);
             result.RecalculateBounds();
+            result.RecalculateUVDistributionMetric(0);                            // for texture streaming
             return result;
         }
 

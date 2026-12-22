@@ -35,7 +35,6 @@ namespace CedarRally
             alarm.clip = Resources.Load<AudioClip>("Sounds/flood-siren");
             alarm.volume = .65f;
             deanScream = Resources.Load<AudioClip>("DeanScream");
-            if (alarm.clip && HighWater.Elapsed < 12) alarm.Play();
             var shader = Shader.Find("Standard");
             orange = new Material(shader){color=new Color(1,.21f,.025f)};
             white = new Material(shader){color=Color.white};
@@ -69,6 +68,14 @@ namespace CedarRally
         void Update()
         {
             float t = HighWater.Elapsed;
+            bool flooding = HighWater.Active;
+            water.gameObject.SetActive(flooding);
+            if (flooding && !sounded)
+            {
+                sounded = true;
+                if (alarm.clip && t < 12) alarm.Play();
+            }
+            if (HighWater.Finished && Time.time - endTime > 1 && !GameMenu.Open && Input.GetKeyDown(KeyCode.Return)) SessionManager.Again();
             water.position = Vector3.up*HighWater.Height;
             if (t>12 && alarm.clip)
             {
@@ -90,6 +97,7 @@ namespace CedarRally
             ladder.localScale = new Vector3(1,Mathf.InverseLerp(357,360,t)*(1-depart),1);
         }
         float endTime;
+        bool sounded;
 
         void OnDestroy()
         {
@@ -107,35 +115,84 @@ namespace CedarRally
             GUI.Label(box,text,label);
         }
 
+        // How many, the set of five, the water and the time left
+        void Goal(Rect box, ulong id, float t, Rooftops roofs)
+        {
+            GameHUD.DrawRect(box,Ink);
+            GameHUD.DrawRect(new Rect(box.x,box.y,4,box.height),Amber);
+            big ??= new GUIStyle(label){fontSize=24,alignment=TextAnchor.MiddleLeft};
+            small ??= new GUIStyle(label){fontSize=12,wordWrap=false,alignment=TextAnchor.MiddleLeft};
+            big.normal.textColor = Color.white;
+            string team = SessionManager.Online ? $"   TEAM {HighWater.TeamGot}" : HighWater.Best>0 ? $"   BEST {HighWater.Best}" : "";
+            GUI.Label(new Rect(box.x+16,box.y+4,260,30),$"SEASONS  {HighWater.Got(id)}",big);
+            small.normal.textColor = new Color(.64f,.71f,.8f);
+            GUI.Label(new Rect(box.x+178,box.y+8,110,24),team,small);
+            int set = HighWater.Set(id);
+            for(int i=0;i<Rooftops.Seasons;i++)
+            {
+                var c = Rooftops.Colors[i];
+                bool have = (set & 1<<i)!=0;
+                var pip = new Rect(box.xMax-96+i*17,box.y+13,13,13);
+                GameHUD.DrawRect(pip,have?c:new Color(c.r,c.g,c.b,.16f));
+                if (!have) GameHUD.DrawOutline(pip,new Color(c.r,c.g,c.b,.7f),1);
+            }
+            string line;
+            if (!HighWater.Active) line = $"{roofs.Left:N0} rooftops. Take one and the flood starts.";
+            else
+            {
+                int s = Mathf.Max(0,Mathf.CeilToInt((t<300?300:t<360?360:390)-t));
+                string water = HighWater.Held>0 && t>=30 && t<300 ? $"WATER HELD {HighWater.Held:0} s" : HighWater.Height<0 ? "WATER RISING" : $"WATER {HighWater.Height:0.0} m";
+                line = $"{water}  |  {roofs.Left:N0} LEFT  |  {(t<300?"HELICOPTER":t<360?"BOARD IN":"LEAVES IN")} {s/60}:{s%60:00}";
+            }
+            small.normal.textColor = HighWater.Held>0 ? new Color(.22f,.85f,.75f) : HighWater.Active ? Amber : Color.white;
+            GUI.Label(new Rect(box.x+16,box.y+36,box.width-20,20),line,small);
+        }
+        GUIStyle big, small;
+        static readonly Color Green = new Color(.32f,.86f,.46f);
+
+        void Pointer(Camera cam, Vector3 at, string name, Color color, float w, float h)
+        {
+            var p = cam.WorldToViewportPoint(at);
+            float x = p.z>0?p.x:(p.x>.5f?0:1);
+            float distance = Vector3.Distance(cam.transform.position,at);
+            Banner(Mathf.Clamp(x*w,95,w-95),Mathf.Clamp((1-p.y)*h-46,190,h-130),$"{name}   {distance:0} m",color,184);
+        }
+
         void OnGUI()
         {
-            if (GameMenu.Open || GameHUD.MapOpen || !GameHUD.HudVisible) return;
+            if (GameMenu.Open || GameHUD.MapOpen || !GameHUD.HudVisible || Event.current.type != EventType.Repaint) return;
             var old = GUI.matrix;
             float scale = GameMenu.ScaleGUI(), w = Screen.width/scale, h = Screen.height/scale;
             label ??= new GUIStyle(GUI.skin.label){fontSize=16,fontStyle=FontStyle.Bold,alignment=TextAnchor.MiddleCenter};
             var cam = Camera.main;
-            if (cam && cam.transform.position.y < HighWater.Height)
+            if (cam && HighWater.Active && cam.transform.position.y < HighWater.Height)
                 GameHUD.DrawRect(new Rect(0,0,w,h),new Color(.01f,.21f,.25f,.65f));
+            var roofs = HighWater.Roofs;
+            if (!roofs || !roofs.Ready) { GUI.matrix = old; return; }
             var id = FloodPlayers.LocalId;
             byte state = HighWater.Status(id);
             float t = HighWater.Elapsed;
-            int seconds = Mathf.Max(0,Mathf.CeilToInt((t<300?300:t<360?360:390)-t));
-            string phase = t<300?"ROOF REVEAL":t<360?"RESCUE INBOUND":"BOARD NOW";
-            Banner(w/2,82,$"{phase}   {seconds/60}:{seconds%60:00}     |     WATER   {HighWater.Height:0.0} m",Amber);
+            Goal(new Rect(w/2-200,80,400,62), id, t, roofs);
             if (HighWater.Finished)
-                Banner(w/2,h*.38f,$"{(state==2?"RESCUED":state==1?"DROWNED":"LEFT BEHIND")}     |     {HighWater.Rescued} / {HighWater.Total} SAVED",Amber);
+            {
+                Banner(w/2,h*.34f,$"{(state==2?"RESCUED":state==1?"DROWNED":"LEFT BEHIND")}     |     {HighWater.Rescued} / {HighWater.Total} GOT OUT",Amber,460);
+                Banner(w/2,h*.34f+38,(state==2?$"YOU KEEP ALL {HighWater.Got(id)}":$"YOU KEEP HALF: {HighWater.Kept(id)} OF {HighWater.Got(id)}")
+                    +(HighWater.NewBest?"     NEW BEST":$"     BEST {HighWater.Best}"),HighWater.NewBest?Green:Color.white,460);
+                Banner(w/2,h*.34f+76,SessionManager.CanRestart?"[ENTER]   PLAY AGAIN":"WAITING FOR THE HOST TO RESTART",Color.cyan,460);
+            }
             else if (state!=0)
-                Banner(w/2,115,state==1?"DROWNED   /   SPECTATING":"RESCUED   /   SPECTATING",Color.white);
+                Banner(w/2,150,state==1?"DROWNED   /   SPECTATING":"RESCUED   /   SPECTATING",Color.white);
             else if (HighWater.Wet(id)>0)
                 Banner(w/2,h*.64f,$"GRAB A WALL OR ROCKET JUMP    {Mathf.Max(0,2-HighWater.Wet(id)):0.0} s",new Color(1,.38f,.24f));
-            else if (t<10)
-                Banner(w/2,115,"FLOOD WARNING   /   SEEK HIGH GROUND",Color.white);
-            if (cam && HighWater.Roof!=Vector3.zero && !HighWater.Finished)
+            else if (HighWater.Active && t<10)
+                Banner(w/2,150,"THE FLOOD HAS STARTED   /   STAY ABOVE THE WATER",Color.white,460);
+            if (cam && !HighWater.Finished && state==0)
             {
-                var p = cam.WorldToViewportPoint(HighWater.Roof + Vector3.up*3);
-                float x = p.z>0?p.x:(p.x>.5f?0:1);
-                float distance = Vector3.Distance(cam.transform.position,HighWater.Roof);
-                Banner(Mathf.Clamp(x*w,85,w-85),Mathf.Clamp((1-p.y)*h,155,h-100),$"RESCUE   {distance:0} m",Color.cyan,164);
+                bool leave = HighWater.Roof!=Vector3.zero;
+                if (leave) Pointer(cam,HighWater.Roof + Vector3.up*3,"HELICOPTER",Color.cyan,w,h);
+                int n = roofs.Nearest;
+                var me = Player.Instance;
+                if (n>=0 && t<360 && me && !me.Flying) Pointer(cam,roofs.At(n),Rooftops.Names[Rooftops.Season(n)],Rooftops.Colors[Rooftops.Season(n)],w,h);
             }
             GUI.matrix = old;
         }

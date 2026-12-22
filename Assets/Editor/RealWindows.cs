@@ -62,6 +62,29 @@ namespace AlliantTower.EditorTools
             return probe;
         }
 
+        /// <summary>
+        /// Texture streaming picks a size from how large the texture lies on each mesh. Imported models know that. Meshes made
+        /// by script say 1 until they are measured, and their walls would stay blurred.
+        /// </summary>
+        static void MeasureTextures()
+        {
+            int measured = 0, total = 0;
+            var seen = new HashSet<Mesh>();
+            foreach (var r in Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Include))
+            {
+                if (!r.TryGetComponent(out MeshFilter f) || !f.sharedMesh || !seen.Add(f.sharedMesh)) continue;
+                if (!r.sharedMaterials.Any(m => m && m.name.StartsWith("Facade_"))) continue;
+                total++;
+                if (!Mathf.Approximately(f.sharedMesh.GetUVDistributionMetric(0), 1)) continue;
+                f.sharedMesh.RecalculateUVDistributionMetric(0);
+                EditorUtility.SetDirty(f.sharedMesh);
+                measured++;
+            }
+            if (measured > 0) AssetDatabase.SaveAssets();
+            var values = seen.Where(m => m).Select(m => m.GetUVDistributionMetric(0)).OrderBy(x => x).ToArray();
+            Debug.Log($"Texture streaming: {total} facade meshes, {measured} measured now, middle value {values[values.Length / 2]:F0}");
+        }
+
         /// <summary>Builds the game with real windows. They go on a copy, so the saved scene keeps its painted ones.</summary>
         public static bool Build(string exe, string sourceScene = DowntownSceneBuilder.ScenePath)
         {
@@ -71,6 +94,7 @@ namespace AlliantTower.EditorTools
             const string temp = RealRooms.Folder + "/DowntownWalk.unity";
             CedarRally.EditorTools.NetworkCarSpawns.Prepare(sourceScene, temp);    // eight cars, one per player
             Apply(Downtown());
+            MeasureTextures();
             EditorSceneManager.SaveScene(scene, temp, true);
             try
             {

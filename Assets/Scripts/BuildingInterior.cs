@@ -124,8 +124,7 @@ namespace AlliantTower
                         t.Add(k);
                     }
                 if (t.Count == 0) return null;
-                var mesh = new Mesh { name = from.name, indexFormat = v.Count > 65000 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16 };
-                mesh.SetVertices(v); mesh.SetNormals(n); mesh.SetColors(c); mesh.SetUVs(0, u); mesh.SetTriangles(t, 0);
+                var mesh = RoomMesh.Build(from.name, v, n, c, u, t);
                 var go = new GameObject(from.name);
                 go.SetActive(false);
                 go.transform.SetParent(parent, false);

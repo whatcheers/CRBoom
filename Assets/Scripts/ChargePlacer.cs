@@ -26,7 +26,6 @@ namespace AlliantTower
         {
             Instance = this;
             fly = cam.GetComponentInParent<FlyCamera>();
-            QualitySettings.shadowDistance = 500f;
             Time.maximumDeltaTime = .1f;                                          // slow down instead of spiralling when physics gets heavy
         }
 
@@ -85,6 +84,7 @@ namespace AlliantTower
             go.transform.localScale = new Vector3(.9f, .9f, .4f);
             go.transform.SetParent(hit.transform, true);                          // rides along if its piece comes loose
             var charge = go.AddComponent<Explosive>();
+            charge.By = owner;
             charges.Add(charge);
             NetworkWeapons.TrackShot(go.transform, owner, true);
             foreach (var near in Physics.OverlapSphere(go.transform.position, charge.radius))

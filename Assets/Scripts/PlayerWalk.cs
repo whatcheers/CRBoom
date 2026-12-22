@@ -12,6 +12,8 @@ namespace CedarRally
         const float VoidY = -50f;                                                 // below any ground or riverbed in the city
 
         public float walkSpeed = 1.9f, runSpeed = 6f, jumpSpeed = 4.65f, turnSpeed = 14f;
+        [Tooltip("With Shift held. runSpeed is the usual speed, walkSpeed only shapes the gait.")]
+        public float boostSpeed = 9.5f, climbSpeed = 2.4f, climbBoost = 3.8f;
         [Tooltip("Metres covered by a full left/right gait cycle.")]
         public float walkStride = 1.45f, runStride = 3.25f;
 
@@ -39,6 +41,8 @@ namespace CedarRally
         float jumpBuffer;
         Vector3 rocketImpulse;
         bool rocketFlight;
+        /// <summary>Rocket jumps so far, counting each blast.</summary>
+        public int RocketJumps { get; private set; }
         // Physics can detect flying debris before the next movement tick consumes the boost.
         public bool RocketJumping => rocketFlight || rocketImpulse.sqrMagnitude > 0;
         Vector3 travel;
@@ -160,7 +164,7 @@ namespace CedarRally
         }
 
         // Queue until after the ground/jump decision so either script order adds to a jump.
-        public bool RocketJump(Vector3 centre, float radius, float speed)
+        public bool RocketJump(Vector3 centre, float radius, float speed, bool own = true)
         {
             if (!body.enabled || !player.Aiming || speed <= 0) return false;
             Vector3 away = transform.position + Vector3.up - centre;
@@ -169,6 +173,7 @@ namespace CedarRally
             float strength = speed * (1 - Mathf.InverseLerp(1, radius, distance));
             away.y = Mathf.Max(.35f, away.y);
             rocketImpulse += (away.normalized + Vector3.up * .25f).normalized * strength;
+            if (own) RocketJumps++;
             return true;
         }
 
@@ -189,6 +194,23 @@ namespace CedarRally
             PeakAirY = at.y;
         }
 
+        /// <summary>Somewhere to pull himself up to from here: behind the top of the wall, or on it if it is too thin to stand behind.</summary>
+        internal static bool Ledge(Vector3 feet, Vector3 wall, Vector3 forward, out Vector3 top)
+        {
+            foreach (float far in new[] { Radius + .12f, .1f })
+            {
+                Vector3 probe = wall + forward * far;
+                probe.y = feet.y + 1.15f;
+                if (!Player.Ground(probe, .95f, out top) || !PlayableArea.Contains(top) || !Player.Clear(top + Vector3.up * .06f)) continue;
+                // A parapet can stand between him and the roof behind it
+                Vector3 from = new(feet.x, top.y + .06f, feet.z), across = top + Vector3.up * .06f - from;
+                if (!Physics.CapsuleCast(from + Vector3.up * (Radius + .15f), from + Vector3.up * (Height - Radius), Radius - .02f, across.normalized, across.magnitude,
+                    Player.World, QueryTriggerInteraction.Ignore)) return true;
+            }
+            top = default;
+            return false;
+        }
+
         bool TryClimb(float dt, Vector3 forward, bool requested)
         {
             if (!requested || !player.Aiming || RocketJumping || GetComponent<PlayerRagdoll>().Rising) return false;
@@ -207,15 +229,12 @@ namespace CedarRally
                 if (facing.sqrMagnitude > .0001f) climbDir = facing.normalized;
             }
 
-            Vector3 step = up * (2.4f * dt);
+            Vector3 step = up * ((run ? climbBoost : climbSpeed) * dt);
             if (!ledge.HasValue)
             {
                 if (!Wall(1f, climbDir, out var wall) && !Wall(.38f, climbDir, out wall)) return false;
                 climbDir = Vector3.ProjectOnPlane(-wall.normal, up).normalized;
-                Vector3 probe = wall.point + climbDir * (Radius + .12f);
-                probe.y = feet.y + 1.15f;
-                if (Player.Ground(probe, .95f, out var top) && PlayableArea.Contains(top)
-                    && Player.Clear(top + up * .06f)) ledge = top;
+                if (Ledge(feet, wall.point, climbDir, out var top)) ledge = top;
                 else step += climbDir * Mathf.Clamp(wall.distance - Radius - .02f, 0, dt);
             }
             if (ledge.HasValue)
@@ -247,11 +266,11 @@ namespace CedarRally
             if (CanTumble) player.Knock(velocity + rocketImpulse, voluntary: true);
         }
 
-        // Coast without input. Keep launch speed, but don't build speed by strafing.
-        internal static Vector3 SteerAir(Vector3 flat, Vector3 input, float dt)
+        // Coast without input. Keep launch speed, but don't build speed by strafing. The boost pushes harder and allows more.
+        internal static Vector3 SteerAir(Vector3 flat, Vector3 input, float dt, float most = 6f)
         {
-            float limit = Mathf.Max(6f, flat.magnitude);
-            return Vector3.ClampMagnitude(flat + Vector3.ClampMagnitude(input, 1f) * (13f * dt), limit);
+            float limit = Mathf.Max(most, flat.magnitude);
+            return Vector3.ClampMagnitude(flat + Vector3.ClampMagnitude(input, 1f) * (13f / 6f * most * dt), limit);
         }
 
         void Walk(float dt)
@@ -271,14 +290,14 @@ namespace CedarRally
                 airTracked = false;
             }
             Vector2 want = Vector2.ClampMagnitude(move, 1);
-            float maxSpeed = (run ? runSpeed : walkSpeed) * (wading ? 0.65f : 1f);
+            float maxSpeed = (run ? boostSpeed : runSpeed) * (wading ? 0.65f : 1f);
             Vector3 input = Quaternion.Euler(0, view.Yaw, 0) * new Vector3(want.x, 0, want.y);
             Vector3 go = input * maxSpeed;
             bool ground = body.isGrounded;
             Vector3 flat = new Vector3(velocity.x, 0, velocity.z);
             if (ground || wading)
                 flat = Vector3.MoveTowards(flat, go, runSpeed / (want.sqrMagnitude > 0 ? .25f : .18f) * dt);
-            else flat = SteerAir(flat, input, dt);
+            else flat = SteerAir(flat, input, dt, run ? boostSpeed : runSpeed);
             float fall = velocity.y;
             jumpBuffer = jump ? .12f : Mathf.Max(0, jumpBuffer - dt);
             if (jumpBuffer > 0 && air < .1f)

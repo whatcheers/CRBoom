@@ -151,7 +151,7 @@ namespace CedarRally
                 sprint = Mathf.Lerp(sprint, Mathf.InverseLerp(walkSpeed, runSpeed, pace), ease);
                 flight = Mathf.MoveTowards(flight, air > .085f ? 1 : 0, dt * 10);
                 landing = Mathf.MoveTowards(landing, 0, dt * 2.7f);
-                float stride = Mathf.Lerp(walkStride, runStride, sprint);
+                float stride = Stride;
                 float cadence = Mathf.Max(pace / stride, Mathf.Abs(pivot) * 1.8f);
                 phase = Mathf.Repeat(phase + cadence * dt * (1 - flight), 1);
                 sway = Mathf.Lerp(sway, lean.z + landing - flight * .5f, 1 - Mathf.Exp(-7 * dt));
@@ -327,6 +327,9 @@ namespace CedarRally
             }
         }
 
+        // Boosting takes longer steps as well as quicker ones
+        float Stride => Mathf.Lerp(walkStride, runStride, sprint) * Mathf.Sqrt(Mathf.Max(1, pace / runSpeed));
+
         void PlaceFoot(Limb leg, int side, float cycle, float dt)
         {
             // Each support interval traverses exactly the distance covered by the controller.
@@ -335,7 +338,7 @@ namespace CedarRally
             float swing = Mathf.InverseLerp(support, 1, cycle);
             float lift = Mathf.Sin(Mathf.PI * swing);
             float drive = stance ? .5f - cycle / support : Mathf.SmoothStep(-.5f, .5f, swing);
-            float stride = Mathf.Lerp(walkStride, runStride, sprint);
+            float stride = Stride;
             Vector3 offset = direction * (drive * stride * support * effort);
             offset.y = lift * (effort * (.13f + .22f * sprint) + .09f * Mathf.Abs(pivot));
             offset.x += side * ((aimYaw.HasValue ? .09f : .018f) + lift * .04f * effort);

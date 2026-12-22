@@ -600,7 +600,7 @@ namespace AlliantTower
         void OnGUI()
         {
             if (suppressOverlayForScreenshot) return;
-            if (GameMenu.Open || GameHUD.MapOpen) return;
+            if (GameMenu.Open || GameHUD.MapOpen || CedarRally.MatchOverview.Active) return;
 
             EnsureStyles();
             float scale = GameMenu.ScaleGUI();

@@ -360,7 +360,7 @@ namespace CedarRally
             {
                 // His own tumble runs ahead of the host. Give the host time to agree before standing him up again.
                 if (p.IsLocal && previousMode != Player.State.Down && rag.SinceFall < 1) return;
-                if (p.IsLocal) rag.GetUp(s.at);
+                if (p.IsLocal && (s.at - p.Position).sqrMagnitude < 100) rag.GetUp(s.at);   // farther: he died and came back elsewhere
                 else
                 {
                     rag.ResetStanding();

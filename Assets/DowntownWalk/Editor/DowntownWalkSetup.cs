@@ -47,6 +47,7 @@ public class DowntownWalkImport : AssetPostprocessor
         ti.maxTextureSize = 4096;
         ti.npotScale = TextureImporterNPOTScale.None;
         if (n.EndsWith("_MetallicSmoothness")) ti.sRGBTexture = false;
+        if (n.StartsWith("Facade_")) ti.streamingMipmaps = true;   // full size only near the camera
         if (n.StartsWith("Palette_"))
         {
             ti.filterMode = FilterMode.Point;

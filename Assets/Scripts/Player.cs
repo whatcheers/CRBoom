@@ -21,6 +21,9 @@ namespace CedarRally
         public PlayerCommand Command { get; private set; }
         uint sequence;
         internal bool Replica;
+        /// <summary>The computer is playing this one.</summary>
+        internal BotBrain Brain => brain ? brain : brain = GetComponent<BotBrain>();
+        BotBrain brain;
         internal static Player Template;
         readonly PlayerCommandBuffer pending = new();
         bool consumingCommands;
@@ -60,6 +63,8 @@ namespace CedarRally
         public RallyCar NearCar => near;
         public RallyCar[] AllCars => cars;
         internal bool Eliminated => HighWater.Active && HighWater.Status(PlayerId) != 0;
+        /// <summary>Killed, and waiting to come back.</summary>
+        internal bool Dead => Match.Dead(PlayerId);
         float? outTime;
         internal float OutSeconds => Time.time - (outTime ?? Time.time);
         public bool Aiming => !Eliminated && Now == State.OnFoot && !Flying;
@@ -184,7 +189,7 @@ namespace CedarRally
             if (IsLocal)
             {
                 bool blocked = GameMenu.Open || GameHUD.BlocksGameplay;
-                bool locked = keyboard && !blocked && !Flying && Now != State.InCar;
+                bool locked = keyboard && (MatchOverview.Active ? !GameMenu.Open : !blocked && !Flying && Now != State.InCar);
                 Cursor.lockState = locked ? CursorLockMode.Locked : CursorLockMode.None;
                 Cursor.visible = !locked;
                 if (blocked) { pending.Clear(); Simulate(default); return; }
@@ -203,6 +208,7 @@ namespace CedarRally
 
         void Simulate(PlayerCommand command)
         {
+            if (Dead) command = new PlayerCommand { Sequence = command.Sequence, LookDelta = command.LookDelta };
             Command = command;
             if (IsLocal && Now != State.Artillery && Now != State.Splatted && command.ToggleFly) ToggleFly();
             if (!Flying && Now != State.Splatted && command.Use && !NetworkPlayer.Client) UseCar();
@@ -425,6 +431,7 @@ namespace CedarRally
             transform.position = groundPoint;
             walk.StartSplat(SplatNormal);
             PlaySplatEffects(groundPoint, SplatNormal);
+            Match.Fell(this);
         }
 
         void PlaySplatEffects(Vector3 groundPoint, Vector3 groundNormal)
@@ -448,7 +455,7 @@ namespace CedarRally
             }
             if (Now != State.Splatted) return;
             splatElapsed += dt;
-            if (!Replica && !SessionManager.IsReplica && splatElapsed >= SplatDuration) RecoverFromSplat();
+            if (!Replica && !SessionManager.IsReplica && splatElapsed >= SplatDuration && !Dead) RecoverFromSplat();
         }
 
         internal void RecoverFromSplat(Vector3? explicitStandAt = null)
@@ -512,6 +519,48 @@ namespace CedarRally
             walk.Place(feet, Vector3.zero);
         }
 
+        /// <summary>Out of health: falls where he is, thrown out if he was driving. Match brings him back.</summary>
+        internal void Die()
+        {
+            if (Now == State.Artillery) LeaveGun();
+            if (Now == State.InCar)
+            {
+                Vector3 speed = Car.GetComponent<Rigidbody>().linearVelocity, above = Car.transform.position + Vector3.up * 1.8f;
+                Car.occupied = Car.playerControl = false;
+                SetSeat(null);
+                walk.Place(above, Vector3.zero);
+                Knock(speed + Vector3.up * 5);
+            }
+            else if (Now != State.Down && Now != State.Splatted) Knock(walk.Velocity + Vector3.up * 2);
+        }
+
+        /// <summary>On his feet at a fresh spot, whatever he was doing.</summary>
+        internal void Respawn(Vector3 at, float yaw)
+        {
+            if (Flying)
+            {
+                if (IsLocal) ToggleFly();
+                else SetFlight(false, at);
+            }
+            if (Now == State.Artillery) LeaveGun();
+            if (Now == State.InCar) { Car.occupied = Car.playerControl = false; SetSeat(null); }
+            if (Now == State.Down || ragdoll.Rising) ragdoll.ResetStanding();
+            if (Now == State.Splatted) { walk.ResetSplatPose(); StopFallScream(); splatElapsed = 0; }
+            if (Now == State.GettingIn) walk.Stop();
+            Now = State.OnFoot;
+            transform.rotation = Quaternion.Euler(0, yaw, 0);
+            walk.Place(at, Vector3.zero, at);
+            shoulder.Face(yaw);
+            Apply();
+        }
+
+        /// <summary>Too weak to knock him over: only pushed along, on his feet.</summary>
+        internal void Shove(Vector3 centre, float radius, float speed)
+        {
+            if (Now != State.OnFoot) Blast(centre, radius, speed);
+            else walk.RocketJump(centre, radius, speed * .6f, false);
+        }
+
         /// <summary>An explosion went off.</summary>
         public void Blast(Vector3 centre, float radius, float speed)
         {
@@ -536,7 +585,7 @@ namespace CedarRally
                 var hit = struck[i];
                 if (hit.distance >= distance) continue;
                 var person = hit.collider.GetComponentInParent<Player>();
-                if (!person || person == shooter) continue;
+                if (!person || person == shooter || person.Dead) continue;
                 Vector3 at = from + way * hit.distance, body = hit.collider.ClosestPoint(at);
                 if (Vector3.Dot(body - from, way) < 0) continue;                  // beside the start, but already passed
                 if (Physics.Linecast(at, body, World, QueryTriggerInteraction.Ignore)) continue;

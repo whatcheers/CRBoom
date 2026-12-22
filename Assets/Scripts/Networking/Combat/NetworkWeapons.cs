@@ -81,7 +81,7 @@ namespace CedarRally
         }
         public static bool CanMount(Player p)
         {
-            if (HighWater.Active) return false;
+            if (HighWater.Active || Match.Active || p.Dead) return false;
             var gun = Player.Instance ? Player.Instance.Gun : null;
             if (!gun || Vector3.Distance(p.Position, gun.transform.position) >= 5.2f) return false;
             foreach (var other in PlayerRegistry.ConnectedPlayers)

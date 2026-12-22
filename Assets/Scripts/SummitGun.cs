@@ -20,7 +20,7 @@ namespace CedarRally
         Transform yaw, pitch, recoil, muzzle;
         Vector3 Eye => pitch.position - yaw.right * .85f + Vector3.up * .55f;
         Quaternion sight;
-        float refreshAt, previousShadowDistance;
+        float refreshAt;
         bool previousMSAA;
         readonly SummitPanorama panorama = new();
         void OnDestroy() => panorama.Release();
@@ -88,8 +88,7 @@ namespace CedarRally
             }
             previousMSAA = lens.allowMSAA;
             lens.allowMSAA = false;
-            previousShadowDistance = QualitySettings.shadowDistance;
-            QualitySettings.shadowDistance = Mathf.Min(previousShadowDistance, 125);
+            QualitySettings.shadowDistance = Mathf.Min(QualitySettings.shadowDistance, 125);
             normalFov = lens.fieldOfView;
             Aim(0, 0);
         }
@@ -98,7 +97,7 @@ namespace CedarRally
         {
             Zoomed = false;
             lens.fieldOfView = normalFov;
-            QualitySettings.shadowDistance = previousShadowDistance;
+            QualitySettings.shadowDistance = GraphicsPreset.ShadowDistance;   // the preset may have changed meanwhile
             lens.allowMSAA = previousMSAA;
             panorama.Release();
             SetTrim(false);

@@ -122,6 +122,7 @@ namespace AlliantTower
             int i = 0;
             foreach (var t in tris.Values) m.SetTriangles(t, i++);
             m.RecalculateBounds();
+            if (!coloured) m.RecalculateUVDistributionMetric(0);                  // texture streaming needs to know how large the texture is on the wall
             return m;
         }
     }

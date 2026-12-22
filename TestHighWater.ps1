@@ -1,4 +1,4 @@
-param([switch]$Build)
+param([switch]$Build, [string]$Exe = 'Build/HighWater/CRBoom.exe')
 $ErrorActionPreference='Stop'
 Set-Location "$PSScriptRoot"
 $folder = (New-Item -ItemType Directory -Force Build/HighWaterLogs).FullName
@@ -16,7 +16,7 @@ $players = @{}
 function Start-FloodProbe($role,$options) {
     $file="$folder/$role.log"
     Set-Content -Path $file -Value ''
-    $players[$role]=Start-Process Build/HighWater/CRBoom.exe -WindowStyle Hidden -PassThru -ArgumentList "-batchmode -crFloodExercise $options -logFile `"$file`""
+    $players[$role]=Start-Process $Exe -WindowStyle Hidden -PassThru -ArgumentList "-batchmode -crFloodExercise $options -logFile `"$file`""
 }
 function Wait-FloodProbe($role) {
     $proc=$players[$role]
@@ -25,9 +25,9 @@ function Wait-FloodProbe($role) {
     if (!$ended -or $proc.ExitCode -or !(Select-String 'HIGH WATER reset PASS' "$folder/$role.log")) { throw "$role failed" }
 }
 try {
-    Start-FloodProbe solo '-crHighWater'
+    Start-FloodProbe solo ''
     Wait-FloodProbe solo
-    Start-FloodProbe server '-crHost -crHighWater'
+    Start-FloodProbe server '-crHost'
     for ($i=0;$i -lt 180;$i++) {
         Start-Sleep -Milliseconds 500
         $ready = Select-String 'host ready on port (\d+)' "$folder/server.log"

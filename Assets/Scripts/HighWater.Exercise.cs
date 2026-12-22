@@ -32,7 +32,7 @@ namespace CedarRally
                 }
                 Debug.Log($"HIGH WATER scenario {scenario++} PASS");
                 due = float.PositiveInfinity;
-                FindAnyObjectByType<SessionManager>().Solo(true);
+                FindAnyObjectByType<SessionManager>().Solo();
                 return;
             }
             if (restarted)
@@ -47,6 +47,9 @@ namespace CedarRally
             {
                 if (Finished)
                 {
+                    bool shared = roofs.WasTaken(5) && !roofs.WasTaken(6);
+                    Debug.Log("HIGH WATER replica Season taken by the host " + (shared ? "PASS" : "FAIL"));
+                    if (!shared) { Application.Quit(1); return; }
                     Debug.Log($"HIGH WATER replica rescued={Rescued}/{Total} at {Roof} water={Height}");
                     restarted = true;
                     due = float.PositiveInfinity;
@@ -61,6 +64,7 @@ namespace CedarRally
             switch (step++)
             {
                 case 0:
+                    valid &= roofs.Take(roofs.At(5), out int taken) && taken == 5;
                     start = SessionManager.Clock - 100;
                     walk.Place(new Vector3(high.x, 0, high.z), Vector3.zero);
                     break;
@@ -100,7 +104,7 @@ namespace CedarRally
                     due = float.PositiveInfinity;
                     var session = FindAnyObjectByType<SessionManager>();
                     if (net) session.TriggerRestart();
-                    else session.Solo(true);
+                    else session.Solo();
                     break;
             }
         }

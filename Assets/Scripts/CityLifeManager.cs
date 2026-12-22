@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using CedarRally;
 using UnityEngine;
+using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
 
 namespace AlliantTower
@@ -112,9 +113,10 @@ namespace AlliantTower
         MaterialPropertyBlock mpb;
 
         // Per-frame bucket lists
-        List<int>[] treeBuckets;
-        List<int>[] propBuckets;
-        List<int>[] glowBuckets;
+        // One set for each way of drawing: seen with a shadow, seen past the reach of shadows, and out of view but throwing a shadow into it
+        const int Passes = 3, ShadowOnly = 2;
+        static readonly ShadowCastingMode[] PassShadows = { ShadowCastingMode.On, ShadowCastingMode.Off, ShadowCastingMode.ShadowsOnly };
+        List<int>[][] treeBuckets, propBuckets, glowBuckets;
 
         ParticleSystem leafPS;
         Material particleMat;
@@ -468,13 +470,19 @@ namespace AlliantTower
             Vector3 camPos = cachedCam.transform.position;
             GeometryUtility.CalculateFrustumPlanes(cachedCam, frustumPlanes);
 
-            for (int i = 0; i < treeBuckets.Length; i++) treeBuckets[i].Clear();
-            for (int i = 0; i < propBuckets.Length; i++) propBuckets[i].Clear();
-            for (int i = 0; i < glowBuckets.Length; i++) glowBuckets[i].Clear();
+            for (int pass = 0; pass < Passes; pass++)
+            {
+                foreach (var list in treeBuckets[pass]) list.Clear();
+                foreach (var list in propBuckets[pass]) list.Clear();
+                foreach (var list in glowBuckets[pass]) list.Clear();
+            }
 
             float treeSq = TreeDrawDist * TreeDrawDist;
             float tallSq = TallPropDrawDist * TallPropDrawDist;
             float smallSq = SmallPropDrawDist * SmallPropDrawDist;
+            var sun = RenderSettings.sun;
+            float shadowReach = sun && sun.shadows != LightShadows.None && QualitySettings.shadows != ShadowQuality.Disable ? QualitySettings.shadowDistance : 0;
+            Vector3 light = sun ? sun.transform.forward : Vector3.down;
 
             for (int c = 0; c < allCells.Count; c++)
             {
@@ -482,13 +490,19 @@ namespace AlliantTower
                 Vector3 diff = cell.Bounds.center - camPos;
                 float dSq = diff.x * diff.x + diff.z * diff.z;
                 if (dSq > treeSq) continue;
-                if (!GeometryUtility.TestPlanesAABB(frustumPlanes, cell.Bounds)) continue;
+                bool shadowed = cell.Bounds.SqrDistance(camPos) < shadowReach * shadowReach;
+                int pass = shadowed ? 0 : 1;
+                if (!GeometryUtility.TestPlanesAABB(frustumPlanes, cell.Bounds))
+                {
+                    if (!shadowed || !GeometryUtility.TestPlanesAABB(frustumPlanes, WithShadow(cell.Bounds, light, shadowReach))) continue;
+                    pass = ShadowOnly;
+                }
 
                 var cTrees = cell.Trees;
                 for (int i = 0; i < cTrees.Count; i++)
                 {
                     int idx = cTrees[i];
-                    if (!trees[idx].Broken) treeBuckets[trees[idx].Arch].Add(idx);
+                    if (!trees[idx].Broken) treeBuckets[pass][trees[idx].Arch].Add(idx);
                 }
 
                 if (dSq <= tallSq)
@@ -501,16 +515,31 @@ namespace AlliantTower
                         ref var p = ref props[idx];
                         if (p.Broken) continue;
                         if (!p.Tall && !drawSmall) continue;
-                        propBuckets[p.MeshKey].Add(idx);
-                        if (p.GlowKey >= 0) glowBuckets[p.GlowKey].Add(idx);
+                        propBuckets[pass][p.MeshKey].Add(idx);
+                        if (p.GlowKey >= 0) glowBuckets[pass][p.GlowKey].Add(idx);
                     }
                 }
             }
 
+            for (int pass = 0; pass < Passes; pass++) DrawCity(treeBuckets[pass], propBuckets[pass], glowBuckets[pass], PassShadows[pass]);
+        }
+
+        // The box and the ground its shadow can fall on
+        static Bounds WithShadow(Bounds b, Vector3 light, float reach)
+        {
+            Vector3 along = light * Mathf.Min(reach, b.size.y / Mathf.Max(.05f, -light.y));
+            Vector3 min = b.min + along, max = b.max + along;
+            b.Encapsulate(min);
+            b.Encapsulate(max);
+            return b;
+        }
+
+        void DrawCity(List<int>[] treeSets, List<int>[] propSets, List<int>[] glowSets, ShadowCastingMode shadows)
+        {
             // Draw instanced trees (trunk + vertex-AO tinted foliage)
             for (int a = 0; a < 4; a++)
             {
-                var list = treeBuckets[a];
+                var list = treeSets[a];
                 int n = list.Count;
                 for (int start = 0; start < n; start += 1023)
                 {
@@ -521,17 +550,17 @@ namespace AlliantTower
                         matBuf[j] = tr.Matrix;
                         colBuf[j] = tr.FoliageColor;
                     }
-                    Graphics.DrawMeshInstanced(treeTrunkMeshes[a], 0, trunkMat, matBuf, batch);
+                    Graphics.DrawMeshInstanced(treeTrunkMeshes[a], 0, trunkMat, matBuf, batch, null, shadows);
                     mpb.Clear();
                     mpb.SetVectorArray("_Color", colBuf);
-                    Graphics.DrawMeshInstanced(treeCanopyMeshes[a], 0, canopyMat, matBuf, batch, mpb);
+                    Graphics.DrawMeshInstanced(treeCanopyMeshes[a], 0, canopyMat, matBuf, batch, mpb, shadows);
                 }
             }
 
             // Draw instanced street props
-            for (int k = 0; k < propBuckets.Length; k++)
+            for (int k = 0; k < propSets.Length; k++)
             {
-                var list = propBuckets[k];
+                var list = propSets[k];
                 int n = list.Count;
                 if (n == 0) continue;
                 bool isSign = (k >= 10 && k <= 21);
@@ -540,8 +569,8 @@ namespace AlliantTower
                 {
                     int batch = Mathf.Min(1023, n - start);
                     for (int j = 0; j < batch; j++) matBuf[j] = props[list[start + j]].Matrix;
-                    Graphics.DrawMeshInstanced(propMeshes[k], 0, propMetalMat, matBuf, batch);
-                    if (signFace) Graphics.DrawMeshInstanced(signFace, 0, signFaceMat, matBuf, batch);
+                    Graphics.DrawMeshInstanced(propMeshes[k], 0, propMetalMat, matBuf, batch, null, shadows);
+                    if (signFace) Graphics.DrawMeshInstanced(signFace, 0, signFaceMat, matBuf, batch, null, shadows);
                 }
             }
 
@@ -552,9 +581,9 @@ namespace AlliantTower
             Material matB = (phase >= 14f && phase < 25f) ? sigGreenMat : (phase >= 25f) ? sigAmberMat : sigRedMat;
             bool flashOn = ((int)(SessionManager.Clock * 2.2f) & 1) == 0;
 
-            for (int g = 0; g < glowBuckets.Length; g++)
+            for (int g = 0; g < glowSets.Length; g++)
             {
-                var list = glowBuckets[g];
+                var list = glowSets[g];
                 int n = list.Count;
                 if (n == 0) continue;
                 if (g == 6 && !flashOn) continue;
@@ -567,7 +596,7 @@ namespace AlliantTower
                 {
                     int batch = Mathf.Min(1023, n - start);
                     for (int j = 0; j < batch; j++) matBuf[j] = props[list[start + j]].Matrix;
-                    Graphics.DrawMeshInstanced(mesh, 0, gm, matBuf, batch);
+                    Graphics.DrawMeshInstanced(mesh, 0, gm, matBuf, batch, null, shadows);
                 }
             }
         }
@@ -989,12 +1018,20 @@ namespace AlliantTower
             glowMeshes = new Mesh[8];
             BuildPropMeshes();
 
-            treeBuckets = new List<int>[4];
-            for (int i = 0; i < 4; i++) treeBuckets[i] = new List<int>(1024);
-            propBuckets = new List<int>[propMeshes.Length];
-            for (int i = 0; i < propBuckets.Length; i++) propBuckets[i] = new List<int>(512);
-            glowBuckets = new List<int>[7];
-            for (int i = 0; i < glowBuckets.Length; i++) glowBuckets[i] = new List<int>(512);
+            treeBuckets = NewSets(4);
+            propBuckets = NewSets(propMeshes.Length);
+            glowBuckets = NewSets(7);
+        }
+
+        static List<int>[][] NewSets(int kinds)
+        {
+            var sets = new List<int>[Passes][];
+            for (int pass = 0; pass < Passes; pass++)
+            {
+                sets[pass] = new List<int>[kinds];
+                for (int i = 0; i < kinds; i++) sets[pass][i] = new List<int>(256);
+            }
+            return sets;
         }
 
         static Material MakeSignalMat(Shader sh, Color col)

@@ -102,7 +102,7 @@ namespace CedarRally
                 return;
             }
             if (onFoot || player.Flying) Aim(onFoot);
-            if (fire && player.IsLocal) Fire();
+            if (fire && (player.IsLocal || player.Brain)) Fire();
             fire = false;
         }
 
@@ -165,6 +165,7 @@ namespace CedarRally
                 ? sight.GetPoint(person) : Target;
             Vector3 way = (target - from).normalized, ray = (target - view.Eye).normalized;
             if (onFoot) launcher.Kick();
+            BotBrain.Bang(from, player);
             if (GameAudio.Instance) GameAudio.Instance.Play(launch, from, 1, Random.Range(.96f, 1.04f), 25);
             if (player.IsLocal && CameraShake.Instance) CameraShake.Instance.Shake(.45f, from);
             if (onFoot && DustEmitter.Instance) DustEmitter.Instance.Backblast(launcher.Back, -launcher.Forward);

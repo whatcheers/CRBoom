@@ -1,8 +1,17 @@
 # High Water
 
-Open the pause menu with Esc and select **High Water** for solo play. Starting a round reloads downtown and clears sandbox damage. Use **Restart Round** to try again or **Return to Sandbox** to leave.
+Put away since 2026-12-21, when the game became a shooter. The code is kept: start the exe with `-crFlood` to play it, alone or as host and client (all need the switch).
 
-For LAN play, open **Multiplayer**, choose **Host, or join by address**, enable **High Water** and select **Host LAN**. Up to eight people can play, including the host. Everyone needs the same build. Join through the server browser. The clock starts when the host enters the city, so restart from **Players & Session** once everyone is connected.
+## Rules
+
+A Season floats over the roof of every building, about 5,500 of them, in five colours for the City of Five Seasons. The city is yours to play in until somebody takes the first one. That starts the flood.
+
+- The water leaves the river after about 45 seconds and climbs to 33 m by 6:30. Low roofs go under first. About 420 roofs stay above it.
+- A Season is gone once the water covers it or the roof under it breaks. Buildings also crack and fail on their own as the water rises.
+- One of each colour makes a set and holds the water for 10 seconds.
+- At 5:00 a helicopter picks a roof. It boards from 6:00 to 6:30. Get out and you keep everything you took. Drown or stay behind and you keep half. The best is saved.
+- Enter starts another round in a fresh city. Online, only the host can. Flying, fast travel and the howitzer are off while the flood is on.
+* Banked runs also hold the water back: 1 s per 100 points, at most 10 s a run and 3 minutes a round, until 5:00.
 
 ## Getting out
 
@@ -16,4 +25,4 @@ For LAN play, open **Multiplayer**, choose **Host, or join by address**, enable 
 
 Run [TestHighWater.ps1](TestHighWater.ps1) with the -Build switch from PowerShell to build and test the standalone game. Omit the switch to reuse the existing test build. The exercise advances the host clock and moves the host rig through water contact, escape, roof selection, collapse, relocation and boarding. A second run connects a local LAN client who stays in the flood. Check the logs under Build/HighWaterLogs.
 
-Use -crHighWater alone for a normal solo launch or pair it with -crHost for a LAN host. The host sends the mode to clients. Reserve -crFloodExercise for automated runs.
+Add `-Exe Build/CRBoom/CRBoom.exe` to test the shipped game. -crFloodExercise is for automated runs: it starts the flood by itself. The LAN run also checks that a Season the host takes is gone for the client.

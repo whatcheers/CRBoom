@@ -8,6 +8,9 @@ namespace AlliantTower
         public float radius = 8f;
         public float damage = 500f;
         public float pushSpeed = 14f;
+        public float hurt = 120f;                                                 // health lost right beside it
+        /// <summary>Who set it off, for the score.</summary>
+        public CedarRally.Player By { get; set; }
 
         const float CarReach = 1.3f, CarPush = .9f;                              // cars are thrown from farther off, but slower than rubble
 
@@ -17,6 +20,11 @@ namespace AlliantTower
         {
             if (CedarRally.SessionManager.IsReplica) { Destroy(gameObject); return; }
             Vector3 center = transform.position;
+            CedarRally.Match.Remember(center, By);
+            // Cover counts as it stood before this blast took it away
+            var exposed = new HashSet<CedarRally.Player>();
+            foreach (var player in CedarRally.PlayerRegistry.ConnectedPlayers)
+                if (player && (CedarRally.Match.Middle(player) - center).sqrMagnitude < radius * radius * 2 && Exposed(player, center)) exposed.Add(player);
             foreach (var hit in Physics.OverlapSphere(center, radius))
                 if (hit.enabled && hit.TryGetComponent(out BreakableBuilding building))
                 {
@@ -36,15 +44,24 @@ namespace AlliantTower
             {
                 if (!player) continue;
                 if (player == jumper) rocketOwner.RocketJump(center, radius, pushSpeed);
-                else if (CedarRally.SessionManager.AllowKnockback) player.Blast(center, radius, pushSpeed);
+                else if (CedarRally.SessionManager.AllowKnockback && (player == By || CedarRally.Match.SafeLeft(player.PlayerId) <= 0))
+                {
+                    if (CedarRally.Match.Splash(player, By, center, radius, hurt, exposed.Contains(player))) player.Blast(center, radius, pushSpeed);
+                    else player.Shove(center, radius, pushSpeed);
+                }
             }
             CedarRally.NetworkWeapons.Blast(center, radius, false, jumper, pushSpeed);
             Effects(center, radius);
             Destroy(gameObject);
         }
 
+        static bool Exposed(CedarRally.Player player, Vector3 center) =>
+            !Physics.Linecast(center, CedarRally.Match.Middle(player), out var hit, CedarRally.Player.World, QueryTriggerInteraction.Ignore)
+            || player.Car && hit.collider.transform.IsChildOf(player.Car.transform);
+
         internal static void Effects(Vector3 center, float radius)
         {
+            CedarRally.MatchOverview.Note(center);
             if (DustEmitter.Instance) DustEmitter.Instance.Explosion(center, radius);
             if (CameraShake.Instance) CameraShake.Instance.Shake(.9f, center);
             if (GameAudio.Instance) GameAudio.Instance.Explosion(center);

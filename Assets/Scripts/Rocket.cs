@@ -8,6 +8,7 @@ namespace CedarRally
     {
         public float startSpeed = 40f, topSpeed = 120f, secondsToTop = .5f;
         public float radius = 7f, damage = 480f, pushSpeed = 13f;
+        public float hurt = 65f;                                                  // health lost right beside the blast
 
         public const float Nose = .58f;                                           // m from the model's middle to its tip
         const float Tail = .47f, Thickness = .06f, Range = 1500f, SpinPerSecond = 500f;
@@ -44,6 +45,7 @@ namespace CedarRally
             if (Player.Struck(start, way, solid ? hit.distance : step + Thickness, BodyReach, Shooter, out float person, out var victim))
             {
                 PracticeBot.RocketHit(victim, Shooter);
+                Match.Direct(victim, Shooter);
                 Explode(start + way * person);
                 return;
             }
@@ -72,6 +74,8 @@ namespace CedarRally
             blast.radius = radius;
             blast.damage = damage;
             blast.pushSpeed = pushSpeed;
+            blast.hurt = hurt;
+            blast.By = Shooter;
             blast.Detonate(Owner);
             Destroy(gameObject);
         }

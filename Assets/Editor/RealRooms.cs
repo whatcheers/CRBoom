@@ -590,11 +590,7 @@ namespace AlliantTower.EditorTools
 
                 public Mesh ToMesh(string name, Transform at)
                 {
-                    var m = new Mesh { name = name, indexFormat = v.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
-                    m.SetVertices(v.Select(at.InverseTransformPoint).ToList()); m.SetNormals(n.Select(at.InverseTransformDirection).ToList());
-                    m.SetColors(c); m.SetUVs(0, u); m.SetTriangles(t, 0);
-                    m.RecalculateBounds();
-                    return m;
+                    return RoomMesh.Build(name, v.Select(at.InverseTransformPoint).ToList(), n.Select(at.InverseTransformDirection).ToList(), c, u, t);
                 }
             }
 

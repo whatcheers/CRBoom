@@ -59,7 +59,7 @@ namespace CedarRally
                     if (rate==30 && i==20) Capture(p,"walk",Vector3.right);
                 }
                 float distance = Vector3.Distance(start,p.Position);
-                Check(distance > 1.5f && distance < 2.1f, $"walk {distance} at {rate}");
+                Check(distance > 5 && distance < 6.3f, $"walk {distance} at {rate}");
                 start = p.Position;
                 w.run = true;
                 for (int i=0;i<rate;i++)
@@ -68,7 +68,7 @@ namespace CedarRally
                     if (rate==30 && i==18) Capture(p,"run",Vector3.right);
                 }
                 distance = Vector3.Distance(start,p.Position);
-                Check(distance > 5 && distance < 6.3f, $"run {distance} at {rate}");
+                Check(distance > 8.3f && distance < 9.9f, $"run {distance} at {rate}");
                 w.run = false;
                 w.move = Vector2.zero;
                 w.jump = true;

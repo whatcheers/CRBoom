@@ -16,14 +16,14 @@ namespace AlliantTower
     ///   - Bottom-left compact control hints (H expands full keybind sheet, F1 toggles HUD visibility)
     /// Auto-creates itself on scene load via RuntimeInitializeOnLoadMethod.
     /// </summary>
-    public class GameHUD : MonoBehaviour
+    public partial class GameHUD : MonoBehaviour
     {
         public static GameHUD Instance { get; private set; }
         public static bool HudVisible { get; set; } = true;
         public static bool UseMph { get; set; } = true;
         public static bool MapOpen { get; set; }
         public static bool HelpOpen { get; set; }
-        public static bool BlocksGameplay => MapOpen || DevWheel.Open;
+        public static bool BlocksGameplay => MapOpen || DevWheel.Open || MatchOverview.Active;
 
         // Bounds of the source GIS texture, including the area beyond the reduced scene.
         const float TileH = 804.672f;
@@ -102,8 +102,9 @@ namespace AlliantTower
             if (Instance) return;
             var go = new GameObject("Game HUD");
             Instance = go.AddComponent<GameHUD>();
+            Instance.useGUILayout = false;                                        // everything is placed by hand
             DontDestroyOnLoad(go);
-            SceneManager.sceneLoaded += (_, __) => { MapOpen = false; HelpOpen = false; if (Instance) Instance.launchMeter.Reset(); };
+            SceneManager.sceneLoaded += (_, __) => { MapOpen = false; HelpOpen = false; if (Instance) { Instance.launchMeter.Reset(); Instance.run.Reset(); } };
         }
 
         void Awake()
@@ -113,6 +114,7 @@ namespace AlliantTower
             arrowTex = BuildArrowTexture(32);
             diamondTex = BuildDiamondTexture(16);
             circleTex = BuildCircleTexture(16);
+            run.Load();
             uiFont = null; // use Unity built-in LegacyRuntime font (guaranteed crisp in standalone builds)
         }
 
@@ -134,6 +136,7 @@ namespace AlliantTower
         void LateUpdate()
         {
             launchMeter.Sample(Player.Instance, Time.deltaTime);
+            run.Watch(Player.Instance, Time.deltaTime);
         }
 
         void EnsureStyles()
@@ -194,6 +197,8 @@ namespace AlliantTower
             float sh = Screen.height / scale;
 
             if (GameMenu.Open) return;
+            // Only the map has anything to click. The rest is drawn once a frame, not again for every key and mouse event.
+            if (!MapOpen && Event.current.type != EventType.Repaint) return;
 
             if (MapOpen)
             {
@@ -203,6 +208,8 @@ namespace AlliantTower
             travelFailed = false;
 
             if (!HudVisible) return;
+
+            if (MatchOverview.Active) { DrawOverview(sw, sh); return; }
 
             var player = Player.Instance;
             var weapons = Weapons.Instance;
@@ -223,6 +230,8 @@ namespace AlliantTower
                 return;
             }
             DrawLaunchCard(player);
+            DrawRun();
+            DrawMatch(sw, sh, player, cam);
             DrawMinimap(sw, refPos, refYaw, player);
 
             if (driving) DrawDrivingCluster(sw, sh, player.Car, placer);
@@ -449,6 +458,31 @@ namespace AlliantTower
                     }
                 }
 
+                // Seasons on the roofs nearby
+                var roofs = HighWater.Roofs;
+                if (roofs)
+                    foreach (int i in roofs.Close(40))
+                    {
+                        var at = roofs.At(i);
+                        var sp = toScreen(at.x, at.z);
+                        if (sp.HasValue) DrawTinted(new Rect(sp.Value.x - 2f, sp.Value.y - 2f, 4f, 4f), circleTex, Rooftops.Colors[Rooftops.Season(i)]);
+                    }
+
+                var boosts = Match.Boosts;
+                if (boosts)
+                    for (int i = 0; i < Boosts.Count; i++)
+                    {
+                        if (!boosts.There(i)) continue;
+                        var sp = toScreen(boosts.At(i).x, boosts.At(i).z);
+                        if (sp.HasValue) DrawTinted(new Rect(sp.Value.x - 5f, sp.Value.y - 5f, 10f, 10f), diamondTex, Boosts.Gold);
+                    }
+                var foe = Match.Active ? Rival.Body : PracticeBot.Body;
+                if (foe && !foe.Dead)
+                {
+                    var sp = toScreen(foe.Position.x, foe.Position.z);
+                    if (sp.HasValue) DrawTinted(new Rect(sp.Value.x - 4f, sp.Value.y - 4f, 8f, 8f), circleTex, ColRed);
+                }
+
                 MultiplayerHUD.Map(mapRect, view, false);
                 // Player rotated arrow
                 var pSp = toScreen(pos.x, pos.z);
@@ -607,6 +641,7 @@ namespace AlliantTower
                 return;
             }
 
+            if (player.Dead) return;                                              // DrawMatch says when he is back
             if (player.Now == Player.State.Splatted)
             {
                 var splatPill = new Rect(cx - 94f, cy + 70f, 188f, 28f);
@@ -734,8 +769,9 @@ namespace AlliantTower
                 ? "<color=#F5A623>[W + SPACE]</color> Hold to climb over the edge   Release to drop"
                 : Weapons.Holstered
                 ? "<color=#F5A623>[W + SPACE]</color> Hold against a wall to climb   <color=#F5A623>[3]</color> Draw   <color=#A3B5CC>[H]</color> Help"
-                : "<color=#F5A623>[LMB]</color> Fire/Plant   <color=#F5A623>[RMB]</color> Aim   <color=#F5A623>[1/2]</color> Weapon   <color=#F5A623>[3]</color> Holster   <color=#F5A623>[TAB]</color> Fly   <color=#A3B5CC>[H]</color> Help";
+                : "<color=#F5A623>[LMB]</color> Fire/Plant   <color=#F5A623>[RMB]</color> Aim   <color=#F5A623>[1/2]</color> Weapon   <color=#F5A623>[3]</color> Holster   <color=#38D9C0>[SHIFT]</color> Boost   <color=#F5A623>[TAB]</color> Fly   <color=#A3B5CC>[H]</color> Help";
 
+            if (Match.Active) hints = hints.Replace("<color=#F5A623>[TAB]</color> Fly   ", "");
             var r = new Rect(14f, sh - 34f, 520f, 24f);
             DrawPanel(r, new Color(0.05f, 0.07f, 0.10f, 0.72f), new Color(1, 1, 1, 0.10f));
             GUI.Label(new Rect(r.x + 10f, r.y, r.width - 16f, r.height), hints, sSmall);
@@ -844,6 +880,15 @@ namespace AlliantTower
                     }
                 }
 
+                var boosts = Match.Boosts;
+                if (boosts)
+                    for (int i = 0; i < Boosts.Count; i++)
+                    {
+                        if (!boosts.There(i)) continue;
+                        var sp = w2s(boosts.At(i).x, boosts.At(i).z);
+                        DrawTinted(new Rect(sp.x - 6f, sp.y - 6f, 12f, 12f), diamondTex, Boosts.Gold);
+                    }
+
                 MultiplayerHUD.Map(mapRect, world, true);
                 // Player
                 if (player)
@@ -888,7 +933,7 @@ namespace AlliantTower
         // ------------------------------------------------------------------ Controls Cheat Sheet (H)
         void DrawHelpModal(float sw, float sh)
         {
-            float w = 380f, h = 448f;
+            float w = 380f, h = 536f;
             var r = new Rect(14f, sh - h - 44f, w, h);
             DrawPanel(r, ColGlassDark, ColAmber);
             float x = r.x + 14f, y = r.y + 10f;
@@ -896,7 +941,7 @@ namespace AlliantTower
             y += 26f;
             string[] lines =
             {
-                "<color=#F5A623>WASD / Shift / Space</color>   Walk, Sprint, Jump",
+                "<color=#F5A623>WASD / Space / Shift</color>   Run, Jump, Boost (also in the air and on walls)",
                 "<color=#F5A623>3</color>   Holster or draw your weapon",
                 "<color=#F5A623>Hold W + Space</color>   Climb a wall",
                 "<color=#F5A623>In air: T</color>   Go limp. Use WASD to steer and spin",
@@ -904,12 +949,16 @@ namespace AlliantTower
                 "<color=#F5A623>1 / 2 / Scroll</color>         Switch RPG-7 & C4 Charges",
                 "<color=#F5A623>Left / Right Click</color>     Fire or Plant / Zoom Aim",
                 "<color=#F5A623>Rocket jump</color>   Jump and fire the RPG at your feet",
+                "<color=#52DB75>Goal</color>   Most points in 5 minutes. Enter starts a match",
+                "<color=#52DB75>Gold beams</color>   Roof multipliers, up to x5. Dying loses them",
+                "<color=#52DB75>Runs (solo)</color>   Chain tricks, land on your feet: a few style points",
                 "<color=#F5A623>G</color>                      Practice bot for aerials (solo)",
                 "<color=#F5A623>F</color>                      Detonate Armed C4 Charges",
                 "<color=#38D9C0>E</color>                      Enter / Exit Rally Car",
                 "<color=#38D9C0>WASD / Space / Shift</color>   Drive, Brake, Handbrake",
                 "<color=#38D9C0>C / Q / V / B</color>          Cycle View, Look Left / Right / Back",
                 "<color=#F5A623>Tab</color>                    Free-Fly Camera / Drop Here",
+                "<color=#F5A623>.</color>                      Next song",
                 "<color=#F5A623>F6</color>                     Cycle Time of Day (Midday / Dusk)",
                 "<color=#F5A623>M / F1 / Esc</color>           Map & Fast Travel / Hide HUD / Menu",
                 "<color=#F25C54>Middle Click (Hold/Tap)</color> Dev Scenery Wheel & Note",

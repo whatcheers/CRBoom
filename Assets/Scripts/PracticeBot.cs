@@ -25,8 +25,12 @@ namespace CedarRally
 
         /// <summary>The bot, if there is one.</summary>
         public static Player Body => instance ? instance.bot : null;
+        internal static bool Is(Player player) => instance && player && player == instance.bot;
         /// <summary>Aerials in a row since the bot last stood.</summary>
         public static int Streak => instance ? instance.streak : 0;
+
+        /// <summary>Aerials hit so far. Never goes down.</summary>
+        public static int Hits { get; private set; }
 
         static bool Networked => NetworkManager.Singleton && NetworkManager.Singleton.IsListening;
 
@@ -59,8 +63,25 @@ namespace CedarRally
         public static void Toggle()
         {
             if (!instance || Networked) return;
+            if (Match.Active) { instance.Say("No practice bot during a match"); return; }
             if (instance.bot) { instance.Remove(); instance.Say("Practice bot removed"); }
             else instance.Say(instance.Add() ? "Practice bot added. Hit them in the air. G removes them" : "No open ground in front of you for the bot");
+        }
+
+        /// <summary>A match has begun: he is only for practice.</summary>
+        internal static void Clear()
+        {
+            if (!instance || !instance.bot) return;
+            PlayerRegistry.Remove(instance.bot);
+            instance.Remove();
+        }
+
+        /// <summary>He came back to life somewhere else.</summary>
+        internal static void Moved(Vector3 to)
+        {
+            if (!instance) return;
+            instance.spot = to;
+            instance.upright = 0;
         }
 
         bool Add()
@@ -105,10 +126,11 @@ namespace CedarRally
         /// <summary>A rocket went off on this person. Called before the blast, so they are still where and how they were hit.</summary>
         internal static void RocketHit(Player victim, Player shooter)
         {
-            if (!instance || !victim || victim != instance.bot || !shooter || !victim.Tumbling) return;
+            if (!instance || !victim || victim != instance.bot || !shooter || !victim.Tumbling || victim.Dead) return;
             Vector3 at = victim.Position, from = shooter.Flying ? shooter.FlightPosition : shooter.Position;
             float up = Physics.Raycast(at, Vector3.down, out var ground, 300, Player.World, QueryTriggerInteraction.Ignore) ? ground.distance : 0;
             instance.streak++;
+            Hits++;
             instance.best = Mathf.Max(instance.best, instance.streak);
             instance.Say($"AERIAL   {Vector3.Distance(from, at):F0} m away, {up:F0} m up" +
                 (instance.streak > 1 ? $"   {instance.streak} in a row" : "") + (instance.best > 1 ? $"   best {instance.best}" : ""));

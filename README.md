@@ -11,7 +11,8 @@ In Unity, **Alliant Tower > Build Windows Game** writes `Build/CRBoom/`. From th
 
 | Input | Does |
 |---|---|
-| On foot: mouse, WASD, Shift, Space | Look, walk, run, jump |
+| On foot: mouse, WASD, Space | Look, run, jump |
+| Shift | Boost: 9.5 m/s instead of 6 on foot, more push in the air and while limp, faster up a wall |
 | 3 | Holster or draw your weapon on foot |
 | Hold W + Space while holstered | Face a wall to climb. Keep holding to pull yourself onto a clear ledge. Release to drop. |
 | WASD in the air | Steer relative to the camera. Release to coast. Land on your feet from any height, including after rocket jumps. |
@@ -33,6 +34,72 @@ In Unity, **Alliant Tower > Build Windows Game** writes `Build/CRBoom/`. From th
 ## Multiplayer
 
 Up to eight players on the same network. Press **Esc** and choose **MULTIPLAYER** to see the games being hosted, and double-click one to join. To host, choose **HOST, OR JOIN BY ADDRESS**, then **Host LAN**. Allow CRBoom through Windows Firewall when asked. Everyone needs the same version of the game. Playing over the internet is not supported yet. Details are in [Tools/Multiplayer.md](Tools/Multiplayer.md).
+
+## The game: a five-minute shooter
+
+The city is free to play in until Enter starts a match. Online, the host starts it. Most points after five minutes wins, and Enter plays again in the same city, holes and all. Pause menu > New game gives a fresh one.
+
+- Everyone has 100 health. It comes back after six seconds without a hit.
+- A near miss shoves you, a close one knocks you down, and a direct hit nearly kills. Your own blasts throw you but never hurt you. Cover takes most of a blast.
+- Dead means 3.5 s out, then back on an open street 45 m or more from the others, safe for 2 s.
+- Flying, fast travel and the howitzer are off during a match.
+
+| Kill | Points |
+|---|---|
+| Rocket or charge | 100 |
+| Hit out of the air: one rocket, whatever their health | 150 |
+| Made them fall 18 m or more | 150 |
+| Buried by a building you hit | 200 |
+| Run over | 100 |
+
+**Multipliers.** Six gold beams stand on downtown roofs. Each one you reach raises everything you score by one, up to x5. Dying loses them all. One that is taken, or whose roof is blown up, comes back after 30 s on a different roof.
+
+**Coming back.** For 2 s after you return nothing hurts you or knocks you about, and the same goes for everyone else.
+
+**The end.** The view pulls back over the damage for 15 s. Mouse looks, wheel zooms, WASD moves, Space goes back down, Enter starts the next match.
+
+### The rival developer
+
+Iowa's most ambitious urban renewal project has a competitor. Alone, you play against one rival developer in a red suit, run by the computer. It has your body, rocket and health, and plays through the same commands your keys give.
+
+- It only knows what it has seen, heard or been hit from. Lose it and it searches where you were last. After 4 s with no trail it gets a rough idea of where you are, to about 32 m and closer each time, since you can see it on your minimap.
+- It leads moving targets, aims at your feet, and keeps shooting for a moment at the wall you ducked behind.
+- It climbs walls, crosses roofs and drops off edges to get to you, catching the wall on a long way down. It cannot shoot while climbing, the same as you. It finds its way by feeling out the city as it stands, so nothing needs preparing after a collapse.
+- With nobody about it goes for the multiplier that is the least trouble to reach, and its multiplier shows beside its score. Killing it takes them away. After each one it spends a while looking for you before it goes for the next.
+- Esc, Rival developer: Easy, Normal or Hard, at any time. Health and rockets are the same on all three.
+- Dropping buildings on purpose comes next.
+
+| | Easy | Normal | Hard |
+|---|---|---|---|
+| Reacts after | 0.6 s | 0.4 s | 0.25 s |
+| Off by up to | 6 degrees | 3 | 1.5 |
+| Goes for multipliers | close by, stops at x2 | a block or so away, stops at x3 | across downtown, stops at x4 |
+| Hunts between them for | 45 s | 40 s | 10 s |
+
+The practice bot (G) is for free play and leaves when a match starts.
+
+### The billboard
+
+The board on the roof northwest of the start carries the project's sign, on both sides (`Billboard.cs`, picture in `Assets/Resources/Billboards`). The board belongs to the building's model, so the picture comes down with it and stays on it in the rubble. If that building is ever moved, the log says "BILLBOARD the board is not where it was".
+
+### Runs
+
+Solo only. Leaving the ground by rocket jump, blast or tumble starts a run, shown under the launch card. Tricks raise its multiplier; land on your feet to bank it. In a match a banked run adds up to 25 style points, times your multiplier.
+
+| Where | What |
+|---|---|
+| [Match.cs](Assets/Scripts/Match.cs) | Health, damage, kills, points, the clock, and all their numbers |
+| [Boosts.cs](Assets/Scripts/Boosts.cs) | Which roofs have a multiplier |
+| [AI/BotBrain.cs](Assets/Scripts/AI/BotBrain.cs) | What the computer knows, wants and does, and its skill numbers |
+| [AI/BotPath.cs](Assets/Scripts/AI/BotPath.cs), [AI/BotAim.cs](Assets/Scripts/AI/BotAim.cs), [AI/Rival.cs](Assets/Scripts/AI/Rival.cs) | Finding a way through the city as it stands; leading a target; putting the opponent in the city |
+| [GameHUD.Match.cs](Assets/Scripts/GameHUD.Match.cs) | What is drawn |
+| [RunScore.cs](Assets/Scripts/RunScore.cs) | Run rules |
+
+Checks: `-executeMethod RunScoreCheck.Run` and `BotAimCheck.Run`, and `TempMatchTest.cs.txt`, `TempMatchNetTest.cs.txt`, `TempEndTest.cs.txt`, `TempTripTest.cs.txt`, `TempCollectTest.cs.txt`, `TempLevelTest.cs.txt` and `TempAiTest.cs.txt` in `../sound-samples`.
+
+### The flood, put away
+
+Seasons on every roof and the rising water are still in the code but off. Start the exe with `-crFlood` to play it. Rules and checks: [HighWater.md](HighWater.md), [TestHighWater.ps1](TestHighWater.ps1), `TempRoofTest.cs.txt` (needs `-crFlood`). Files: HighWater.cs, Rooftops.cs, FloodWorld.cs, FloodView.cs.
 
 ## Mount Trashmore howitzer
 
@@ -70,6 +137,8 @@ One charge between columns only makes a hole. Two on the river face, about 14 m 
 
 ## Sound
 `GameAudio` starts itself and plays clips from `Assets/Resources/Sounds`; a missing clip is silent. Farther sounds are quieter, duller and later. `CarAudio` handles the car. `Player` plays `knocked-over` each time she is knocked down (not for a tumble with T). All other recordings are CC0: see [the credits](Assets/Resources/Sounds/CREDITS.md).
+
+`GameMusic` shuffles the tracks in `Assets/Resources/Music`; period (.) skips to the next. The Music slider in the Esc menu sets its level, and 0 turns it off. The music is not all CC0: see [the music credits](Assets/Resources/Music/CREDITS.md).
 
 ## The player
 - [BlueSuit](Assets/Player/BlueSuit.fbx) uses a Humanoid rig. [PlayerWalk](Assets/Scripts/PlayerWalk.cs) drives the capsule and [procedural poses](Assets/Scripts/PlayerWalk.Pose.cs) drive the bones directly. Leave the Animator controller empty.
@@ -193,6 +262,7 @@ Every ordinary downtown building has real openings in its walls, separate glass,
 - `RoomView`: draws furniture only within 130 m of the camera (`furnitureReach`). The rooms themselves are always drawn.
 - `RoomInterior.shader`: sky light fades with distance from the window, the sun comes in through the openings, and about half the rooms have their lamps on, more at night.
 - `RoomGlass.shader`: `_Tint` sets the colour and darkness of the glass.
+- `RoomMesh.cs`: builds every room and furniture mesh, in the build and when a building splits, with small normals and half precision room coordinates (28 bytes a vertex instead of 44). `Rooms.asset` takes 449 MB in the build instead of 595.
 
 **Keep these, or the windows will not be found:** the `Facade_*` and `Detailed_Glass*` material names, `walls.csv`, and all four UV sets on the downtown FBX.
 
@@ -217,6 +287,14 @@ Every ordinary downtown building has real openings in its walls, separate glass,
 **Trap:** wall directions must be level (`Level` in `RealRooms.cs`). Thin slivers have normals that tip a degree or two. Positions are measured from the world's origin, so a tipped wall a few hundred metres out put whole rows of rooms metres up in the air, around the Veterans Memorial Building and a few other landmarks (fixed 2026-12-19). After the fix the landmarks have 2,695 panes opened, 2,596 rooms, 308 of them shallow, and 4 openings with no room.
 
 **Trap:** cutting leaves hairline slivers of wall. `BuildingCutter.Sort` skips them. Without that it takes some for roofs, and 96 buildings had pieces resting on nothing.
+
+## Graphics quality and memory
+
+- **Presets** (`Assets/Scripts/GraphicsPreset.cs`): Low, Medium, High and Ultra on the display settings page set shadows, smoothing and the texture budget. The first launch picks Ultra on a card with 10 GB or more, and Medium otherwise. `-crQuality 0` to `3` overrides the saved choice for a test run.
+- **Texture streaming:** `Facade_*` textures load at full size only near the camera. `DowntownWalkSetup.cs` switches it on at import. Unity picks the size from how large the texture lies on each mesh, so a wall mesh made by script must call `RecalculateUVDistributionMetric`, or it can stay blurred. `RealWindows.Build` does this for the scene.
+- **Trees and props** (`CityLifeManager.cs`): out of view but within shadow range they still cast a shadow. Past shadow range they cast none.
+
+**Results on 2026-12-21**, 1920x1080 on an RTX 3060, Ultra: game memory with 100 rockets fell from 7.1 to about 5.1 GB, after a howitzer shot from about 8 to 6.2 GB, and graphics memory from 3.9 to 2 GB. Frame rate did not change measurably. The howitzer shockwave is still the slowest moment, at about 20 or 36 FPS from run to run.
 
 ## Rally controls
 

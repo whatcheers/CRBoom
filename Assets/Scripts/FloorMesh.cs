@@ -52,6 +52,7 @@ namespace AlliantTower
             mesh = new Mesh { name = name + " merged", indexFormat = IndexFormat.UInt32 };
             mesh.CombineMeshes(perMaterial.Select(m => new CombineInstance { mesh = m }).ToArray(), false, false);
             foreach (var m in perMaterial) Destroy(m);
+            mesh.RecalculateUVDistributionMetric(0);                              // for texture streaming
 
             merged = new GameObject("Merged");
             merged.SetActive(false);

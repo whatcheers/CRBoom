@@ -8,6 +8,7 @@ namespace AlliantTower
     public class GameMenu : MonoBehaviour
     {
         public static bool Open { get; private set; }
+        public const string Tagline = "IOWA'S MOST AMBITIOUS URBAN RENEWAL PROJECT";
 
         /// <summary>Makes on-screen text the same size on every monitor.</summary>
         public static float ScaleGUI()
@@ -35,6 +36,7 @@ namespace AlliantTower
         int selResIdx;
         int selModeIdx; // 0 = Fullscreen, 1 = Borderless, 2 = Windowed
         bool selVsync;
+        int selQuality;
         static readonly FullScreenMode[] Modes = { FullScreenMode.ExclusiveFullScreen, FullScreenMode.FullScreenWindow, FullScreenMode.Windowed };
         static readonly string[] ModeLabels = { "FULLSCREEN", "BORDERLESS", "WINDOWED" };
 
@@ -84,6 +86,7 @@ namespace AlliantTower
 
         void LoadSavedDisplay()
         {
+            GraphicsPreset.Load();
             if (PlayerPrefs.HasKey(PrefW) && PlayerPrefs.HasKey(PrefH))
             {
                 int w = Mathf.Max(800, PlayerPrefs.GetInt(PrefW, Screen.width));
@@ -109,6 +112,7 @@ namespace AlliantTower
             selModeIdx = Screen.fullScreenMode == FullScreenMode.ExclusiveFullScreen ? 0
                        : Screen.fullScreenMode == FullScreenMode.Windowed ? 2 : 1;
             selVsync = QualitySettings.vSyncCount > 0;
+            selQuality = GraphicsPreset.Current;
         }
 
         void ApplyDisplay()
@@ -116,6 +120,7 @@ namespace AlliantTower
             var r = resolutions[Mathf.Clamp(selResIdx, 0, resolutions.Count - 1)];
             var mode = Modes[Mathf.Clamp(selModeIdx, 0, Modes.Length - 1)];
             QualitySettings.vSyncCount = selVsync ? 1 : 0;
+            GraphicsPreset.Choose(selQuality);
             Screen.SetResolution(r.x, r.y, mode);
             PlayerPrefs.SetInt(PrefW, r.x);
             PlayerPrefs.SetInt(PrefH, r.y);
@@ -187,7 +192,7 @@ namespace AlliantTower
             GameHUD.DrawRect(new Rect(0, 0, sw, sh), new Color(0.02f, 0.03f, 0.05f, 0.72f));
 
             bool browser = networkPage && !displayPage && session.Browsing;
-            float mw = displayPage ? 380f : browser ? 760f : 330f, mh = displayPage ? 350f : 566f;
+            float mw = displayPage ? 380f : browser ? 760f : 330f, mh = displayPage ? 418f : networkPage || session.Active ? 620f : 682f;
             var modal = new Rect((sw - mw) * 0.5f, (sh - mh) * 0.5f, mw, mh);
             GameHUD.DrawRect(modal, ColGlass);
             GameHUD.DrawOutline(modal, ColBorder, 1f);
@@ -198,7 +203,7 @@ namespace AlliantTower
             // Header
             GUI.Label(new Rect(x, y, bw, 32f), "CR<color=#F5A623>BOOM</color>", sBrand);
             y += 30f;
-            GUI.Label(new Rect(x, y, bw, 16f), displayPage ? "DISPLAY & VIDEO SETTINGS" : browser ? "SERVER BROWSER" : "CEDAR RAPIDS DESTRUCTION SANDBOX", sSub);
+            GUI.Label(new Rect(modal.x + 4f, y, mw - 8f, 16f), displayPage ? "DISPLAY & VIDEO SETTINGS" : browser ? "SERVER BROWSER" : Tagline, sSub);
             y += 28f;
             GameHUD.DrawRect(new Rect(x, y, bw, 1f), ColBorder);
             y += 14f;
@@ -219,25 +224,26 @@ namespace AlliantTower
             // Primary actions
             if (MenuButton(new Rect(x, y, bw, 40f), "RESUME", true)) Show(false);
             y += 48f;
-            bool rescue = CedarRally.HighWater.Active;
-            if (rescue && !session.Active)
-            {
-                if (MenuButton(new Rect(x, y, bw, 38f), "RETURN TO SANDBOX", false)) session.Solo(false);
-            }
-            else if (MenuButton(new Rect(x, y, bw, 38f), session.Active ? "PLAYERS & SESSION" : "MULTIPLAYER", false)) networkPage = true;
+            if (MenuButton(new Rect(x, y, bw, 38f), session.Active ? "PLAYERS & SESSION" : "MULTIPLAYER", false)) networkPage = true;
             y += 46f;
-            if (rescue) GUI.Label(new Rect(x,y,bw,38f), "HIGH WATER   /   RESCUE", sLabel);
-            else if (MenuButton(new Rect(x, y, bw, 38f), "FAST TRAVEL MAP  (M)", false)) { Show(false); GameHUD.MapOpen = true; }
+            if (MenuButton(new Rect(x, y, bw, 38f), CedarRally.SessionManager.AllowTravel ? "FAST TRAVEL MAP  (M)" : "MAP  (M)", false)) { Show(false); GameHUD.MapOpen = true; }
             y += 46f;
             if (MenuButton(new Rect(x, y, bw, 38f), "DISPLAY SETTINGS", false)) { SyncDisplaySelection(); displayPage = true; }
             y += 46f;
             if (!session.Active)
             {
-                float width = (bw - 8) / 2;
-                if (MenuButton(new Rect(x, y, width, 38f), rescue ? "RESTART ROUND" : "RESTART CITY", false)) session.Solo(rescue);
-                if (!rescue && MenuButton(new Rect(x + width + 8, y, width, 38f), "HIGH WATER", true)) session.Solo(true);
+                if (MenuButton(new Rect(x, y, bw, 38f), "NEW GAME  (FRESH CITY)", false)) session.Solo();
             }
             y += 50f;
+            if (!session.Active)
+            {
+                GUI.Label(new Rect(x, y - 2f, bw, 18f), "RIVAL DEVELOPER", sLabel);
+                float third = (bw - 12f) / 3f;
+                for (int i = 0; i < 3; i++)
+                    if (MenuButton(new Rect(x + i * (third + 6f), y + 20f, third, 30f), CedarRally.BotSkill.Names[i], CedarRally.BotSkill.Level == i))
+                        CedarRally.BotSkill.Level = i;
+                y += 62f;
+            }
 
             // Settings divider
             GameHUD.DrawRect(new Rect(x, y, bw, 1f), ColBorder);
@@ -256,20 +262,27 @@ namespace AlliantTower
                 AtmosphereController.CyclePreset();
             y += 42f;
 
-            // Master Volume slider
-            GUI.Label(new Rect(x, y, bw * 0.6f, 18f), "MASTER VOLUME", sLabel);
-            GUI.Label(new Rect(x + bw * 0.6f, y, bw * 0.4f, 18f), $"{GameAudio.Volume * 100f:0}%", sValue);
-            y += 22f;
-            var track = new Rect(x, y + 6f, bw, 6f);
-            GameHUD.DrawRect(track, new Color(0.14f, 0.18f, 0.24f, 1f));
-            GameHUD.DrawRect(new Rect(track.x, track.y, track.width * GameAudio.Volume, track.height), ColAmber);
-            float knobX = track.x + track.width * GameAudio.Volume;
-            GameHUD.DrawRect(new Rect(knobX - 5f, y + 1f, 10f, 16f), Color.white);
-            GameAudio.Volume = GUI.HorizontalSlider(new Rect(x, y, bw, 18f), GameAudio.Volume, 0f, 1f, GUIStyle.none, GUIStyle.none);
-            y += 32f;
+            // Volume sliders
+            GameAudio.Volume = VolumeSlider(x, bw, y, "MASTER VOLUME", GameAudio.Volume);
+            y += 54f;
+            CedarRally.GameMusic.Volume = VolumeSlider(x, bw, y, "MUSIC", CedarRally.GameMusic.Volume);
+            y += 54f;
 
             // Quit button
             if (MenuButton(new Rect(x, y, bw, 38f), "QUIT TO DESKTOP", false, true)) Application.Quit();
+        }
+
+        float VolumeSlider(float x, float bw, float y, string label, float value)
+        {
+            GUI.Label(new Rect(x, y, bw * 0.6f, 18f), label, sLabel);
+            GUI.Label(new Rect(x + bw * 0.6f, y, bw * 0.4f, 18f), $"{value * 100f:0}%", sValue);
+            y += 22f;
+            var track = new Rect(x, y + 6f, bw, 6f);
+            GameHUD.DrawRect(track, new Color(0.14f, 0.18f, 0.24f, 1f));
+            GameHUD.DrawRect(new Rect(track.x, track.y, track.width * value, track.height), ColAmber);
+            float knobX = track.x + track.width * value;
+            GameHUD.DrawRect(new Rect(knobX - 5f, y + 1f, 10f, 16f), Color.white);
+            return GUI.HorizontalSlider(new Rect(x, y, bw, 18f), value, 0f, 1f, GUIStyle.none, GUIStyle.none);
         }
 
         void DrawDisplaySettings(float x, float bw, float y)
@@ -299,6 +312,15 @@ namespace AlliantTower
             GUI.Label(resBox, $"{curSel.x} × {curSel.y}", sResText);
             if (MenuButton(new Rect(x + bw - arrowW, y, arrowW, 34f), ">", false))
                 selResIdx = (selResIdx + 1) % resolutions.Count;
+            y += 46f;
+
+            // Graphics quality
+            GUI.Label(new Rect(x, y, bw, 18f), "GRAPHICS QUALITY", sLabel);
+            y += 22f;
+            float qw = (bw - 18f) / 4f;
+            for (int i = 0; i < GraphicsPreset.Labels.Length; i++)
+                if (MenuButton(new Rect(x + i * (qw + 6f), y, qw, 34f), GraphicsPreset.Labels[i], selQuality == i))
+                    selQuality = i;
             y += 46f;
 
             // VSync toggle
