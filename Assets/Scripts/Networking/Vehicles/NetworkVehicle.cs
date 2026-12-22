@@ -284,7 +284,7 @@ namespace CedarRally
             var slot = cars[packet.Id - 1];
             var player = PlayerRegistry.LookupPlayer(sender);
             if (slot.Driver != sender || packet.SeatTick != slot.SeatTick || !player ||
-                player.Eliminated || player.Car != slot.Car || player.Now != Player.State.InCar || player.Flying) return;
+                player.Car != slot.Car || player.Now != Player.State.InCar || player.Flying) return;
             var cmd = packet.Command;
             if (cmd.Sequence <= slot.LastSequence || cmd.Tick != cmd.Sequence || !(Mathf.Abs(cmd.Steering) <= 1) ||
                 !Pedal(cmd.Throttle) || !Pedal(cmd.Brake) || !Pedal(cmd.Clutch) || !Pedal(cmd.Handbrake) ||

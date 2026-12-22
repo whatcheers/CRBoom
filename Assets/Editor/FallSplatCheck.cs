@@ -26,8 +26,8 @@ public static class FallSplatCheck
 
         SimulationMode prevSim = Physics.simulationMode;
         Physics.simulationMode = SimulationMode.Script;
-        var prevWaterCurrent = typeof(HighWater).GetField("current", StaticPrivate).GetValue(null);
-        var prevWaterHeight = HighWater.Height;
+        var riverInstance = typeof(RiverPhysics).GetProperty("Instance", BindingFlags.Static | BindingFlags.Public);
+        var prevRiver = RiverPhysics.Instance;
         GameObject tempWaterHost = null;
 
         try
@@ -307,23 +307,26 @@ public static class FallSplatCheck
             Physics.SyncTransforms();
             Debug.Log($"FallSplatCheck [5/6] sloped ramp splat OK (normalDiff={normalAngle:F2}, tilt={armRotDiff:F1}deg)");
 
-            // 6. Water landing (HighWater) does NOT splat or scream
-            tempWaterHost = new GameObject("TempHighWater");
-            var hw = tempWaterHost.AddComponent<HighWater>();
-            typeof(HighWater).GetField("current", StaticPrivate).SetValue(null, hw);
-            typeof(HighWater).GetProperty("Height", BindingFlags.Static | BindingFlags.Public).SetValue(null, 2f);
+            // 6. Landing in shallow river water (0.8 m over the floor) does NOT splat or scream
+            tempWaterHost = new GameObject("TempRiver");
+            var river = tempWaterHost.AddComponent<RiverPhysics>();
+            int cells = (int)typeof(RiverPhysics).GetField("GridW", StaticPrivate).GetRawConstantValue()
+                * (int)typeof(RiverPhysics).GetField("GridH", StaticPrivate).GetRawConstantValue();
+            typeof(RiverPhysics).GetField("waterGrid", Private).SetValue(river, Enumerable.Repeat(0.8f, cells).ToArray());
+            typeof(RiverPhysics).GetField("gridReady", Private).SetValue(river, true);
+            riverInstance.SetValue(null, river);
+            Check(river.SampleWaterY(Vector3.zero, out float testWaterY) && Mathf.Approximately(testWaterY, 0.8f), "test river must cover the drop point");
 
             bool splatWater = UprightDrop(25f, 0.02f, out bool screamWater, out _);
             Check(!splatWater && !screamWater && player.Now == Player.State.OnFoot,
-                $"25m drop into HighWater must NOT scream or splat (splat={splatWater}, scream={screamWater})");
+                $"25m drop into the river must NOT scream or splat (splat={splatWater}, scream={screamWater})");
             Debug.Log("FallSplatCheck [6/6] water landing save OK");
 
             Debug.Log("FallSplatCheck PASS");
         }
         finally
         {
-            typeof(HighWater).GetField("current", StaticPrivate).SetValue(null, prevWaterCurrent);
-            typeof(HighWater).GetProperty("Height", BindingFlags.Static | BindingFlags.Public).SetValue(null, prevWaterHeight);
+            riverInstance.SetValue(null, prevRiver);
             if (tempWaterHost) UnityEngine.Object.DestroyImmediate(tempWaterHost);
             Physics.simulationMode = prevSim;
         }

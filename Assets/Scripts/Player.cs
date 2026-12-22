@@ -59,10 +59,7 @@ namespace CedarRally
         public RallyCar Car { get; private set; }
         public RallyCar NearCar => near;
         public RallyCar[] AllCars => cars;
-        internal bool Eliminated => HighWater.Active && HighWater.Status(PlayerId) != 0;
-        float? outTime;
-        internal float OutSeconds => Time.time - (outTime ?? Time.time);
-        public bool Aiming => !Eliminated && Now == State.OnFoot && !Flying;
+        public bool Aiming => Now == State.OnFoot && !Flying;
         public bool Climbing => Aiming && walk.Climbing;
         public bool CanTumble => walk.CanTumble;
         public bool Tumbling => Now == State.Down && ragdoll.Airborne;
@@ -152,31 +149,8 @@ namespace CedarRally
             Cursor.visible = true;
         }
 
-        void FinishRun()
-        {
-            if (!outTime.HasValue)
-            {
-                outTime = Time.time;
-                Command = default;
-                pending.Clear();
-                var at = Position;
-                if (Car) Car.occupied = Car.playerControl = false;
-                Car = near = null;
-                if (Now == State.Down || ragdoll.Rising) ragdoll.ResetStanding();
-                if (Now == State.Splatted) { walk.ResetSplatPose(); StopFallScream(); }
-                Now = State.OnFoot;
-                walk.Stop();
-                transform.position = at;
-                Apply();
-            }
-            bool sinking = HighWater.Status(PlayerId) == 1 && OutSeconds < 1.4f;
-            if (sinking) transform.position += Vector3.down * (2f * Time.deltaTime);
-            Show(sinking);
-        }
-
         void Update()
         {
-            if (Eliminated) { FinishRun(); return; }
             TickSplat(Time.deltaTime);
             if (Replica) return;
             if (IsLocal && Flying && !SessionManager.AllowFlight) ToggleFly();
@@ -211,7 +185,7 @@ namespace CedarRally
 
         void LateUpdate()
         {
-            if (Eliminated || Replica || !PlayableArea.Active) return;
+            if (Replica || !PlayableArea.Active) return;
 
             if ((Now == State.OnFoot || Now == State.Down || Now == State.GettingIn || Now == State.Splatted) && !PlayableArea.Contains(Position))
             {
@@ -278,7 +252,6 @@ namespace CedarRally
         /// <summary>Gets in the nearest car, or out of this one.</summary>
         public void UseCar()
         {
-            if (Eliminated) return;
             if (Now == State.Artillery) { LeaveGun(); return; }
             if (Now == State.InCar) { GetOut(); return; }
             if (Now != State.OnFoot || ragdoll.Rising) return;
@@ -311,7 +284,7 @@ namespace CedarRally
 
         public void SetSeat(RallyCar car)
         {
-            if (Car == car || car && Eliminated) return;
+            if (Car == car) return;
             if (Now == State.Down) ragdoll.ResetStanding();
             if (Now == State.Splatted) { walk.ResetSplatPose(); StopFallScream(); }
             if (Now == State.Artillery) LeaveGun();
@@ -380,7 +353,6 @@ namespace CedarRally
         /// <summary>Goes limp, moving at this velocity.</summary>
         public void Knock(Vector3 velocity, bool sweptLegs = false, bool voluntary = false)
         {
-            if (Eliminated) return;
             if (Now == State.Splatted) return;
             if (Now == State.Artillery) LeaveGun();
             if (Now == State.InCar) return;
@@ -416,7 +388,7 @@ namespace CedarRally
         /// <summary>Flattens the player cartoonishly onto the ground for SplatDuration seconds.</summary>
         public void Splat(Vector3 groundPoint, Vector3 groundNormal)
         {
-            if (Eliminated || Now == State.InCar || Now == State.Artillery || Now == State.Splatted) return;
+            if (Now == State.InCar || Now == State.Artillery || Now == State.Splatted) return;
             if (Now == State.Down || (ragdoll && ragdoll.Rising)) ragdoll.ResetStanding();
             walk.Stop();
             Now = State.Splatted;
@@ -498,7 +470,6 @@ namespace CedarRally
 
         internal void ClimbFromLatch(Vector3 feet, Vector3 wallIn)
         {
-            if (Eliminated) return;
             ragdoll.ResetStanding();
             Now = State.OnFoot;
             walk.StartClimb(feet, wallIn);
@@ -506,7 +477,6 @@ namespace CedarRally
 
         internal void StandFromLatch(Vector3 feet)
         {
-            if (Eliminated) return;
             ragdoll.ResetStanding();
             Now = State.OnFoot;
             walk.Place(feet, Vector3.zero);
@@ -553,7 +523,7 @@ namespace CedarRally
             Vector3 waist = transform.position + Vector3.up * .8f;
             foreach (var c in cars)
             {
-                if (!c || HighWater.Active && c.transform.position.y <= HighWater.Height || c.occupied || (c.transform.position - waist).sqrMagnitude > 50) continue;
+                if (!c || c.occupied || (c.transform.position - waist).sqrMagnitude > 50) continue;
                 float d = Vector3.Distance(c.GetComponent<BoxCollider>().ClosestPoint(waist), waist);
                 if (d < least && !PlayerRegistry.Reserved(c) && c.GetComponent<Rigidbody>().linearVelocity.magnitude < CarStopped) { best = c; least = d; }
             }

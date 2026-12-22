@@ -106,7 +106,7 @@ public static class LaunchMeterCheck
         Check(!meter.Active, "teleport ends active launch");
         Check(Approx(meter.BestHeight, 14f) && Approx(meter.BestDistance, 20f), "teleport must not pollute high scores");
 
-        // 9. Invalid states (Flying, InCar, Climbing, Eliminated) end active launch cleanly.
+        // 9. Invalid states (Flying, InCar, Climbing) end active launch cleanly.
         meter.Step(new Vector3(0, 1, 0), false, false, false, false, dt);
         meter.Step(new Vector3(0, 6, 0), true, false, true, false, dt);
         meter.Step(new Vector3(0, 50, 0), true, false, true, true, dt);

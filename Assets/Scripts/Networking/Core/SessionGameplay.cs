@@ -12,15 +12,14 @@ namespace CedarRally
         static SessionManager instance;
         const string Rules = "cr.rules";
         GameObject simulation;
-        bool flood, hostFlood;
         bool flight = true, travel = true, knockback = true, changing, initialized;
         uint epoch;
         Vector2 scroll;
         public static bool Online => instance && instance.net && instance.net.IsListening;
         public static bool IsReplica => Online && !instance.net.IsServer;
-        public static bool AllowFlight => !HighWater.Active && (!Online || instance.flight);
-        public static bool AllowTravel => !HighWater.Active && (!Online || instance.travel);
-        public static bool AllowKnockback => HighWater.Active || !Online || instance.knockback;
+        public static bool AllowFlight => !Online || instance.flight;
+        public static bool AllowTravel => !Online || instance.travel;
+        public static bool AllowKnockback => !Online || instance.knockback;
         public static float Clock => Online ? (float)instance.net.ServerTime.Time : Time.time;
         internal uint Epoch => epoch;
         /// <summary>Netcode drops messages with no handler, so packets from before a city restart never reach the new one.</summary>
@@ -47,7 +46,6 @@ namespace CedarRally
         void StartSimulation()
         {
             simulation = new GameObject("Shared Downtown");
-            if (flood) simulation.AddComponent<HighWater>().Initialize(net);
             simulation.AddComponent<StructuralReplication>().Initialize(net);
             simulation.AddComponent<NetworkPlayer>().Initialize(net);
             simulation.AddComponent<NetworkVehicle>().Initialize(net);
@@ -96,7 +94,6 @@ namespace CedarRally
             w.WriteValueSafe(flight);
             w.WriteValueSafe(travel);
             w.WriteValueSafe(knockback);
-            w.WriteValueSafe(flood);
             foreach (var peer in net.ConnectedClientsIds)
                 if (peer != 0 && (id == ulong.MaxValue || id == peer))
                     net.CustomMessagingManager.SendNamedMessage(Rules, peer, w, NetworkDelivery.ReliableSequenced);
@@ -109,7 +106,6 @@ namespace CedarRally
             r.ReadValueSafe(out flight);
             r.ReadValueSafe(out travel);
             r.ReadValueSafe(out knockback);
-            r.ReadValueSafe(out flood);
             bool first = !gotRules, restarted = revision > epoch;
             epoch = revision;
             gotRules = true;
@@ -118,20 +114,6 @@ namespace CedarRally
             else if (restarted) StartCoroutine(Reload(true));
         }
         bool gotRules;
-
-        public void Solo(bool play)
-        {
-            if (!Active) StartCoroutine(LoadSolo(play));
-        }
-
-        IEnumerator LoadSolo(bool play)
-        {
-            changing = true;
-            GameMenu.Show(false);
-            yield return SceneManager.LoadSceneAsync(SceneManager.GetActiveScene().buildIndex);
-            if (play) new GameObject("High Water").AddComponent<HighWater>().Initialize(null);
-            changing = false;
-        }
 
         void SandboxOptions()
         {
@@ -159,7 +141,7 @@ namespace CedarRally
             GUILayout.EndScrollView();
             if (remove != 0) net.DisconnectClient(remove, "Removed by host");
             if (!hosting) return;
-            if (!flood) SandboxOptions();
+            SandboxOptions();
             if (GUILayout.Button("Restart city")) TriggerRestart();
         }
     }

@@ -5,7 +5,7 @@ namespace CedarRally
 {
     public static class NetworkProtocol
     {
-        public const int Revision = 5;
+        public const int Revision = 6;
         public const ushort Port = 7777;
         public const int TickRate = 50;
 

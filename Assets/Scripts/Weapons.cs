@@ -21,7 +21,7 @@ namespace CedarRally
         /// <summary>The weapon in use. Someone in a car can only use charges.</summary>
         public Weapon Now => player.Now == Player.State.InCar && !player.Flying ? Weapon.Charges : selected;
         bool holstered;
-        public bool IsHolstered => player.Eliminated || holstered && !player.Flying && player.Now != Player.State.InCar;
+        public bool IsHolstered => holstered && !player.Flying && player.Now != Player.State.InCar;
         public static bool Holstered => Instance && Instance.IsHolstered;
         public static bool UsingCharges => !Holstered && (!Instance || Instance.Now == Weapon.Charges);
         public static string Label => Holstered ? "Holstered" : Instance ? Names[(int)Instance.Now] : Names[1];
