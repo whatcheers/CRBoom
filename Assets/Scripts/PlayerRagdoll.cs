@@ -14,6 +14,7 @@ namespace CedarRally
     public partial class PlayerRagdoll : MonoBehaviour
     {
         const float HitSpeed = 3.5f, HitMomentum = 160f;                          // m/s and kg m/s at which something knocks him over
+        const float HitReach = .38f, HitAhead = .62f;                             // m round him that counts, and how far past that to look for what arrives next step
         const float StillSpeed = .5f, StillFor = .7f, AtLeast = 1.3f, AtMost = 9f;
         const float GetUpBlend = .85f;
 
@@ -28,7 +29,7 @@ namespace CedarRally
                 out _, 1.12f, Player.World, QueryTriggerInteraction.Ignore);
 
         readonly List<Rigidbody> parts = new List<Rigidbody>();
-        readonly Collider[] touching = new Collider[32];
+        readonly Collider[] touching = new Collider[64];
         Transform[] bones;
         Vector3[] rest;                                                           // where each bone sits on its parent
         Quaternion[] lying;
@@ -371,20 +372,23 @@ namespace CedarRally
             chest.AddForceAtPosition(-push, center - Vector3.up * .24f);
         }
 
-        // Cars, rubble and anything else that comes at him fast enough
+        // Cars, rubble and anything else that comes at him fast enough. His own running into it does not count.
         void LookForHits()
         {
             if (Match.SafeLeft(player.PlayerId) > 0) return;
             Vector3 feet = transform.position, middle = feet + Vector3.up * .95f;
-            int count = Physics.OverlapCapsuleNonAlloc(feet + Vector3.up * .5f, feet + Vector3.up * 1.8f, .5f, touching, Player.World, QueryTriggerInteraction.Ignore);
+            int count = Physics.OverlapCapsuleNonAlloc(feet + Vector3.up * .5f, feet + Vector3.up * 1.8f, HitReach + HitAhead, touching, Player.World, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < count; i++)
             {
                 var other = touching[i].attachedRigidbody;
-                if (!other || other.isKinematic) continue;
-                Vector3 point = touching[i].bounds.ClosestPoint(middle), at = other.GetPointVelocity(point), toward = middle - point;
+                if (!other || other.isKinematic || touching[i] is WheelCollider) continue;
+                Vector3 point = touching[i].ClosestPoint(middle), at = other.GetPointVelocity(point), toward = middle - point;
                 if (toward.sqrMagnitude < .0001f) toward = at;
-                float speed = Vector3.Dot(at - walk.Velocity, toward.normalized);
+                float speed = Vector3.Dot(at, toward.normalized);
                 if (speed < HitSpeed || speed * other.mass < HitMomentum) continue;
+                // Looked at further out only so that something fast is seen before the body stops it
+                Vector3 beside = feet + Vector3.up * Mathf.Clamp(point.y - feet.y, .5f, 1.8f);
+                if (Vector3.Distance(point, beside) - HitReach > speed * Time.fixedDeltaTime) continue;
                 var car = other.GetComponent<RallyCar>();
                 if (walk.RocketJumping && !car) continue;
                 float share = other.mass / (other.mass + 80);                     // a small piece hardly moves him, a car takes him along

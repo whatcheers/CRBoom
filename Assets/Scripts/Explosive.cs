@@ -12,6 +12,9 @@ namespace AlliantTower
         /// <summary>Who set it off, for the score.</summary>
         public CedarRally.Player By { get; set; }
 
+        /// <summary>The way it was flying, or zero for a charge. The building goes over towards where it came from.</summary>
+        public Vector3 Way { get; set; }
+
         const float CarReach = 1.3f, CarPush = .9f;                              // cars are thrown from farther off, but slower than rubble
 
         public void Detonate() => Detonate(null);
@@ -30,11 +33,11 @@ namespace AlliantTower
                 {
                     building.Prepare();
                     // Baked colliders participate in Damage below. Only queued splits need a replay.
-                    if (!building.Ready) building.Hit(center, radius, damage, pushSpeed);
+                    if (!building.Ready) building.Hit(center, radius, damage, pushSpeed, Way);
                 }
             foreach (var hit in Physics.OverlapSphere(center, radius * .5f))
                 if (hit.TryGetComponent(out Skywalk skywalk)) skywalk.Fall(Vector3.zero);
-            Damage(center, radius, damage, pushSpeed, null);
+            Damage(center, radius, damage, pushSpeed, null, Way);
             ThrowCars(center);
             if (CityLifeManager.Instance) CityLifeManager.Instance.Blast(center, radius, pushSpeed);
             if (RiverPhysics.Instance) RiverPhysics.Instance.OnExplosion(center, radius);
@@ -87,14 +90,16 @@ namespace AlliantTower
         }
 
         /// <param name="only">Limits the damage to one building, for blasts that had to wait for it. Null for everything.</param>
-        public static void Damage(Vector3 center, float radius, float damage, float pushSpeed, StructureGraph only)
+        public static void Damage(Vector3 center, float radius, float damage, float pushSpeed, StructureGraph only, Vector3 way = default)
         {
+            var struck = new HashSet<StructureGraph>();
             var walls = new HashSet<BreakableWall>();                             // a wall takes the blast once, however many fragments it has
             foreach (var hit in Physics.OverlapSphere(center, radius))
             {
                 if (!hit.TryGetComponent(out Piece piece)) continue;
                 var graph = piece.Structure;
                 if (!graph && !piece.IsBroken || only && graph != only) continue;   // whole but no graph: still being split
+                if (graph && graph.topples && !piece.IsBroken && struck.Add(graph)) graph.Struck(center, radius, way);
                 if (piece.Wall && !piece.IsBroken)
                 {
                     walls.Add(piece.Wall);
@@ -102,6 +107,8 @@ namespace AlliantTower
                 }
                 float falloff = 1f - Mathf.Clamp01(Vector3.Distance(center, hit.ClosestPoint(center)) / radius);
                 Vector3 push = DestructionSettings.Current.Launch(piece, center, pushSpeed, falloff);
+                // A rocket knocks the frame and the rubble out from under it, not farther in: it goes over towards where it was hit
+                if (way != Vector3.zero && (piece.IsBroken || piece.kind != PieceKind.Facade)) push -= way * Mathf.Max(0, Vector3.Dot(push, way));
                 if (piece.IsBroken) piece.Shove(push);
                 else piece.TakeDamage(damage * falloff, push);
             }

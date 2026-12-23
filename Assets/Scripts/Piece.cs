@@ -163,7 +163,8 @@ namespace AlliantTower
         {
             Thaw();
             if (!Body || Body.isKinematic) return;
-            Body.linearVelocity += push;
+            // Blast after blast does not make it faster and faster
+            Body.linearVelocity = Vector3.ClampMagnitude(Body.linearVelocity + push, Mathf.Max(Body.linearVelocity.magnitude, push.magnitude));
             Body.angularVelocity += DestructionSettings.Current.Spin(this, push.magnitude);
         }
 

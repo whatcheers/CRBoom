@@ -13,7 +13,7 @@ namespace AlliantTower
     [RequireComponent(typeof(MeshRenderer), typeof(MeshCollider))]
     public class BreakableBuilding : MonoBehaviour
     {
-        struct Blast { public Vector3 center; public float radius, damage, push; }
+        struct Blast { public Vector3 center, way; public float radius, damage, push; }
 
         public const float FloorMargin = 25f;
         const float FrameMilliseconds = 3f;
@@ -56,6 +56,7 @@ namespace AlliantTower
             if (baked)
             {
                 Graph = baked;
+                Graph.Building = this;
                 baked.gameObject.SetActive(true);
                 Swap();
             }
@@ -63,14 +64,14 @@ namespace AlliantTower
         }
 
         /// <summary>Sets off a blast now, or as soon as the split is done.</summary>
-        public void Hit(Vector3 center, float radius, float damage, float push)
+        public void Hit(Vector3 center, float radius, float damage, float push, Vector3 way = default)
         {
             if (CedarRally.SessionManager.IsReplica) return;
             // A baked landmark becomes queryable immediately. Queue direct hits for Update
             // so collision callbacks never fracture objects in the middle of a physics step.
             if (Collapsed) return;
             Prepare();
-            waiting.Add(new Blast { center = center, radius = radius, damage = damage, push = push });
+            waiting.Add(new Blast { center = center, way = way, radius = radius, damage = damage, push = push });
         }
 
         /// <summary>Heavy debris landed on it. Light bumps leave it whole.</summary>
@@ -140,9 +141,11 @@ namespace AlliantTower
                     if (clock.Elapsed.TotalMilliseconds > FrameMilliseconds) { yield return null; clock.Restart(); }
             MakePad(cut, root.transform);
             Graph = root.AddComponent<StructureGraph>();
+            Graph.Building = this;
             Graph.storeyFails = storeyFails;
             Graph.crushing = true;
             Graph.leanPerMetre = .2f;
+            Graph.topples = !core;                                                // landmarks still come down where they stand
             Graph.Init(pieces);
 
             // Swap: everything from here to the end happens in one frame
@@ -176,7 +179,7 @@ namespace AlliantTower
         void Update()
         {
             if (!Ready || waiting.Count == 0) return;
-            foreach (var b in waiting) Explosive.Damage(b.center, b.radius, b.damage, b.push, Graph);
+            foreach (var b in waiting) Explosive.Damage(b.center, b.radius, b.damage, b.push, Graph, b.way);
             waiting.Clear();
         }
 

@@ -8,11 +8,17 @@ namespace CedarRally
     {
         public float reaction, error, turn, rest;                                 // s before it acts on what it sees; degrees off at first; degrees a second; s between shots beyond the reload
         public float reach, snatch;                                               // how far it goes for a multiplier, in metres of running, with nobody about and while it is after somebody
+        public float corner, hints;                                               // s it goes on firing at the wall you went behind, 0 for never; s with no trail before it gets a rough idea where you are
+        public float lead, low;                                                   // how much of your running it allows for, 0 to 1; the share of shots at your feet, where a near miss still hurts
+        public float air;                                                         // how much of its aiming error counts at someone in the air
+        public float whiff;                                                       // the share of shots at someone in the air that it misjudges
         public float pause;                                                       // s it spends looking for a fight between one multiplier and the next
         public int fill;                                                          // it stops collecting at this multiplier
-        public static readonly BotSkill Easy = new() { reaction = .6f, error = 6, turn = 160, rest = 1.1f, reach = 70, snatch = 0, pause = 45, fill = 2 };
-        public static readonly BotSkill Normal = new() { reaction = .4f, error = 3, turn = 240, rest = .55f, reach = 110, snatch = 20, pause = 40, fill = 3 };
-        public static readonly BotSkill Hard = new() { reaction = .25f, error = 1.5f, turn = 360, rest = .15f, reach = 220, snatch = 45, pause = 10, fill = 4 };
+        public float camp, cooldown;                                              // s on one building before it brings that down, 0 for never; s between one demolition and the next
+        public bool denies;                                                       // also drops buildings on people, and those with a multiplier somebody else will get to first
+        public static readonly BotSkill Easy = new() { reaction = .9f, error = 8, turn = 130, rest = 1.6f, corner = 0, hints = 12, lead = .3f, low = 0, reach = 70, snatch = 0, pause = 45, air = 1, whiff = .55f, fill = 2 };
+        public static readonly BotSkill Normal = new() { reaction = .5f, error = 6, turn = 190, rest = 1.1f, corner = 0, hints = 6, lead = .8f, low = .6f, reach = 110, snatch = 20, pause = 40, air = .5f, whiff = .35f, fill = 3, camp = 8, cooldown = 45 };
+        public static readonly BotSkill Hard = new() { reaction = .25f, error = 1.5f, turn = 360, rest = .15f, corner = 1.4f, hints = 4, lead = 1, low = 1, reach = 220, snatch = 45, pause = 10, air = 1, whiff = .15f, fill = 4, camp = 3, cooldown = 25, denies = true };
 
         public static readonly string[] Names = { "EASY", "NORMAL", "HARD" };
         const string Key = "CRBoom_Level";
@@ -28,17 +34,17 @@ namespace CedarRally
 
     /// <summary>
     /// Plays a body through the same commands a person's keys give. It only knows what it has seen, heard, or been hit from.
-    /// A shot goes at someone in view, or for a moment at the wall he just went behind.
+    /// A shot goes at someone in view, or on Hard for a moment at the wall he just went behind.
     /// </summary>
     [DefaultExecutionOrder(-20)]                                                  // before Player reads the command
-    public sealed class BotBrain : MonoBehaviour
+    public sealed partial class BotBrain : MonoBehaviour
     {
-        public enum Mood { Search, Collect, Hunt, Fight }
+        public enum Mood { Search, Collect, Hunt, Fight, Wreck }
 
         const float Think = .1f, Sight = 170f, HalfView = 65f, Close = 12f;       // s, m, degrees, m: nearer than this it notices without looking
-        const float Hearing = 150f, Forget = 14f, Stubborn = 1.4f;                // m; s until a trail is cold; s it keeps shooting at the wall you went behind
+        const float Hearing = 150f, Forget = 14f;                                 // m; s until a trail is cold
         const float Near = 14f, Far = 42f, TooClose = 8.5f;                       // m: the range it likes to fight at; never fires at anything nearer
-        const float HintAfter = 4f, HintBlur = 32f, Hint = .6f;                             // with no trail at all it gets what the minimap would show, roughly
+        const float HintBlur = 32f, Hint = .6f;                                   // with no trail at all it gets what the minimap would show, roughly
 
         public BotSkill skill = BotSkill.Normal;
         public Mood Now { get; private set; }
@@ -66,12 +72,14 @@ namespace CedarRally
         PlayerCamera view;
         PlayerRagdoll ragdoll;
         uint sequence;
-        float nextThink, inView, lastSeen = -99, lastHeard = -99, tracked, nextShot, lastTrail;
+        float nextThink, inView, lastSeen = -99, lastHeard = -99, tracked, nextShot, nextTry, lastTrail;
         Vector3 trail, trailSpeed, goal;
         bool hasGoal;
         float strafe = 1, nextStrafe, nextJump, still, detourUntil, strandedFor;
         Vector3 heading, detour, before, mark;
-        Vector2 error;
+        bool atAir;                                                               // he is off the ground, in the shot it is lining up
+        bool atFeet;                                                              // where this shot goes
+        Vector2 error, astray;                                                    // astray: m past someone in the air, for this shot
         readonly BotPath path = new();
         Vector3 routed;                                                           // where the route in use goes
         float nextRoute;
@@ -84,7 +92,7 @@ namespace CedarRally
         Vector3 prizeAt;
         float prizeUntil, nextPrize;
         readonly System.Collections.Generic.List<(Vector3 at, float until)> spoiled = new();   // those it could not get to
-        float yaw, pitch, lookYaw, nextGlance;
+        float yaw, pitch, lookYaw, nextGlance, noticed, noticing;                 // noticed: which way someone is that it has not made out yet, until noticing
 
         void OnEnable() => all.Add(this);
         void OnDisable() => all.Remove(this);
@@ -102,6 +110,8 @@ namespace CedarRally
         /// <summary>Starts afresh, facing this way: a new life, so nothing is known.</summary>
         internal void Reborn(float facing)
         {
+            GiveUp("a fresh start");
+            Forgive();
             yaw = lookYaw = facing;
             pitch = 0;
             Target = null;
@@ -135,12 +145,18 @@ namespace CedarRally
         /// <summary>It was hurt, and feels where from.</summary>
         internal static void Hurt(Player victim, Player by)
         {
-            foreach (var bot in all) if (bot.body == victim && by && by != victim) bot.Hears(by.Position, by);
+            foreach (var bot in all)
+            {
+                if (bot.body != victim || !by || by == victim) continue;
+                bot.struck = Time.time;
+                bot.Hears(by.Position, by);
+            }
         }
 
         void Hears(Vector3 at, Player by)
         {
             if (Sees || by.Dead) return;
+            StillThere(at, by);
             float far = Vector3.Distance(at, body.Position);
             Vector2 off = Random.insideUnitCircle * (far * .12f);
             Target = by;
@@ -156,6 +172,7 @@ namespace CedarRally
             if (dt <= 0) return;
             if (!Match.Active || body.Dead || body.Replica)
             {
+                GiveUp(body.Dead ? "it died" : "the match is over");
                 Give(default);
                 return;
             }
@@ -190,12 +207,18 @@ namespace CedarRally
                 Target = best;
                 inView += Think;
                 Sees = inView >= skill.reaction;
-                if (!Sees) return;
+                if (!Sees)
+                {
+                    // Keeps its eyes on someone up on a building until it has made him out, instead of looking round for an old trail
+                    if (best.Position.y > body.Position.y + Upstairs) { noticing = Time.time + Think * 1.5f; noticed = Quaternion.LookRotation(Flat(best.Position - body.Position)).eulerAngles.y; }
+                    return;
+                }
                 tracked += Think;
                 trail = best.Position;
                 trailSpeed = SpeedOf(best);
                 lastSeen = lastTrail = Time.time;
                 blur = HintBlur;
+                Watch(best);
                 return;
             }
             Sees = false;
@@ -222,8 +245,9 @@ namespace CedarRally
         // ---------------------------------------------------------------- What it wants
         void Decide()
         {
-            Now = Sees ? Mood.Fight : Target ? Mood.Hunt : Mood.Search;
             Vector3 here = body.Position;
+            if (Raze(here)) return;
+            Now = Sees ? Mood.Fight : Target ? Mood.Hunt : Mood.Search;
             if (Now == Mood.Fight)
             {
                 Vector3 to = Flat(trail - here), way = to.normalized, side = Vector3.Cross(Vector3.up, way);
@@ -247,7 +271,7 @@ namespace CedarRally
             }
             if (Errand.HasValue) { goal = Errand.Value; hasGoal = true; return; }
             if (Collect(here, skill.reach)) return;
-            if (Time.time > lastTrail + HintAfter && !busy && Rough(out var hint))
+            if (Time.time > lastTrail + skill.hints && !busy && Rough(out var hint))
             {
                 bool roof = Player.Instance && hint.y > Player.Instance.DowntownStart.y + 5;
                 lastTrail = Time.time + (roof ? 14 : 0);                          // getting up there takes longer
@@ -349,6 +373,13 @@ namespace CedarRally
         {
             if (body.Now != Player.State.OnFoot || ragdoll.Rising) busy = false;
             if (busy || body.Now != Player.State.OnFoot || ragdoll.Rising || !walk.Grounded) { mark = body.Position; still = 0; return; }
+            if (Now == Mood.Wreck && atPost)                                      // stands still to do it
+            {
+                heading = Vector3.zero;
+                mark = around = body.Position;
+                still = lingers = strandedFor = 0;
+                return;
+            }
             bool wading = walk.InWater(body.Position, out _), closing = Now != Mood.Fight || Time.time > lastChance + 2.5f && !Crowded;
             Vector3 to = wading ? walk.Safe : Now == Mood.Fight ? trail : goal;
             if ((closing || wading) && !path.Searching && Time.time >= nextRoute
@@ -361,6 +392,13 @@ namespace CedarRally
             Vector3 toward = routing ? path.Ahead(body.Position) : goal;
             if (routing && path.Any && path.Next.way != BotPath.Way.Walk && Flat(toward - body.Position).magnitude < 1.3f && Mathf.Abs(toward.y - body.Position.y) < 1.5f)
             {
+                if (path.Next.way == BotPath.Way.Climb && Biding && Now is Mood.Fight or Mood.Hunt)
+                {
+                    heading = Vector3.zero;
+                    mark = body.Position;
+                    still = 0;
+                    return;
+                }
                 busy = true;
                 airborne = lost = false;
                 path.Settle();
@@ -538,24 +576,26 @@ namespace CedarRally
             bool standing = body.Now == Player.State.OnFoot && !ragdoll.Rising;
             var command = new PlayerCommand();
             Vector3 eye = view.Eye;
-            bool shoot = false;
+            bool shoot = false, demolish = false;
             float grace = Time.time - lastSeen;
-            if (Target && !Target.Dead && (Sees || grace < Stubborn))
+            if (Now == Mood.Wreck && atPost) demolish = Lay(eye, standing, dt);
+            else if (Target && !Target.Dead && (Sees || grace < skill.corner))
             {
                 Vector3 at = AimPoint(eye);
-                Vector3 way = (at - eye).normalized;
-                float off = Mathf.Lerp(1, .4f, tracked / 3);
-                var want = Quaternion.LookRotation(way).eulerAngles;
-                Turn(want.y + error.x * off, Mathf.DeltaAngle(0, want.x) + error.y * off, dt);
-                float wide = Vector3.Angle(Quaternion.Euler(pitch, yaw, 0) * Vector3.forward,
-                    Quaternion.Euler(Mathf.DeltaAngle(0, want.x) + error.y * off, want.y + error.x * off, 0) * Vector3.forward);
+                float wide = Toward(eye, at, Mathf.Lerp(1, .4f, tracked / 3) * (atAir ? skill.air : 1), dt);
                 bool open = standing && Worthwhile(eye, at);
                 if (open || !Sees) lastChance = Time.time;
+                if (Sees && standing && !open && wide < 1.2f && Time.time >= Mathf.Max(nextShot, nextTry))
+                {
+                    nextTry = Time.time + .5f;                                    // that would go into the ground or a wall: aims again
+                    Wobble();
+                }
                 shoot = open && wide < 1.2f && Time.time >= nextShot && Match.SafeLeft(Target.PlayerId) <= 0 && body.Loadout && body.Loadout.Loaded;
             }
             else
             {
-                if (Now == Mood.Hunt && Flat(trail - body.Position).magnitude > 6) lookYaw = Quaternion.LookRotation(Flat(trail - body.Position)).eulerAngles.y;
+                if (Time.time < noticing) lookYaw = noticed;
+                else if (Now == Mood.Hunt && Flat(trail - body.Position).magnitude > 6) lookYaw = Quaternion.LookRotation(Flat(trail - body.Position)).eulerAngles.y;
                 else if (Time.time >= nextGlance)
                 {
                     nextGlance = Time.time + Random.Range(.8f, 2f);
@@ -585,7 +625,7 @@ namespace CedarRally
                 Vector3 local = Quaternion.Euler(0, -yaw, 0) * way;
                 command.Move = new Vector2(local.x, local.z);
                 // It boosts when it has far to go on open ground, the same as you would
-                command.Run = Now != Mood.Fight && path.Any && walk.Grounded && Flat(goal - body.Position).magnitude > 30
+                command.Run = leaving > 0 && walk.Grounded || Now != Mood.Fight && path.Any && walk.Grounded && Flat(goal - body.Position).magnitude > 30
                     && Player.Instance && body.Position.y < Player.Instance.DowntownStart.y + 3;
                 if (Time.time >= nextJump && walk.Grounded && heading.sqrMagnitude > .1f)
                 {
@@ -593,11 +633,15 @@ namespace CedarRally
                     nextJump = Time.time + Random.Range(1.8f, 5f);
                 }
             }
-            if (shoot)
+            if (shoot || demolish)
             {
                 command.Fire = true;
-                Shots++;
-                if (!Sees && grace >= Stubborn) Blind++;
+                if (demolish) Laid(eye);
+                else
+                {
+                    Shots++;
+                    if (!Sees && grace >= skill.corner) Blind++;
+                }
                 nextShot = Time.time + body.Loadout.reloadSeconds + Random.Range(.4f, 1.4f) * skill.rest;
                 Wobble();
             }
@@ -613,6 +657,15 @@ namespace CedarRally
             body.ApplyCommand(command);
         }
 
+        // Turns toward a point, off by this share of its error. Returns how many degrees are left.
+        float Toward(Vector3 eye, Vector3 at, float off, float dt)
+        {
+            var want = Quaternion.LookRotation((at - eye).normalized).eulerAngles;
+            float toYaw = want.y + error.x * off, toPitch = Mathf.DeltaAngle(0, want.x) + error.y * off;
+            Turn(toYaw, toPitch, dt);
+            return Vector3.Angle(Quaternion.Euler(pitch, yaw, 0) * Vector3.forward, Quaternion.Euler(toPitch, toYaw, 0) * Vector3.forward);
+        }
+
         void Turn(float toYaw, float toPitch, float dt)
         {
             float step = skill.turn * dt;
@@ -622,19 +675,26 @@ namespace CedarRally
             pitch = Mathf.Clamp(Mathf.MoveTowards(pitch, toPitch, step * .6f), -70, 85);
         }
 
-        void Wobble() => error = Random.insideUnitCircle * skill.error;
+        void Wobble()
+        {
+            error = Random.insideUnitCircle * skill.error;
+            atFeet = Random.value < skill.low;
+            float turn = Random.Range(0, Mathf.PI * 2);
+            astray = Random.value < skill.whiff ? new Vector2(Mathf.Cos(turn), Mathf.Sin(turn)) * Random.Range(2.5f, 4.5f) : Vector2.zero;
+        }
 
         // At the ground by his feet if that is in view, so a near miss still counts. In the air, at him.
         Vector3 AimPoint(Vector3 eye)
         {
             bool air = Sees && (Target.Tumbling || Target.Now == Player.State.OnFoot && !Target.GetComponent<PlayerWalk>().Grounded);
             Vector3 speed = Sees ? trailSpeed : Vector3.zero;
-            if (!air) speed.y = 0;
+            atAir = air;
+            if (!air) { speed *= skill.lead; speed.y = 0; }
             Vector3 middle = Target.Now == Player.State.OnFoot || !Sees ? trail + Vector3.up : trail;
             Vector3 meet = BotAim.Lead(eye, middle, speed, air, out _);
-            if (air) return meet;
+            if (air) return meet + Quaternion.LookRotation(meet - eye) * astray;  // now and then it goes past him
             Vector3 feet = meet + Vector3.down * .85f;
-            if (Clear(eye, feet, Target)) return feet;
+            if ((atFeet || !Sees) && Clear(eye, feet, Target)) return feet;
             if (!Sees || Clear(eye, meet, Target)) return meet;
             return Head(Target);                                                  // all that shows over a wall
         }

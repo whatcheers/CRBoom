@@ -76,6 +76,7 @@ namespace CedarRally
             blast.pushSpeed = pushSpeed;
             blast.hurt = hurt;
             blast.By = Shooter;
+            blast.Way = transform.forward;
             blast.Detonate(Owner);
             Destroy(gameObject);
         }

@@ -36,13 +36,13 @@ namespace CedarRally
         }
 
         struct Hit { public ulong by; public float when; }
-        struct Blasted { public Vector3 at; public ulong by; public float when; }
+        struct Blasted { public Vector3 at; public ulong by; public float when; public bool fell; }   // fell: a building came down here, and this is who did it
 
         public const float FullHealth = 100, Length = 300, ArenaRadius = 350;     // s; m around the start point
         public const int MostMultiplier = 5;
         const float DeadFor = 3.5f, SafeFor = 2f, HealAfter = 6f, HealPerSecond = 15f;
         const float DirectHit = 30f, Covered = .35f, KnockedDownAt = 40f;         // damage; the share that gets through cover; less than this only shoves
-        const float FallCredit = 8f, DebrisCredit = 15f, DebrisWithin = 45f;      // s, s, m
+        const float FallCredit = 8f, DebrisCredit = 15f, DebrisWithin = 60f, BlastReach = 12f;   // s, s, m, m past the walls
         const float RunShare = .01f;
         const int MostStyle = 25;
         const string BestKey = "Match_Best";
@@ -227,6 +227,36 @@ namespace CedarRally
             current.blasts.Add(new Blasted { at = centre, by = by.PlayerId, when = SessionManager.Clock });
         }
 
+        /// <summary>Part of a building lets go here: down to whoever's blast was last at it, or brought down what fell on it.</summary>
+        internal static void Toppled(Vector3 middle, float reach)
+        {
+            if (!current || current.replica) return;
+            float now = SessionManager.Clock;
+            var all = current.blasts;
+            for (int i = all.Count - 1; i >= 0; i--)
+            {
+                var b = all[i];
+                if (now - b.when > DebrisCredit) return;
+                if (Flat(b.at - middle).magnitude > (b.fell ? DebrisWithin : reach + BlastReach)) continue;
+                if (b.fell && Flat(b.at - middle).magnitude < 5) all.RemoveAt(i); // the same one, still going
+                else if (all.Count >= 64) all.RemoveAt(0);
+                all.Add(new Blasted { at = middle, by = b.by, when = now, fell = true });
+                return;
+            }
+        }
+
+        // Who brought a building down near here lately
+        static Player Toppler(Vector3 at, float within)
+        {
+            for (int i = current.blasts.Count - 1; i >= 0; i--)
+            {
+                var b = current.blasts[i];
+                if (SessionManager.Clock - b.when > within) return null;
+                if (b.fell && Flat(b.at - at).sqrMagnitude < DebrisWithin * DebrisWithin) return PlayerRegistry.LookupPlayer(b.by);
+            }
+            return null;
+        }
+
         /// <summary>What a blast does to this person. Returns false if it is too weak to knock him over.</summary>
         /// <param name="clear">Nothing solid was in between when it went off.</param>
         internal static bool Splash(Player victim, Player by, Vector3 centre, float radius, float most, bool clear)
@@ -254,6 +284,7 @@ namespace CedarRally
             else
             {
                 float now = SessionManager.Clock;
+                by = Toppler(victim.Position, DebrisCredit);                      // not whoever fired last while it came down
                 for (int i = current.blasts.Count - 1; i >= 0 && !by; i--)
                 {
                     var b = current.blasts[i];
@@ -274,6 +305,7 @@ namespace CedarRally
             current.people.TryGetValue(victim.PlayerId, out var f);
             Player by = current.lastHit.TryGetValue(victim.PlayerId, out var hit) && SessionManager.Clock - hit.when < FallCredit
                 ? PlayerRegistry.LookupPlayer(hit.by) : null;
+            if (!by || by == victim) by = Toppler(victim.Position, FallCredit); // the roof went from under him
             current.Die(victim, by, Cause.Fall);
         }
 
