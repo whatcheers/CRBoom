@@ -223,6 +223,8 @@ namespace AlliantTower
             else Destroy(gameObject);
         }
 
+        const float RubbleShake = .3f;                                            // the most that falling pieces together may shake the camera
+
         void OnCollisionEnter(Collision hit)
         {
             if (!IsBroken || !Body || Body.isKinematic || hit.contactCount == 0) return;
@@ -236,7 +238,7 @@ namespace AlliantTower
                 && !hit.collider.TryGetComponent<Piece>(out _);
             if (DustEmitter.Instance && !Rammed)
                 DustEmitter.Instance.Impact(at, speed, ground && momentum > 12000f ? momentum : 0f);
-            if (CameraShake.Instance) CameraShake.Instance.Shake(Mathf.Clamp(momentum / 260000f, .002f, .22f), at);
+            if (CameraShake.Instance) CameraShake.Instance.Shake(Mathf.Clamp(momentum / 260000f, .002f, .22f), at, RubbleShake);
             if (GameAudio.Instance) GameAudio.Instance.Rubble(at, momentum);
             if (momentum < MinMomentum) return;
 

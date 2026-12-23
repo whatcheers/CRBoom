@@ -14,10 +14,11 @@ namespace AlliantTower
 
         void Awake() { Instance = this; }
 
-        public void Shake(float amount, Vector3 source)
+        /// <summary>Adds to the shake, but never lifts it above the ceiling, so many small knocks cannot pile up into a big one.</summary>
+        public void Shake(float amount, Vector3 source, float ceiling = 1f)
         {
             float near = 1f / (1f + Vector3.Distance(source, transform.position) / halfDistance);
-            strength = Mathf.Min(1f, strength + amount * near);
+            strength = Mathf.Max(strength, Mathf.Min(ceiling, strength + amount * near));
         }
 
         void LateUpdate()

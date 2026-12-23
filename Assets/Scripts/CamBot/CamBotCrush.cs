@@ -21,7 +21,7 @@ namespace CedarRally
         const float BuildingReach = 6f, BuildingDamage = 500f, BuildingRest = 1f; // a blow remembered for one not split yet
         const float SkywalkPush = 4f;
         const float FootReach = 12f, FootPush = 14f;                              // the least radius that takes trees and lamps
-        const float FootShake = .8f;
+        const float FootShake = .5f;
         const float KnockLimbSpeed = 1.5f, KnockReach = .6f;                      // m/s, m
         const float KnockAway = 8f, KnockUp = 5f;
 
@@ -200,7 +200,7 @@ namespace CedarRally
         void Step(Vector3 at, float radius)
         {
             if (CityLifeManager.Instance) CityLifeManager.Instance.Blast(at, Mathf.Max(radius, FootReach), FootPush);
-            if (CameraShake.Instance) CameraShake.Instance.Shake(FootShake, at);
+            if (CameraShake.Instance) CameraShake.Instance.Shake(FootShake, at, FootShake);
             if (DustEmitter.Instance) DustEmitter.Instance.Impact(at, 25f, 90000f);
 
             var player = Player.Instance;
