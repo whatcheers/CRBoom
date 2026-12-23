@@ -101,6 +101,24 @@ Solo only. Leaving the ground by rocket jump, blast or tumble starts a run, show
 
 Checks: `-executeMethod RunScoreCheck.Run` and `BotAimCheck.Run`, and `TempMatchTest.cs.txt`, `TempMatchNetTest.cs.txt`, `TempEndTest.cs.txt`, `TempTripTest.cs.txt`, `TempCollectTest.cs.txt`, `TempLevelTest.cs.txt` and `TempAiTest.cs.txt` in `../sound-samples`.
 
+## CamBot
+
+A separate mode, solo only. Pause menu > **CAMBOT** loads a fresh city and sends in a giant walking camera robot, 87 m tall. He walks about 680 m west through downtown, breaks the buildings in his way, and smashes the Tree of Five Seasons. A line at the top of the screen shows how far he has to go.
+
+**He cannot be stopped yet.** This is the first phase: the walk. There is no rival and no match while he is about, and he ends when you start a new game.
+
+| Where | What |
+|---|---|
+| [CamBotRaid.cs](Assets/Scripts/CamBot/CamBotRaid.cs) | His route and the order of events |
+| [CamBotRig.cs](Assets/Scripts/CamBot/CamBotRig.cs) | Walking, turning and smashing |
+| [CamBotCrush.cs](Assets/Scripts/CamBot/CamBotCrush.cs) | What he breaks |
+| [CamBotLoad.cs](Assets/Scripts/CamBot/CamBotLoad.cs) | Lower rubble and shadow limits, only while he walks |
+| [CamBotVoice.cs](Assets/Scripts/CamBot/CamBotVoice.cs) | His sounds |
+
+The model is in `Assets/CamBot`. After changing it, run Unity with `-executeMethod CedarRally.EditorTools.CamBotBuild.Build` to make `Assets/Generated/CamBot` and `Resources/CamBotGiant.prefab` again.
+
+**Results on 2026-12-23**, 4K High on an RTX 3060: 85 FPS on the street and 54.5 FPS from a roof. He reached the tree on every test walk. Known flaw: about 45 pieces a walk stay hanging in the air.
+
 ## Mount Trashmore howitzer
 
 Press **M** and select **Mount Trashmore** on foot. Press **E** at the gun to take the sight. Move the mouse to aim and use the predicted impact marker to line up the shot. Right-click to zoom and left-click to fire. The sight stays on the summit through impact. Press **R** to start a ten-second reload. Ammunition is unlimited. Press **E** to step away.
@@ -136,7 +154,7 @@ One charge between columns only makes a hole. Two on the river face, about 14 m 
 - `DebrisManager` freezes sleeping debris and removes the oldest past 300. Wall fragments have their own cap of 500.
 
 ## Sound
-`GameAudio` starts itself and plays clips from `Assets/Resources/Sounds`; a missing clip is silent. Farther sounds are quieter, duller and later. `CarAudio` handles the car. `Player` plays `knocked-over` each time she is knocked down (not for a tumble with T). All other recordings are CC0: see [the credits](Assets/Resources/Sounds/CREDITS.md).
+`GameAudio` starts itself and plays clips from `Assets/Resources/Sounds`; a missing clip is silent. Farther sounds are quieter, duller and later. `CarAudio` handles the car. `Player` plays `knocked-over` each time she is knocked down (not for a tumble with T). The scream after a long fall is not cleared for reuse either. CamBot's clips mix CC0 recordings with made tones. All other recordings are CC0: see [the credits](Assets/Resources/Sounds/CREDITS.md).
 
 `GameMusic` shuffles the tracks in `Assets/Resources/Music`; period (.) skips to the next. The Music slider in the Esc menu sets its level, and 0 turns it off. The music is not all CC0: see [the music credits](Assets/Resources/Music/CREDITS.md).
 
