@@ -54,6 +54,83 @@ namespace AlliantTower
 
         void Awake() { Instance = this; }
 
+        static bool Giant => CedarRally.CamBotRaid.Active;
+        int StructuralBudget => Giant ? Mathf.Min(activeStructuralBudget, CedarRally.CamBotLoad.Structural) : activeStructuralBudget;
+        int FragmentBudget => Giant ? Mathf.Min(activeFragmentBudget, CedarRally.CamBotLoad.Fragments) : activeFragmentBudget;
+
+        const float SettleSpeed = 1.5f;                                           // m/s
+        int settleCursor;
+
+        // Far from the camera a piece that has all but stopped is put to rest without waiting for PhysX to agree
+        void SettleFar(List<Piece> list, float beyond)
+        {
+            var eye = Camera.main;
+            if (!eye) return;
+            Vector3 from = eye.transform.position;
+            for (int n = Mathf.Min(40, list.Count); n > 0 && list.Count > 0; n--)
+            {
+                int i = settleCursor++ % list.Count;
+                var p = list[i];
+                if (!p || !p.Body || p.Body.isKinematic || p.IsLatched || p.SummitDebris) continue;
+                if ((p.Body.position - from).sqrMagnitude < beyond * beyond || p.Body.linearVelocity.sqrMagnitude > SettleSpeed * SettleSpeed) continue;
+                if (!HasSupportBelow(p)) continue;
+                list.RemoveAt(i);
+                Settle(p);
+            }
+        }
+
+        readonly List<MeshRenderer> rubble = new List<MeshRenderer>();
+        int shadeCursor;
+
+        int fragmentShade;
+        bool shaded;
+
+        // Nor do small loose fragments. Their shadows are given back when he has gone.
+        void ShadeFragments()
+        {
+            float far = Giant ? CedarRally.CamBotLoad.PieceShadow : 0;
+            var eye = Camera.main;
+            if (!eye) return;
+            if (far <= 0)
+            {
+                if (!shaded) return;
+                shaded = false;
+                foreach (var p in fragments) Shade(p, false);
+                foreach (var p in resting) Shade(p, false);
+                return;
+            }
+            shaded = true;
+            for (int n = Mathf.Min(64, fragments.Count); n > 0; n--)
+            {
+                var p = fragments[fragmentShade++ % fragments.Count];
+                if (p) Shade(p, (p.transform.position - eye.transform.position).sqrMagnitude > far * far);
+            }
+        }
+
+        static void Shade(Piece p, bool off)
+        {
+            if (!p || !p.TryGetComponent(out MeshRenderer r)) return;
+            var mode = off ? UnityEngine.Rendering.ShadowCastingMode.Off : UnityEngine.Rendering.ShadowCastingMode.On;
+            if (r.shadowCastingMode != mode) r.shadowCastingMode = mode;
+        }
+
+        // Merged rubble far off casts no shadow. A few cells a frame are looked at.
+        void ShadeRubble()
+        {
+            float far = Giant ? CedarRally.CamBotLoad.RubbleShadow : 0;
+            var eye = Camera.main;
+            if (!eye) return;
+            for (int n = 0; n < 24 && rubble.Count > 0; n++)
+            {
+                int i = shadeCursor++ % rubble.Count;
+                var r = rubble[i];
+                if (!r) { rubble[i] = rubble[rubble.Count - 1]; rubble.RemoveAt(rubble.Count - 1); continue; }
+                var mode = far > 0 && r.bounds.SqrDistance(eye.transform.position) > far * far
+                    ? UnityEngine.Rendering.ShadowCastingMode.Off : UnityEngine.Rendering.ShadowCastingMode.On;
+                if (r.shadowCastingMode != mode) r.shadowCastingMode = mode;
+            }
+        }
+
         bool diagnostics;
         float nextSample, worstMs;
         string report;
@@ -99,21 +176,26 @@ namespace AlliantTower
         {
             if (Mounted) return false;
             if (Time.frameCount != shatterFrame) { shatterFrame = Time.frameCount; shatters = 0; }
-            return fragments.Count < activeFragmentBudget * .8f && shatters++ < shattersPerFrame;
+            return fragments.Count < FragmentBudget * .8f && shatters++ < shattersPerFrame;
         }
 
         void FixedUpdate()
         {
             AdvanceFlights();
-            Trim(debris, Mounted ? Mathf.Min(96, activeStructuralBudget) : activeStructuralBudget);
-            Trim(fragments, Mounted ? Mathf.Min(48, activeFragmentBudget) : activeFragmentBudget);
+            if (Giant && CedarRally.CamBotLoad.FarSettle > 0)
+            {
+                SettleFar(debris, CedarRally.CamBotLoad.FarSettle);
+                SettleFar(fragments, CedarRally.CamBotLoad.FarSettle);
+            }
+            Trim(debris, Mounted ? Mathf.Min(96, activeStructuralBudget) : StructuralBudget);
+            Trim(fragments, Mounted ? Mathf.Min(48, activeFragmentBudget) : FragmentBudget);
             Trim(summit, Mounted ? MountedSummitBudget : SummitBudget, true);
             if (Time.time < nextFreeze) return;
             nextFreeze = Time.time + freezeInterval;
             FreezeResting(debris);
             FreezeResting(fragments);
             FreezeResting(summit);
-            if (!CedarRally.SessionManager.IsReplica) CheckSupports(32);
+            if (!CedarRally.SessionManager.IsReplica) CheckSupports(Giant ? 96 : 32);
         }
 
         static readonly RaycastHit[] hits = new RaycastHit[32];
@@ -125,6 +207,7 @@ namespace AlliantTower
         {
             if (hit.normal.y < .45f || IsSkin(hit.collider)) return false;
             var body = hit.rigidbody;
+            if (body && CedarRally.CamBotCrush.Owns(body)) return false;    // rubble slides off the giant
             return !body || body.isKinematic || body.IsSleeping();
         }
 
@@ -228,6 +311,8 @@ namespace AlliantTower
                 if (p) p.ReleaseBody();
             }
             if (ready.Count > 0) BatchResting();
+            ShadeRubble();
+            ShadeFragments();
         }
 
         void BatchResting()
@@ -263,6 +348,7 @@ namespace AlliantTower
             var lod = batch.gameObject.AddComponent<LODGroup>();
             lod.SetLODs(new[] { new LOD(.015f, batch.GetComponentsInChildren<MeshRenderer>()) });
             lod.RecalculateBounds();
+            rubble.AddRange(batch.GetComponentsInChildren<MeshRenderer>());
             foreach (var p in group) batches.Add(p, (batch, members));
         }
 
@@ -326,7 +412,7 @@ namespace AlliantTower
 
         void Trim(List<Piece> list, int max, bool prioritizeSummit = false)
         {
-            if (list.Count <= max) return;
+            if (list.Count <= max + (Giant ? CedarRally.CamBotLoad.TrimSlack : 0)) return;
             FreezeResting(list);
             int cap = Mathf.Max(1, max);
             if (list.Count <= cap) return;

@@ -67,7 +67,7 @@ namespace CedarRally
         public static bool Active => current && current.on;
         /// <summary>The last match has ended and no other has begun.</summary>
         public static bool Over => current && current.over;
-        public static bool CanStart => current && !current.on && !current.replica;
+        public static bool CanStart => current && !current.on && !current.replica && !CamBotRaid.Active;
         public static float Left => Active ? Mathf.Max(0, current.ends - SessionManager.Clock) : 0;
         public static Boosts Boosts { get; private set; }
         /// <summary>The last few deaths, oldest first.</summary>

@@ -192,7 +192,7 @@ namespace AlliantTower
             GameHUD.DrawRect(new Rect(0, 0, sw, sh), new Color(0.02f, 0.03f, 0.05f, 0.72f));
 
             bool browser = networkPage && !displayPage && session.Browsing;
-            float mw = displayPage ? 380f : browser ? 760f : 330f, mh = displayPage ? 418f : networkPage || session.Active ? 620f : 682f;
+            float mw = displayPage ? 380f : browser ? 760f : 330f, mh = displayPage ? 418f : networkPage || session.Active ? 620f : 712f;
             var modal = new Rect((sw - mw) * 0.5f, (sh - mh) * 0.5f, mw, mh);
             GameHUD.DrawRect(modal, ColGlass);
             GameHUD.DrawOutline(modal, ColBorder, 1f);
@@ -233,6 +233,8 @@ namespace AlliantTower
             if (!session.Active)
             {
                 if (MenuButton(new Rect(x, y, bw, 38f), "NEW GAME  (FRESH CITY)", false)) session.Solo();
+                y += 46f;
+                if (MenuButton(new Rect(x, y, bw, 38f), "CAMBOT", false)) CedarRally.CamBotRaid.StartFresh();
             }
             y += 50f;
             if (!session.Active)

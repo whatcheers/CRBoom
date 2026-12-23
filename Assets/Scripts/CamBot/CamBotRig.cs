@@ -1,0 +1,605 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using AlliantTower;
+using UnityEngine;
+using UnityEngine.Animations;
+using UnityEngine.Playables;
+
+namespace CedarRally
+{
+    /// <summary>
+    /// The giant CamBot's body. The clips move his top half; his legs are walked here, one planted foot locked in the world.
+    /// Also carries a kinematic box for each main part, which is what things hit.
+    /// </summary>
+    public sealed class CamBotRig : MonoBehaviour
+    {
+        public const float Scale = 31.5f, Height = 87f, StepLength = 18.6f, StepSeconds = 3f, HoldSeconds = 1.5f;
+        public const float SmashReach = 30f, SmashRadius = 14f, SmashSlow = 3f;   // m, m, times slower than the clip
+        const float TurnPerStep = 20f, TurnInPlace = 45f, FaceTarget = 8f;        // degrees
+        const float Arrive = 1f;                                                  // m; a last step goes this far past
+        const float LiftHeight = 5f;                                              // m the moving foot comes up
+        const float Surge = .7f, Settle = .8f, AlertSeconds = 1f;                 // body speed swing between air and plant; m; s
+        const float StrikeHeight = 12f, HandSpread = 4f, Crouch = 10f, MaxLean = 55f;   // m, m, m, degrees
+        const float SwingSeconds = 1.2f, RestSeconds = .5f, RiseSeconds = 1.5f;   // of a smash: the blow, the pause on it, getting up
+        const float Stretch = .995f, MaxDrop = 9f;                                // of a straight leg; m the hips may come down
+        const float WalkPlant = .27f;                                             // s into Walk where both feet are down
+        const float BlendRate = 2.5f, StepUp = 4f, RubbleLift = 1.5f;
+
+        public AnimationClip idle, walk, alert, smash;                            // set by CamBotBuild
+
+        public struct Limb { public string name; public Rigidbody body; public BoxCollider box; public Vector3 velocity; }
+
+        public event Action<Vector3, float> Footfall;
+        public event Action<Vector3, float> Struck;
+        public event Action Woke, WindUp;                                         // he looks up; a smash starts
+        public event Action<Vector3> Lifted;                                      // where a foot leaves the ground
+        public IReadOnlyList<Limb> Limbs => limbs;
+        public bool Busy => hasTarget || smashWanted || mode == Mode.Smashing;
+        public Vector3 Position => transform.position;
+        public Vector3 Velocity { get; private set; }
+        public float FootSlide { get; private set; }
+
+        enum Mode { Rest, Alerting, Stepping, Smashing }
+        static readonly string[] Parts = { "hips", "torso", "head", "antenna", "panel",
+            "thigh_L", "shin_L", "foot_L", "thigh_R", "shin_R", "foot_R",
+            "upperarm_L", "forearm_L", "hand_L", "upperarm_R", "forearm_R", "hand_R" };
+        static readonly string[] Grounds = { "Ground", "Sidewalks", "Roads", "Parking lots", "Plazas", "Grass", "Kerbs",
+            "Scrub", "Railway", "Riverbed", "Far terrain", "Bridge decks", "Tower pad" };
+        static readonly RaycastHit[] hits = new RaycastHit[128];
+
+        struct Leg
+        {
+            public Transform thigh, shin, foot;
+            public Quaternion thighBind, shinBind, footBind, footFlat;
+            public float side, knee, yaw;
+            public Vector3 at;                                                    // on the ground under the ankle
+        }
+
+        readonly Leg[] legs = new Leg[2];
+        Limb[] limbs = new Limb[0];
+        Transform[] parts;                                                        // the mesh each limb follows
+        Vector3[] centres, was;
+        GameObject limbRoot;
+        struct Arm { public Transform upper, fore, hand; public Vector3 palm; public float side; }
+
+        readonly Arm[] arms = new Arm[2];
+        Transform[] upperBody;                                                    // what a smash bends on top of the clip
+        Quaternion[] upperBind;
+        Transform root, hips, torso;
+        Vector3 rootBindAt, hipsBind, footCentre;
+        Quaternion rootBind;
+        float halfWidth, ankle, footRadius;
+
+        PlayableGraph graph;
+        AnimationMixerPlayable mixer;
+        AnimationClipPlayable[] plays;
+        readonly float[] weights = new float[4];
+        float walkHalf, walkTime, idleTime, alertTime, smashTime, strikeAt;
+        int firstSwing;
+
+        Mode mode;
+        bool hasTarget, smashWanted, setOff, struck, strikeDue, landed, starting, closing;
+        Vector3 target, smashAt, from, to, bodyFrom, bodyTo;
+        float heading, headingFrom, headingTo, yawFrom, clock;                    // clock: seconds into the step, hold included
+        int swing;
+
+        void Awake()
+        {
+            var animator = GetComponentInChildren<Animator>();
+            var all = animator.GetComponentsInChildren<Transform>();
+            Transform Find(string n) => all.FirstOrDefault(t => t.name == n);
+            hips = Find("hips");
+            root = Find("root");
+
+            // Turn him to face +Z and stand him on the origin, going by where his eye and feet are
+            var pivot = animator.transform.parent;
+            Vector3 look = Local((Find("eye") ?? Find("CamBot_eye")).position) - Local(hips.position);
+            pivot.localRotation = Quaternion.Euler(0, -Mathf.Atan2(look.x, look.z) * Mathf.Rad2Deg, 0) * pivot.localRotation;
+            float sole = float.MaxValue;
+            Bounds feet = default;
+            for (int i = 0; i < 2; i++)
+            {
+                string s = i == 0 ? "_L" : "_R";
+                legs[i].thigh = Find("thigh" + s);
+                legs[i].shin = Find("shin" + s);
+                legs[i].foot = Find("foot" + s);
+                feet = Find("CamBot_foot" + s).GetComponent<Renderer>().bounds;
+                sole = Mathf.Min(sole, feet.min.y);
+            }
+            Vector3 middle = (legs[0].foot.position + legs[1].foot.position) / 2;
+            middle.y = sole;
+            pivot.position += transform.position - middle;
+
+            for (int i = 0; i < 2; i++)
+            {
+                ref var leg = ref legs[i];
+                Vector3 hip = Local(leg.thigh.position), knee = Local(leg.shin.position), foot = Local(leg.foot.position);
+                leg.side = Mathf.Sign(foot.x);
+                leg.knee = Vector3.ProjectOnPlane(knee - hip, (foot - hip).normalized).z < -.05f ? -1 : 1;
+                leg.thighBind = leg.thigh.localRotation;
+                leg.shinBind = leg.shin.localRotation;
+                leg.footBind = leg.foot.localRotation;
+                leg.footFlat = Quaternion.Inverse(transform.rotation) * leg.foot.rotation;
+                halfWidth += Mathf.Abs(foot.x) / 2;
+                ankle += foot.y / 2;
+            }
+            torso = Find("torso");
+            for (int i = 0; i < 2; i++)
+            {
+                string s = i == 0 ? "_L" : "_R";
+                var arm = new Arm { upper = Find("upperarm" + s), fore = Find("forearm" + s), hand = Find("hand" + s) };
+                var mesh = Find("CamBot_hand" + s).GetComponent<MeshFilter>();
+                arm.palm = arm.hand.InverseTransformPoint(mesh.transform.TransformPoint(mesh.sharedMesh.bounds.center));
+                arm.side = Mathf.Sign(Local(arm.hand.position).x);
+                arms[i] = arm;
+            }
+            upperBody = new[] { torso, arms[0].upper, arms[0].fore, arms[0].hand, arms[1].upper, arms[1].fore, arms[1].hand };
+            upperBind = upperBody.Select(t => t.localRotation).ToArray();
+            // Sole plan from one foot mesh: how big, and how far ahead of the ankle its middle is
+            var last = Find("CamBot_foot_R").GetComponent<MeshFilter>();
+            var box = last.sharedMesh.bounds;
+            Vector3 centre = Local(last.transform.TransformPoint(box.center)) - Local(legs[1].foot.position);
+            footCentre = new Vector3(0, 0, centre.z);
+            footRadius = (feet.extents.x + feet.extents.z) / 2;
+            hipsBind = Local(hips.position);
+            if (root) { rootBindAt = root.localPosition; rootBind = root.localRotation; }
+
+            BuildGraph(animator);
+            BuildLimbs(Find);
+            Place(transform.position, transform.eulerAngles.y);
+        }
+
+        void BuildGraph(Animator animator)
+        {
+            animator.applyRootMotion = false;
+            graph = PlayableGraph.Create("CamBot");
+            graph.SetTimeUpdateMode(DirectorUpdateMode.Manual);
+            var clips = new[] { idle, walk, alert, smash };
+            mixer = AnimationMixerPlayable.Create(graph, clips.Length);
+            plays = new AnimationClipPlayable[clips.Length];
+            for (int i = 0; i < clips.Length; i++)
+            {
+                plays[i] = AnimationClipPlayable.Create(graph, clips[i]);
+                plays[i].SetApplyFootIK(false);
+                graph.Connect(plays[i], 0, mixer, i);
+            }
+            AnimationPlayableOutput.Create(graph, "pose", animator).SetSourcePlayable(mixer);
+
+            void Sample(int clip, float time)
+            {
+                for (int i = 0; i < 4; i++) mixer.SetInputWeight(i, i == clip ? 1 : 0);
+                plays[clip].SetTime(time);
+                graph.Evaluate(0);
+            }
+            // Which foot the first half of Walk lifts
+            walkHalf = walk.length / 2;
+            Sample(1, (WalkPlant + walkHalf / 2) % walk.length);
+            firstSwing = legs[0].foot.position.y > legs[1].foot.position.y ? 0 : 1;
+            // A smash lands when the hands are lowest
+            var left = animator.GetComponentsInChildren<Transform>().First(t => t.name == "hand_L");
+            var right = animator.GetComponentsInChildren<Transform>().First(t => t.name == "hand_R");
+            float lowest = float.MaxValue;
+            for (int i = 0; i <= 40; i++)
+            {
+                float time = smash.length * i / 40;
+                Sample(3, time);
+                float height = Mathf.Min(left.position.y, right.position.y);
+                if (height < lowest - .01f) { lowest = height; strikeAt = time; }
+            }
+        }
+
+        void BuildLimbs(Func<string, Transform> find)
+        {
+            limbRoot = new GameObject("CamBot limbs");
+            var made = new List<Limb>();
+            var follow = new List<Transform>();
+            var middles = new List<Vector3>();
+            foreach (var name in Parts)
+            {
+                var part = find("CamBot_" + name);
+                if (!part || !part.TryGetComponent(out MeshFilter filter)) { Debug.LogWarning("CamBot: no part " + name); continue; }
+                var go = new GameObject("CamBot limb " + name);
+                go.transform.SetParent(limbRoot.transform, false);
+                go.transform.SetPositionAndRotation(part.position, part.rotation);
+                var body = go.AddComponent<Rigidbody>();
+                body.isKinematic = true;
+                body.interpolation = RigidbodyInterpolation.Interpolate;
+                var box = go.AddComponent<BoxCollider>();
+                var bounds = filter.sharedMesh.bounds;
+                Vector3 s = part.lossyScale;
+                box.center = Quaternion.Inverse(part.rotation) * (part.TransformPoint(bounds.center) - part.position);
+                box.size = Vector3.Scale(bounds.size, new Vector3(Mathf.Abs(s.x), Mathf.Abs(s.y), Mathf.Abs(s.z)));
+                made.Add(new Limb { name = name, body = body, box = box });
+                follow.Add(part);
+                middles.Add(bounds.center);
+            }
+            limbs = made.ToArray();
+            parts = follow.ToArray();
+            centres = middles.ToArray();
+            was = new Vector3[limbs.Length];
+        }
+
+        void OnDestroy()
+        {
+            if (graph.IsValid()) graph.Destroy();
+            if (limbRoot) Destroy(limbRoot);
+        }
+
+        public void Place(Vector3 ground, float yaw)
+        {
+            heading = headingFrom = headingTo = yaw;
+            var turn = Quaternion.Euler(0, yaw, 0);
+            for (int i = 0; i < 2; i++)
+            {
+                legs[i].at = OnGround(ground + turn * new Vector3(legs[i].side * halfWidth, 0, 0), ground.y);
+                legs[i].yaw = yaw;
+            }
+            mode = Mode.Rest;
+            hasTarget = smashWanted = setOff = false;
+            swing = 0;
+            from = to = legs[0].at;
+            bodyFrom = bodyTo = new Vector3(ground.x, 0, ground.z);
+            clock = alertTime = smashTime = 0;
+            strikeDue = false;
+            walkTime = WalkPlant;
+            for (int i = 0; i < 4; i++) weights[i] = i == 0 ? 1 : 0;
+            FootSlide = 0;
+            Pose(0);
+            Velocity = Vector3.zero;
+            for (int i = 0; i < limbs.Length; i++)
+            {
+                var body = limbs[i].body;
+                body.transform.SetPositionAndRotation(parts[i].position, parts[i].rotation);
+                body.position = parts[i].position;
+                body.rotation = parts[i].rotation;
+                was[i] = parts[i].TransformPoint(centres[i]);
+                limbs[i].velocity = Vector3.zero;
+            }
+        }
+
+        public void WalkTo(Vector3 point)
+        {
+            target = point;
+            hasTarget = true;
+            if (setOff) return;
+            setOff = true;                                                        // he looks up before his first step
+            alertTime = 0;
+            if (mode == Mode.Rest) mode = Mode.Alerting;
+            Woke?.Invoke();
+        }
+
+        public void Stand()
+        {
+            hasTarget = smashWanted = false;
+            if (mode == Mode.Alerting) mode = Mode.Rest;
+        }
+
+        public bool Smash(Vector3 at)
+        {
+            if (smashWanted || mode == Mode.Smashing) return false;
+            smashAt = at;
+            smashWanted = true;
+            hasTarget = false;
+            if (mode == Mode.Alerting) mode = Mode.Rest;
+            return true;
+        }
+
+        void Update()
+        {
+            float dt = Time.deltaTime;
+            if (dt <= 0) return;
+            Vector3 before = transform.position;
+            Advance(dt);
+            Pose(dt);
+            if (strikeDue)                                                        // after posing, so it is where the hands are
+            {
+                strikeDue = false;
+                Struck?.Invoke((Palm(arms[0]) + Palm(arms[1])) / 2, SmashRadius);
+            }
+            Velocity = (transform.position - before) / dt;
+            for (int i = 0; i < limbs.Length; i++)
+            {
+                Vector3 now = parts[i].TransformPoint(centres[i]);
+                limbs[i].velocity = (now - was[i]) / dt;
+                was[i] = now;
+            }
+        }
+
+        void FixedUpdate()
+        {
+            for (int i = 0; i < limbs.Length; i++)
+            {
+                limbs[i].body.MovePosition(parts[i].position);
+                limbs[i].body.MoveRotation(parts[i].rotation);
+            }
+        }
+
+        // Spends the frame's time, carrying what is left over from one step into the next, so frame rate changes nothing
+        void Advance(float left)
+        {
+            for (int guard = 0; left > 0 && guard < 16; guard++)
+            {
+                if (mode == Mode.Rest)
+                {
+                    Plan();
+                    if (mode == Mode.Rest) break;
+                }
+                else if (mode == Mode.Alerting)
+                {
+                    float use = Mathf.Min(left, AlertSeconds - alertTime);
+                    alertTime += use;
+                    left -= use;
+                    if (alertTime >= AlertSeconds - 1e-4f) mode = Mode.Rest;
+                }
+                else if (mode == Mode.Stepping)
+                {
+                    const float length = StepSeconds + HoldSeconds;
+                    float use = Mathf.Min(left, length - clock);
+                    clock += use;
+                    left -= use;
+                    if (!landed && clock >= StepSeconds - 1e-4f)
+                    {
+                        landed = true;
+                        Footfall?.Invoke(to + Quaternion.Euler(0, headingTo, 0) * footCentre, footRadius);
+                    }
+                    if (clock < length - 1e-4f) continue;
+                    legs[swing].at = to;
+                    legs[swing].yaw = heading = headingTo;
+                    swing = 1 - swing;
+                    mode = Mode.Rest;
+                }
+                else
+                {
+                    float use = Mathf.Min(left, SmashLength - smashTime);
+                    smashTime += use;
+                    left -= use;
+                    if (!struck && smashTime >= StrikeTime) struck = strikeDue = true;
+                    if (smashTime >= SmashLength - 1e-4f) mode = Mode.Rest;
+                }
+            }
+        }
+
+        float StrikeTime => Mathf.Max(strikeAt * SmashSlow, SwingSeconds + .4f);
+        float SmashLength => Mathf.Max(smash.length * SmashSlow, StrikeTime + RestSeconds + RiseSeconds);
+
+        // Decides what comes next: a step, a smash, or nothing
+        void Plan()
+        {
+            int stance = 1 - swing;
+            Vector3 along = Quaternion.Euler(0, heading, 0) * Vector3.forward;
+            float apart = Vector3.Dot(legs[0].at - legs[1].at, along);
+            bool together = Mathf.Abs(apart) < .5f;
+            float turn = 0, length = 0;
+            bool wasStanding = together;
+
+            if (smashWanted)
+            {
+                float error = Bearing(smashAt, Position);
+                if (together && Mathf.Abs(error) <= FaceTarget)
+                {
+                    smashWanted = false;
+                    struck = false;
+                    smashTime = 0;
+                    mode = Mode.Smashing;
+                    WindUp?.Invoke();
+                    return;
+                }
+                turn = Mathf.Clamp(error, -TurnPerStep, TurnPerStep);
+            }
+            else if (hasTarget)
+            {
+                // Where he would stand if this foot came down beside the other
+                Vector3 beside = legs[stance].at + Quaternion.Euler(0, heading, 0) * new Vector3(legs[swing].side * halfWidth, 0, 0);
+                float distance = Vector3.ProjectOnPlane(target - beside, Vector3.up).magnitude;
+                if (distance < Arrive) hasTarget = false;
+                else
+                {
+                    float error = Bearing(target, beside);
+                    turn = Mathf.Clamp(error, -TurnPerStep, TurnPerStep);
+                    if (Mathf.Abs(error - turn) <= TurnInPlace)
+                    {
+                        length = distance <= StepLength + Arrive ? distance + Arrive : StepLength;
+                        if (distance <= StepLength + Arrive) hasTarget = false;          // there: a new point now keeps him striding
+                    }
+                }
+                if (!hasTarget && together && length <= 0) return;
+            }
+            else if (together) return;
+
+            // A foot that is already ahead stays put and the other one comes up
+            if (!together && Mathf.Sign(apart) == (swing == 0 ? 1 : -1)) { swing = stance; stance = 1 - swing; }
+            headingFrom = heading;
+            headingTo = heading + turn;
+            from = legs[swing].at;
+            yawFrom = legs[swing].yaw;
+            Vector3 spot = legs[stance].at + Quaternion.Euler(0, headingTo, 0) * new Vector3(legs[swing].side * halfWidth * 2, 0, length);
+            to = OnGround(spot, legs[stance].at.y);
+            bodyFrom = Flat((legs[0].at + legs[1].at) / 2);
+            bodyTo = Flat((legs[stance].at + to) / 2);
+            starting = wasStanding && length > 0;
+            closing = !wasStanding && length <= 0;
+            clock = 0;
+            landed = false;
+            mode = Mode.Stepping;
+            Lifted?.Invoke(from);
+        }
+
+        float Bearing(Vector3 point, Vector3 at)
+        {
+            Vector3 way = point - at;
+            return way.x * way.x + way.z * way.z < .01f ? 0 : Mathf.DeltaAngle(heading, Mathf.Atan2(way.x, way.z) * Mathf.Rad2Deg);
+        }
+
+        static Vector3 Flat(Vector3 v) => new Vector3(v.x, 0, v.z);
+
+        // Streets and lawns only, plus a little for any rubble lying there
+        static Vector3 OnGround(Vector3 at, float near)
+        {
+            int count = Physics.RaycastNonAlloc(new Vector3(at.x, near + StepUp, at.z), Vector3.down, hits, 40, Player.World, QueryTriggerInteraction.Ignore);
+            float ground = float.MinValue, rubble = float.MinValue;
+            for (int i = 0; i < count; i++)
+            {
+                var c = hits[i].collider;
+                float y = hits[i].point.y;
+                var piece = c.GetComponentInParent<Piece>();
+                var body = hits[i].rigidbody;
+                if (piece ? piece.IsBroken : body && !body.isKinematic && !c.GetComponentInParent<RallyCar>()) rubble = Mathf.Max(rubble, y);
+                else if (!piece && !body && Grounds.Any(n => c.name.StartsWith(n, StringComparison.Ordinal))) ground = Mathf.Max(ground, y);
+            }
+            if (ground == float.MinValue) ground = near;
+            at.y = ground + Mathf.Clamp(rubble - ground, 0, RubbleLift);
+            return at;
+        }
+
+        void Pose(float dt)
+        {
+            bool stepping = mode == Mode.Stepping;
+            float air = stepping ? Mathf.Clamp01(clock / StepSeconds) : 1, u = Mathf.SmoothStep(0, 1, air);
+            float held = stepping ? Mathf.Clamp01((clock - StepSeconds) / HoldSeconds) : 0;
+
+            Vector3 moving = legs[swing].at;
+            float movingYaw = legs[swing].yaw;
+            if (stepping)
+            {
+                moving = Vector3.Lerp(from, to, u) + Vector3.up * (LiftHeight * Mathf.Sin(Mathf.PI * air));
+                movingYaw = Mathf.LerpAngle(yawFrom, headingTo, u);
+                heading = Mathf.LerpAngle(headingFrom, headingTo, u);
+            }
+            Vector3 body = stepping ? Vector3.Lerp(bodyFrom, bodyTo, Travel(clock / (StepSeconds + HoldSeconds))) : Flat((legs[0].at + legs[1].at) / 2);
+            body.y = (legs[1 - swing].at.y + (stepping ? Mathf.Lerp(from.y, to.y, u) : legs[swing].at.y)) / 2;
+            transform.SetPositionAndRotation(body, Quaternion.Euler(0, heading, 0));
+
+            Animate(dt);
+            if (root) { root.localPosition = rootBindAt; root.localRotation = rootBind; }
+            Vector3 sway = (Local(hips.position) - hipsBind) * (1 - weights[1]);
+            hips.position = transform.position + transform.rotation * (hipsBind + sway);
+            foreach (var leg in legs)
+            {
+                leg.thigh.localRotation = leg.thighBind;
+                leg.shin.localRotation = leg.shinBind;
+                leg.foot.localRotation = leg.footBind;
+            }
+
+            // The legs are nearly straight, so the hips come down until both can reach
+            float drop = 0;
+            for (int i = 0; i < 2; i++)
+            {
+                Vector3 goal = (stepping && i == swing ? moving : legs[i].at) + Vector3.up * ankle, hip = legs[i].thigh.position;
+                float reach = (Vector3.Distance(hip, legs[i].shin.position) + Vector3.Distance(legs[i].shin.position, legs[i].foot.position)) * Stretch;
+                float out2 = Flat(goal - hip).sqrMagnitude;
+                drop = Mathf.Max(drop, hip.y - goal.y - Mathf.Sqrt(Mathf.Max(0, reach * reach - out2)));
+            }
+            // A smash bends his knees: easing down with the blow, staying a moment, then up again
+            float blow = 0, crouch = 0;
+            if (mode == Mode.Smashing)
+            {
+                float k = Mathf.Clamp01((smashTime - StrikeTime + SwingSeconds) / SwingSeconds);
+                float rise = Mathf.SmoothStep(0, 1, (smashTime - StrikeTime - RestSeconds) / RiseSeconds);
+                blow = k * k * (1 - rise);
+                crouch = Mathf.SmoothStep(0, 1, smashTime / StrikeTime) * (1 - rise);
+            }
+            float settle = Mathf.Sin(Mathf.PI * held);
+            hips.position += Vector3.down * (Mathf.Max(Mathf.Min(drop, MaxDrop), Crouch * crouch) + Settle * settle * settle);
+
+            for (int i = 0; i < 2; i++)
+            {
+                bool moves = stepping && i == swing;
+                Vector3 goal = (moves ? moving : legs[i].at) + Vector3.up * ankle;
+                Reach(legs[i], goal, moves ? movingYaw : legs[i].yaw);
+                // Down means planted: the other foot, both at rest, or this one once it has landed
+                if (moves && clock < StepSeconds) continue;
+                Vector3 locked = moves ? to : legs[i].at;
+                FootSlide = Mathf.Max(FootSlide, Flat(legs[i].foot.position - locked).magnitude);
+            }
+            if (mode == Mode.Smashing) Slam(crouch, blow);
+        }
+
+        // How far along its way the body is: never stopped between steps, slowest while both feet are down
+        float Travel(float x)
+        {
+            float Even(float t) => t + Surge / (2 * Mathf.PI) * (Mathf.Sin(2 * Mathf.PI * (t - Peak)) + Mathf.Sin(2 * Mathf.PI * Peak));
+            float Speed(float t) => 1 + Surge * Mathf.Cos(2 * Mathf.PI * (t - Peak));
+            float along = Even(x);
+            if (starting) along -= Speed(0) * x * (1 - x) * (1 - x);             // from standing
+            if (closing) along -= Speed(1) * x * x * (x - 1);                    // to standing
+            return along;
+        }
+
+        const float Peak = StepSeconds / 2 / (StepSeconds + HoldSeconds);         // fastest with the foot mid-air
+
+        static Vector3 Palm(Arm a) => a.hand.TransformPoint(a.palm);
+
+        // Leans him over and puts both hands where the blow is to land
+        void Slam(float lean, float blow)
+        {
+            Vector3 aim = Position + Vector3.ClampMagnitude(Flat(smashAt - Position), SmashReach) + Vector3.up * StrikeHeight;
+            // Only as far over as the arms need
+            float low = 0, high = MaxLean;
+            Vector3 pivot = torso.position;
+            float arm = Vector3.Distance(arms[0].upper.position, arms[0].fore.position) + Vector3.Distance(arms[0].fore.position, Palm(arms[0]));
+            Vector3 shoulder = (arms[0].upper.position + arms[1].upper.position) / 2;
+            Vector3 right = transform.right, spread = right * (arms[0].side * HandSpread);
+            for (int i = 0; i < 10; i++)
+            {
+                float mid = (low + high) / 2;
+                Vector3 at = pivot + Quaternion.AngleAxis(mid, right) * (shoulder - pivot);
+                Vector3 off = arms[0].upper.position - shoulder;
+                if (Vector3.Distance(at + off, aim + spread) > arm * .97f) low = mid;
+                else high = mid;
+            }
+            torso.rotation = Quaternion.AngleAxis(high * lean, right) * torso.rotation;
+
+            foreach (var a in arms)
+            {
+                Quaternion upper = a.upper.localRotation, fore = a.fore.localRotation;
+                Vector3 goal = aim + right * (a.side * HandSpread), from = a.upper.position;
+                float one = Vector3.Distance(from, a.fore.position), two = Vector3.Distance(a.fore.position, Palm(a));
+                float far = Mathf.Clamp(Vector3.Distance(from, goal), Mathf.Abs(one - two) + .01f, (one + two) * .999f);
+                Vector3 way = (goal - from).normalized;
+                Vector3 elbowWay = Vector3.ProjectOnPlane(transform.rotation * new Vector3(a.side, -.3f, -.5f), way).normalized;
+                float cos = Mathf.Clamp((one * one + far * far - two * two) / (2 * one * far), -1, 1);
+                Vector3 elbow = from + way * (cos * one) + elbowWay * (Mathf.Sqrt(1 - cos * cos) * one);
+                a.upper.rotation = Quaternion.FromToRotation(a.fore.position - from, elbow - from) * a.upper.rotation;
+                a.fore.rotation = Quaternion.FromToRotation(Palm(a) - a.fore.position, goal - a.fore.position) * a.fore.rotation;
+                a.upper.localRotation = Quaternion.Slerp(upper, a.upper.localRotation, blow);
+                a.fore.localRotation = Quaternion.Slerp(fore, a.fore.localRotation, blow);
+            }
+        }
+
+        void Animate(float dt)
+        {
+            int playing = mode == Mode.Smashing ? 3 : mode == Mode.Alerting ? 2 : mode == Mode.Stepping ? 1 : 0;
+            float sum = 0;
+            for (int i = 0; i < 4; i++) sum += weights[i] = Mathf.MoveTowards(weights[i], i == playing ? 1 : 0, dt * BlendRate);
+            if (mode == Mode.Stepping)
+                walkTime = (WalkPlant + (swing == firstSwing ? 0 : walkHalf) + Mathf.SmoothStep(0, 1, clock / StepSeconds) * walkHalf) % walk.length;
+            idleTime = (idleTime + dt) % idle.length;
+            plays[0].SetTime(idleTime);
+            plays[1].SetTime(walkTime);
+            plays[2].SetTime(Mathf.Min(alertTime, alert.length));
+            plays[3].SetTime(Mathf.Min(smashTime / SmashSlow, smash.length));
+            for (int i = 0; i < 4; i++) mixer.SetInputWeight(i, weights[i] / sum);
+            for (int i = 0; i < upperBody.Length; i++) upperBody[i].localRotation = upperBind[i];   // in case a clip leaves one alone
+            graph.Evaluate(0);
+        }
+
+        // Bends one leg so that its ankle is at the goal, knee forward, foot flat
+        void Reach(Leg leg, Vector3 goal, float yaw)
+        {
+            Vector3 from = leg.thigh.position;
+            float one = Vector3.Distance(from, leg.shin.position), two = Vector3.Distance(leg.shin.position, leg.foot.position);
+            float far = Mathf.Clamp(Vector3.Distance(from, goal), Mathf.Abs(one - two) + .01f, (one + two) * .999f);
+            Vector3 way = (goal - from).normalized;
+            Vector3 kneeWay = Vector3.ProjectOnPlane(Quaternion.Euler(0, yaw, 0) * new Vector3(leg.side * .15f, 0, leg.knee), way).normalized;
+            float cos = Mathf.Clamp((one * one + far * far - two * two) / (2 * one * far), -1, 1);
+            Vector3 knee = from + way * (cos * one) + kneeWay * (Mathf.Sqrt(1 - cos * cos) * one);
+            leg.thigh.rotation = Quaternion.FromToRotation(leg.shin.position - from, knee - from) * leg.thigh.rotation;
+            leg.shin.rotation = Quaternion.FromToRotation(leg.foot.position - leg.shin.position, goal - leg.shin.position) * leg.shin.rotation;
+            leg.foot.rotation = Quaternion.Euler(0, yaw, 0) * leg.footFlat;
+        }
+
+        // In his own frame, in world metres
+        Vector3 Local(Vector3 world) => Quaternion.Inverse(transform.rotation) * (world - transform.position);
+    }
+}
