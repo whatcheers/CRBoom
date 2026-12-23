@@ -231,7 +231,7 @@ namespace AlliantTower
             }
             DrawLaunchCard(player);
             DrawRun();
-            if (CamBotRaid.Active) DrawCamBot(sw); else DrawMatch(sw, sh, player, cam);
+            if (CamBotRaid.Active) DrawCamBot(sw, sh, cam); else DrawMatch(sw, sh, player, cam);
             DrawMinimap(sw, refPos, refYaw, player);
 
             if (driving) DrawDrivingCluster(sw, sh, player.Car, placer);

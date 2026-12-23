@@ -234,6 +234,7 @@ namespace AlliantTower
             if (speed < HardImpact) return;
             Vector3 at = contact.point;
             float momentum = speed * Body.mass;
+            if (CedarRally.CamBotCrush.Owns(hit.rigidbody)) CedarRally.CamBotFight.Rubble(this, momentum, at, Mathf.Abs(hit.relativeVelocity.y));
             bool ground = !hit.rigidbody && contact.normal.y > .65f
                 && !hit.collider.TryGetComponent<Piece>(out _);
             if (DustEmitter.Instance && !Rammed)

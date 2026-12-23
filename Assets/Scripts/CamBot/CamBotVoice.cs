@@ -121,7 +121,7 @@ namespace CedarRally
         void Update()
         {
             if (over) return;
-            if (!CamBotRaid.Active)
+            if (!CamBotRaid.Active || CamBotRaid.Won)
             {
                 // The result has been shown: the hum dies away and nothing more is heard
                 hum.volume = Mathf.MoveTowards(hum.volume, 0, HumVolume / HumFade * Time.deltaTime);

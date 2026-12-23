@@ -105,19 +105,29 @@ Checks: `-executeMethod RunScoreCheck.Run` and `BotAimCheck.Run`, and `TempMatch
 
 A separate mode, solo only. Pause menu > **CAMBOT** loads a fresh city and sends in a giant walking camera robot, 87 m tall. He walks about 680 m west through downtown, breaks the buildings in his way, and smashes the Tree of Five Seasons. A line at the top of the screen shows how far he has to go.
 
-**He cannot be stopped yet.** This is the first phase: the walk. There is no rival and no match while he is about, and he ends when you start a new game.
+**To stop him, break his eye three times.** It only opens while he is down on one knee, for about 12 seconds.
+
+- **Bring him to his knee** by shooting out a knee, or by dropping a building on him. A building does not always do it.
+- **Armour** takes most of the damage until you blast the plates off. He repairs it over time, unless you break his solar panel.
+- **Arms** come off at the shoulder, which weakens his smash. He can still fell the tree without them.
+- **Five districts** each have one marked building on his way. He stops at each, and the ones he takes speed up his repairs.
+- **Keep your distance.** He swings at you if you keep hurting him from close by, and his foot flattens you.
+
+You lose if he fells the tree. There is no rival and no match while he is about, and he ends when you start a new game.
 
 | Where | What |
 |---|---|
 | [CamBotRaid.cs](Assets/Scripts/CamBot/CamBotRaid.cs) | His route and the order of events |
 | [CamBotRig.cs](Assets/Scripts/CamBot/CamBotRig.cs) | Walking, turning and smashing |
+| [CamBotFight.cs](Assets/Scripts/CamBot/CamBotFight.cs) | His knees, arms, panel and eye, and the health of each |
+| [CamBotArmour.cs](Assets/Scripts/CamBot/CamBotArmour.cs) | Cuts his skin into plates that come off |
 | [CamBotCrush.cs](Assets/Scripts/CamBot/CamBotCrush.cs) | What he breaks |
 | [CamBotLoad.cs](Assets/Scripts/CamBot/CamBotLoad.cs) | Lower rubble and shadow limits, only while he walks |
 | [CamBotVoice.cs](Assets/Scripts/CamBot/CamBotVoice.cs) | His sounds |
 
 The model is in `Assets/CamBot`. After changing it, run Unity with `-executeMethod CedarRally.EditorTools.CamBotBuild.Build` to make `Assets/Generated/CamBot` and `Resources/CamBotGiant.prefab` again.
 
-**Results on 2026-12-23**, 4K High on an RTX 3060: 85 FPS on the street and 54.5 FPS from a roof. He reached the tree on every test walk. Known flaw: about 45 pieces a walk stay hanging in the air.
+**Results on 2026-12-23**, 4K High on an RTX 3060: during a fight, 171 FPS on the street and 73 FPS from a roof. Left alone, he felled the tree in 5 of 5 walks, in about 10.5 minutes. A scripted player beat him in 3 of 3 fights, in 4.3 to 5 minutes and with over 400 rockets each. Known flaws: his punches barely damage a district building, which only falls when he walks through it, and 136 to 198 pieces a walk stay hanging in the air.
 
 ## Mount Trashmore howitzer
 

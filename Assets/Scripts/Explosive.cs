@@ -38,6 +38,7 @@ namespace AlliantTower
             foreach (var hit in Physics.OverlapSphere(center, radius * .5f))
                 if (hit.TryGetComponent(out Skywalk skywalk)) skywalk.Fall(Vector3.zero);
             Damage(center, radius, damage, pushSpeed, null, Way);
+            CedarRally.CamBotFight.Blast(center, radius, damage);
             ThrowCars(center);
             if (CityLifeManager.Instance) CityLifeManager.Instance.Blast(center, radius, pushSpeed);
             if (RiverPhysics.Instance) RiverPhysics.Instance.OnExplosion(center, radius);

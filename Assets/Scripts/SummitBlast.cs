@@ -32,6 +32,7 @@ namespace AlliantTower
             SummitDust.StartBlast(point);
             SummitAftermath.Begin(point);
             StartCoroutine(Thunder(point));
+            CedarRally.CamBotFight.Blast(point, 40, 4500);                        // the shell itself, not the wave
             if (!CedarRally.SessionManager.IsReplica) StartCoroutine(Wave(point));
             if (!DustEmitter.Instance) return;
             cloud = gameObject.AddComponent<ParticleSystem>();

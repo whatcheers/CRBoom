@@ -23,6 +23,7 @@ namespace CedarRally
         const float FootReach = 12f, FootPush = 14f;                              // the least radius that takes trees and lamps
         const float FootShake = .5f;
         const float KnockLimbSpeed = 1.5f, KnockReach = .6f;                      // m/s, m
+        const float Flattened = .6f;                                              // of a blow's radius: closer than this and you are flat for a while
         const float KnockAway = 8f, KnockUp = 5f;
 
         /// <summary>Set by the raid.</summary>
@@ -32,6 +33,10 @@ namespace CedarRally
         public int Prepared { get; private set; }
         /// <summary>Where he has just broken something.</summary>
         public event System.Action<Vector3> Broke;
+
+        readonly Dictionary<BreakableBuilding, int> took = new Dictionary<BreakableBuilding, int>();
+        /// <summary>How many pieces of this building he has broken off himself.</summary>
+        public int Took(BreakableBuilding building) => took.TryGetValue(building, out int n) ? n : 0;
 
         static readonly HashSet<Rigidbody> limbs = new HashSet<Rigidbody>();
 
@@ -184,9 +189,12 @@ namespace CedarRally
                 Vector3 out_ = p.Box.bounds.center - rig.Position;
                 out_.y = 0;
                 Vector3 middle = p.Box.bounds.center;
+                var of = p.Structure ? p.Structure.Building : null;
                 // A wall never hit goes in one slab, which may break up where it lands
                 p.Break((way + out_.normalized * .35f) * (PushSpeed * Random.Range(.6f, 1f)) + Vector3.up * PushUp);
-                if (!p || p.IsBroken) { Broken++; done++; Broke?.Invoke(middle); } // small fragments are gone at once
+                if (p && !p.IsBroken) continue;                                   // small fragments are gone at once
+                Broken++; done++; Broke?.Invoke(middle);
+                if (of) took[of] = Took(of) + 1;
             }
         }
 
@@ -208,6 +216,7 @@ namespace CedarRally
             Vector3 off = player.Position - at;
             if (Mathf.Abs(off.y) > 4f) return;
             off.y = 0;
+            if (off.sqrMagnitude < radius * radius * Flattened * Flattened) { player.Splat(player.Position, Vector3.up); return; }
             if (off.sqrMagnitude < radius * radius) player.Knock(off.normalized * KnockAway + Vector3.up * KnockUp);
         }
 

@@ -24,6 +24,9 @@ namespace CedarRally
         const float SwingSeconds = 1.2f, RestSeconds = .5f, RiseSeconds = 1.5f;   // of a smash: the blow, the pause on it, getting up
         const float Stretch = .995f, MaxDrop = 9f;                                // of a straight leg; m the hips may come down
         const float WalkPlant = .27f;                                             // s into Walk where both feet are down
+        const float KneelSeconds = 1.6f, GetUpSeconds = 2.2f, Hurry = 2.5f;       // down, up again; how much faster he ends a step to go down
+        const float KneeHeight = 3f, KneelLean = 14f, KneelNod = 24f, BackFootAside = .6f;   // m off the ground; degrees; of the usual
+        const float KneeBack = 35f;                                               // degrees the kneeling thigh leans back, clear of the front foot
         const float BlendRate = 2.5f, StepUp = 4f, RubbleLift = 1.5f;
 
         public AnimationClip idle, walk, alert, smash;                            // set by CamBotBuild
@@ -35,12 +38,21 @@ namespace CedarRally
         public event Action Woke, WindUp;                                         // he looks up; a smash starts
         public event Action<Vector3> Lifted;                                      // where a foot leaves the ground
         public IReadOnlyList<Limb> Limbs => limbs;
+        /// <summary>How fast he walks, 1 when he is well.</summary>
+        public float Pace { get; set; } = 1;
+        /// <summary>On his way down to one knee, on it, or getting up.</summary>
+        public bool Kneeling => mode == Mode.Kneeling || kneelWanted;
+        /// <summary>On one knee, and not yet getting up.</summary>
+        public bool Down => mode == Mode.Kneeling && kneelTime >= KneelSeconds && kneelTime < KneelSeconds + kneelFor;
+        public float DownLeft => Down ? KneelSeconds + kneelFor - kneelTime : 0;
+        /// <summary>His knee meets the ground there.</summary>
+        public event Action<Vector3> Knelt;
         public bool Busy => hasTarget || smashWanted || mode == Mode.Smashing;
         public Vector3 Position => transform.position;
         public Vector3 Velocity { get; private set; }
         public float FootSlide { get; private set; }
 
-        enum Mode { Rest, Alerting, Stepping, Smashing }
+        enum Mode { Rest, Alerting, Stepping, Smashing, Kneeling }
         static readonly string[] Parts = { "hips", "torso", "head", "antenna", "panel",
             "thigh_L", "shin_L", "foot_L", "thigh_R", "shin_R", "foot_R",
             "upperarm_L", "forearm_L", "hand_L", "upperarm_R", "forearm_R", "hand_R" };
@@ -66,7 +78,11 @@ namespace CedarRally
         readonly Arm[] arms = new Arm[2];
         Transform[] upperBody;                                                    // what a smash bends on top of the clip
         Quaternion[] upperBind;
-        Transform root, hips, torso;
+        readonly bool[] armGone = new bool[2];
+        bool kneelWanted;
+        float kneelTime, kneelFor;
+        int kneeLeg;
+        Transform root, hips, torso, head;
         Vector3 rootBindAt, hipsBind, footCentre;
         Quaternion rootBind;
         float halfWidth, ankle, footRadius;
@@ -134,7 +150,8 @@ namespace CedarRally
                 arm.side = Mathf.Sign(Local(arm.hand.position).x);
                 arms[i] = arm;
             }
-            upperBody = new[] { torso, arms[0].upper, arms[0].fore, arms[0].hand, arms[1].upper, arms[1].fore, arms[1].hand };
+            head = Find("head");
+            upperBody = new[] { torso, head, arms[0].upper, arms[0].fore, arms[0].hand, arms[1].upper, arms[1].fore, arms[1].hand };
             upperBind = upperBody.Select(t => t.localRotation).ToArray();
             // Sole plan from one foot mesh: how big, and how far ahead of the ankle its middle is
             var last = Find("CamBot_foot_R").GetComponent<MeshFilter>();
@@ -236,7 +253,8 @@ namespace CedarRally
                 legs[i].yaw = yaw;
             }
             mode = Mode.Rest;
-            hasTarget = smashWanted = setOff = false;
+            kneelTime = 0;
+            hasTarget = smashWanted = setOff = kneelWanted = false;
             swing = 0;
             from = to = legs[0].at;
             bodyFrom = bodyTo = new Vector3(ground.x, 0, ground.z);
@@ -250,6 +268,7 @@ namespace CedarRally
             for (int i = 0; i < limbs.Length; i++)
             {
                 var body = limbs[i].body;
+                if (!body) continue;
                 body.transform.SetPositionAndRotation(parts[i].position, parts[i].rotation);
                 body.position = parts[i].position;
                 body.rotation = parts[i].rotation;
@@ -285,6 +304,47 @@ namespace CedarRally
             return true;
         }
 
+        /// <summary>Down on one knee as soon as the step he is on is over, for this long. He takes up what he was doing afterwards.</summary>
+        public void Kneel(float seconds, int leg)
+        {
+            if (Kneeling) return;
+            kneelFor = seconds;
+            kneeLeg = leg;
+            kneelWanted = true;
+            if (mode == Mode.Alerting) mode = Mode.Rest;
+        }
+
+        /// <summary>Gets up now, if he is down.</summary>
+        public void GetUp()
+        {
+            if (Down) kneelFor = kneelTime - KneelSeconds;
+        }
+
+        /// <summary>The mesh a limb follows, or null once it is gone.</summary>
+        public Transform Part(string name)
+        {
+            for (int i = 0; i < limbs.Length; i++) if (limbs[i].name == name && limbs[i].body) return parts[i];
+            return null;
+        }
+
+        /// <summary>The limb no longer hits anything or can be hit. Its mesh is left to the caller.</summary>
+        public void Detach(string name)
+        {
+            for (int i = 0; i < limbs.Length; i++)
+            {
+                if (limbs[i].name != name || !limbs[i].body) continue;
+                Destroy(limbs[i].body.gameObject);
+                limbs[i].body = null;
+                limbs[i].box = null;
+                limbs[i].velocity = Vector3.zero;
+            }
+        }
+
+        /// <summary>One arm fewer to smash with: 0 is the left, 1 the right.</summary>
+        public void LoseArm(int side) => armGone[side] = true;
+        public int Arms => (armGone[0] ? 0 : 1) + (armGone[1] ? 0 : 1);
+        public Vector3 Bone(int leg) => legs[leg].shin.position;
+
         void Update()
         {
             float dt = Time.deltaTime;
@@ -295,11 +355,13 @@ namespace CedarRally
             if (strikeDue)                                                        // after posing, so it is where the hands are
             {
                 strikeDue = false;
-                Struck?.Invoke((Palm(arms[0]) + Palm(arms[1])) / 2, SmashRadius);
+                Vector3 at = armGone[0] ? Palm(arms[1]) : armGone[1] ? Palm(arms[0]) : (Palm(arms[0]) + Palm(arms[1])) / 2;
+                if (Arms > 0) Struck?.Invoke(at, Arms == 2 ? SmashRadius : SmashRadius * .75f);
             }
             Velocity = (transform.position - before) / dt;
             for (int i = 0; i < limbs.Length; i++)
             {
+                if (!limbs[i].body) continue;
                 Vector3 now = parts[i].TransformPoint(centres[i]);
                 limbs[i].velocity = (now - was[i]) / dt;
                 was[i] = now;
@@ -310,6 +372,7 @@ namespace CedarRally
         {
             for (int i = 0; i < limbs.Length; i++)
             {
+                if (!limbs[i].body) continue;
                 limbs[i].body.MovePosition(parts[i].position);
                 limbs[i].body.MoveRotation(parts[i].rotation);
             }
@@ -335,9 +398,10 @@ namespace CedarRally
                 else if (mode == Mode.Stepping)
                 {
                     const float length = StepSeconds + HoldSeconds;
-                    float use = Mathf.Min(left, length - clock);
+                    float rate = kneelWanted ? Hurry : Mathf.Max(.1f, Pace);
+                    float use = Mathf.Min(left * rate, length - clock);
                     clock += use;
-                    left -= use;
+                    left -= use / rate;
                     if (!landed && clock >= StepSeconds - 1e-4f)
                     {
                         landed = true;
@@ -348,6 +412,15 @@ namespace CedarRally
                     legs[swing].yaw = heading = headingTo;
                     swing = 1 - swing;
                     mode = Mode.Rest;
+                }
+                else if (mode == Mode.Kneeling)
+                {
+                    bool above = kneelTime < KneelSeconds;
+                    float use = Mathf.Min(left, KneelSeconds + kneelFor + GetUpSeconds - kneelTime);
+                    kneelTime += use;
+                    left -= use;
+                    if (above && kneelTime >= KneelSeconds) Knelt?.Invoke(Flat(legs[kneeLeg].shin.position) + Vector3.up * legs[1 - kneeLeg].at.y);
+                    if (kneelTime >= KneelSeconds + kneelFor + GetUpSeconds - 1e-4f) mode = Mode.Rest;
                 }
                 else
                 {
@@ -372,6 +445,15 @@ namespace CedarRally
             bool together = Mathf.Abs(apart) < .5f;
             float turn = 0, length = 0;
             bool wasStanding = together;
+
+            if (kneelWanted)
+            {
+                kneelWanted = false;
+                kneelTime = 0;
+                if (!together) kneeLeg = apart > 0 ? 1 : 0;                       // the one behind goes down
+                mode = Mode.Kneeling;
+                return;
+            }
 
             if (smashWanted)
             {
@@ -500,7 +582,10 @@ namespace CedarRally
                 crouch = Mathf.SmoothStep(0, 1, smashTime / StrikeTime) * (1 - rise);
             }
             float settle = Mathf.Sin(Mathf.PI * held);
+            float kneel = mode == Mode.Kneeling ? Mathf.SmoothStep(0, 1, kneelTime / KneelSeconds) * (1 - Mathf.SmoothStep(0, 1, (kneelTime - KneelSeconds - kneelFor) / GetUpSeconds)) : 0;
             hips.position += Vector3.down * (Mathf.Max(Mathf.Min(drop, MaxDrop), Crouch * crouch) + Settle * settle * settle);
+
+            if (mode == Mode.Kneeling) { KneelPose(kneel); return; }
 
             for (int i = 0; i < 2; i++)
             {
@@ -513,6 +598,36 @@ namespace CedarRally
                 FootSlide = Mathf.Max(FootSlide, Flat(legs[i].foot.position - locked).magnitude);
             }
             if (mode == Mode.Smashing) Slam(crouch, blow);
+        }
+
+        // The front shin upright over its foot, the other knee on the ground under the hips with that foot laid flat behind.
+        // Each leg is still solved to its ankle, with the knee steered from the usual way to the kneeling one.
+        void KneelPose(float k)
+        {
+            Leg front = legs[1 - kneeLeg], back = legs[kneeLeg];
+            Vector3 along = transform.forward, side = transform.right;
+            float thigh = Vector3.Distance(front.thigh.position, front.shin.position), shin = Vector3.Distance(front.shin.position, front.foot.position);
+            Vector3 joints = (front.thigh.position + back.thigh.position) / 2;
+            float lean = KneeBack * Mathf.Deg2Rad;
+            float ground = front.at.y, up = ground + KneeHeight + thigh * Mathf.Cos(lean);
+
+            // The hips go a thigh's length behind the front knee
+            Vector3 knee = front.at + Vector3.up * (ankle + shin * .999f);
+            float aside = Vector3.Dot(knee - front.thigh.position, side), rise = knee.y - (up + front.thigh.position.y - joints.y);
+            float reach = Mathf.Sqrt(Mathf.Max(0, thigh * thigh - aside * aside - rise * rise));
+            Vector3 goal = joints + along * (Vector3.Dot(knee - front.thigh.position, along) - reach);
+            goal.y = up;
+            hips.position += (goal - joints) * k;
+            torso.rotation = Quaternion.AngleAxis(KneelLean * k, transform.right) * torso.rotation;
+            head.rotation = Quaternion.AngleAxis(KneelNod * k, transform.right) * head.rotation;
+
+            Reach(front, front.at + Vector3.up * ankle, front.yaw, knee - front.thigh.position, k);
+
+            Vector3 down = back.thigh.position + (Vector3.down * Mathf.Cos(lean) - along * Mathf.Sin(lean)) * thigh; // where the back knee ends up
+            float high = ankle - KneeHeight, out_ = back.side * halfWidth * BackFootAside - Vector3.Dot(down - transform.position, side);
+            Vector3 behind = down + Vector3.up * high + side * out_ - along * Mathf.Sqrt(Mathf.Max(0, shin * shin - high * high - out_ * out_));
+            Vector3 foot = Vector3.Lerp(back.at + Vector3.up * ankle, behind, k) + Vector3.up * (LiftHeight * .5f * Mathf.Sin(Mathf.PI * k));
+            Reach(back, foot, back.yaw, down - back.thigh.position, k);
         }
 
         // How far along its way the body is: never stopped between steps, slowest while both feet are down
@@ -552,6 +667,7 @@ namespace CedarRally
 
             foreach (var a in arms)
             {
+                if (armGone[a.side == arms[0].side ? 0 : 1]) continue;
                 Quaternion upper = a.upper.localRotation, fore = a.fore.localRotation;
                 Vector3 goal = aim + right * (a.side * HandSpread), from = a.upper.position;
                 float one = Vector3.Distance(from, a.fore.position), two = Vector3.Distance(a.fore.position, Palm(a));
@@ -585,13 +701,14 @@ namespace CedarRally
         }
 
         // Bends one leg so that its ankle is at the goal, knee forward, foot flat
-        void Reach(Leg leg, Vector3 goal, float yaw)
+        void Reach(Leg leg, Vector3 goal, float yaw, Vector3 steer = default, float steered = 0)
         {
             Vector3 from = leg.thigh.position;
             float one = Vector3.Distance(from, leg.shin.position), two = Vector3.Distance(leg.shin.position, leg.foot.position);
             float far = Mathf.Clamp(Vector3.Distance(from, goal), Mathf.Abs(one - two) + .01f, (one + two) * .999f);
             Vector3 way = (goal - from).normalized;
             Vector3 kneeWay = Vector3.ProjectOnPlane(Quaternion.Euler(0, yaw, 0) * new Vector3(leg.side * .15f, 0, leg.knee), way).normalized;
+            if (steered > 0) kneeWay = Vector3.Slerp(kneeWay, Vector3.ProjectOnPlane(steer, way).normalized, steered);
             float cos = Mathf.Clamp((one * one + far * far - two * two) / (2 * one * far), -1, 1);
             Vector3 knee = from + way * (cos * one) + kneeWay * (Mathf.Sqrt(1 - cos * cos) * one);
             leg.thigh.rotation = Quaternion.FromToRotation(leg.shin.position - from, knee - from) * leg.thigh.rotation;
