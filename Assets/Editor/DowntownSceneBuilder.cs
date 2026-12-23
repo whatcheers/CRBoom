@@ -985,6 +985,7 @@ namespace AlliantTower.EditorTools
             under.transform.SetParent(tower, false);
             under.transform.localPosition = new Vector3(0, -10.5f, 10);
             under.AddComponent<BoxCollider>().size = new Vector3(110, 20, 80);
+            TowerApron.Lay(tower);
         }
 
         // Same values as the web page. Its light strengths are divided by pi, which Unity's Standard shader leaves out.

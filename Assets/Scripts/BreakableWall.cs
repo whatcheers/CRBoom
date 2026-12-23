@@ -128,7 +128,10 @@ namespace AlliantTower
                 var go = new GameObject("Fragment");
                 go.transform.SetParent(transform, false);
                 go.transform.localPosition = f.center;
-                go.AddComponent<BoxCollider>().size = Vector3.Max(f.size - Vector3.one * .06f, Vector3.one * .05f);
+                var box = go.AddComponent<BoxCollider>();
+                var fit = CutPiece.Reach(new Bounds(Vector3.zero, f.size), f.detail, 2);
+                box.center = fit.center;
+                box.size = Vector3.Max(fit.size - Vector3.one * .06f, Vector3.one * .05f);
                 var c = new Chunk { x = f.x, y = f.y, piece = go.AddComponent<Piece>() };
                 c.piece.kind = PieceKind.Facade;
                 c.piece.floor = piece.floor;
@@ -145,6 +148,7 @@ namespace AlliantTower
             skin.AddComponent<MeshRenderer>().sharedMaterials = Materials;
             GetComponent<MeshRenderer>().enabled = false;
             piece.Box.enabled = false;
+            piece.Skin(false);
             CedarRally.PlayerRagdoll.OnColliderReplaced(piece.Box);
             CedarRally.StructuralReplication.Shattered(piece);
         }

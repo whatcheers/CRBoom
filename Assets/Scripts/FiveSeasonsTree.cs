@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace AlliantTower
 {
@@ -7,12 +8,24 @@ namespace AlliantTower
     {
         internal static readonly Vector3 Position = new Vector3(-198.85025f, 1.63922f, 113.28736f);
 
-        // Terrain mark 20261217_044307_001. Local dimensions in metres.
+        const string Name = "Tree of Five Seasons";
+
+        // New Game, hosting and Restart load the city again, and the tree goes with the old one
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void Begin()
+        {
+            SceneManager.sceneLoaded -= Loaded;
+            SceneManager.sceneLoaded += Loaded;
+            Install();
+        }
+
+        static void Loaded(Scene scene, LoadSceneMode mode) => Install();
+
+        // Terrain mark 20261217_044307_001. Local dimensions in metres.
         static void Install()
         {
-            if (UnityEngine.SceneManagement.SceneManager.GetActiveScene().name != "DowntownWalk") return;
-            var root = new GameObject("Tree of Five Seasons");
+            if (SceneManager.GetActiveScene().name != "DowntownWalk" || GameObject.Find(Name)) return;
+            var root = new GameObject(Name);
             root.transform.position = Position;
             root.transform.rotation = Quaternion.Euler(0, 20, 0);
             var steel = new Material(Shader.Find("Standard")) { color = new Color(.68f,.69f,.7f) };

@@ -96,7 +96,7 @@ namespace AlliantTower
             var walls = new HashSet<BreakableWall>();                             // a wall takes the blast once, however many fragments it has
             foreach (var hit in Physics.OverlapSphere(center, radius))
             {
-                if (!hit.TryGetComponent(out Piece piece)) continue;
+                if (hit is MeshCollider || !hit.TryGetComponent(out Piece piece)) continue;   // each piece once, by its box
                 var graph = piece.Structure;
                 if (!graph && !piece.IsBroken || only && graph != only) continue;   // whole but no graph: still being split
                 if (graph && graph.topples && !piece.IsBroken && struck.Add(graph)) graph.Struck(center, radius, way);

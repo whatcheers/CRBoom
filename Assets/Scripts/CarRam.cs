@@ -47,7 +47,7 @@ namespace CedarRally
             int count = Physics.OverlapBoxNonAlloc(centre, half, near, body.rotation);
             float lost = 0;
             for (int i = 0; i < count; i++)
-                if (near[i] && near[i].enabled && near[i].TryGetComponent(out Piece piece)) lost += Meet(piece, centre, v);
+                if (near[i] && near[i].enabled && near[i] is not MeshCollider && near[i].TryGetComponent(out Piece piece)) lost += Meet(piece, centre, v);
             if (lost > 0) body.linearVelocity -= v / speed * Mathf.Min(lost, speed * .6f);
         }
 

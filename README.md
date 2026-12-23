@@ -60,19 +60,23 @@ The city is free to play in until Enter starts a match. Online, the host starts 
 
 ### The rival developer
 
-Iowa's most ambitious urban renewal project has a competitor. Alone, you play against one rival developer in a red suit, run by the computer. It has your body, rocket and health, and plays through the same commands your keys give.
+Iowa's most ambitious urban renewal project has a competitor. Alone, you play against one rival developer in a black jacket, run by the computer. It has your rocket and health, and plays through the same commands your keys give.
 
-- It only knows what it has seen, heard or been hit from. Lose it and it searches where you were last. After 4 s with no trail it gets a rough idea of where you are, to about 32 m and closer each time, since you can see it on your minimap.
-- It leads moving targets, aims at your feet, and keeps shooting for a moment at the wall you ducked behind.
+- It only knows what it has seen, heard or been hit from. Lose it and it searches where you were last. After a while with no trail (see the table) it gets a rough idea of where you are, to about 32 m and closer each time, since you can see it on your minimap.
+- It leads moving targets, less so on Easy. Normal and Hard often aim at your feet, where a near miss still hurts. Only Hard keeps shooting for a moment at the wall you ducked behind. It misjudges some shots at people in the air, most often on Easy.
 - It climbs walls, crosses roofs and drops off edges to get to you, catching the wall on a long way down. It cannot shoot while climbing, the same as you. It finds its way by feeling out the city as it stands, so nothing needs preparing after a collapse.
 - With nobody about it goes for the multiplier that is the least trouble to reach, and its multiplier shows beside its score. Killing it takes them away. After each one it spends a while looking for you before it goes for the next.
 - Esc, Rival developer: Easy, Normal or Hard, at any time. Health and rockets are the same on all three.
-- Dropping buildings on purpose comes next.
+- On Normal and Hard it brings down a building you stay on too long ([AI/BotBrain.Wreck.cs](Assets/Scripts/AI/BotBrain.Wreck.cs)). Hard also drops buildings on people in the street, and those with a multiplier somebody else would reach first.
 
 | | Easy | Normal | Hard |
 |---|---|---|---|
-| Reacts after | 0.6 s | 0.4 s | 0.25 s |
-| Off by up to | 6 degrees | 3 | 1.5 |
+| Reacts after | 0.9 s | 0.5 s | 0.25 s |
+| Off by up to | 8 degrees | 6 | 1.5 |
+| Waits between shots, beyond the reload | 0.6 to 2.2 s | 0.4 to 1.5 s | 0.1 to 0.2 s |
+| Gets a rough idea where you are after | 12 s | 6 s | 4 s |
+| Drops the building you are on after | never | 8 s | 3 s |
+| Waits between demolitions | - | 45 s | 25 s |
 | Goes for multipliers | close by, stops at x2 | a block or so away, stops at x3 | across downtown, stops at x4 |
 | Hunts between them for | 45 s | 40 s | 10 s |
 

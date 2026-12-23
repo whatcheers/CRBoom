@@ -118,9 +118,12 @@ namespace AlliantTower
 
         static readonly RaycastHit[] hits = new RaycastHit[32];
 
+        // The exact shape of a piece stops only players: rubble passes through it, so it holds nothing up
+        static bool IsSkin(Collider c) => c is MeshCollider && c.TryGetComponent(out Piece _);
+
         static bool Stable(RaycastHit hit)
         {
-            if (hit.normal.y < .45f) return false;
+            if (hit.normal.y < .45f || IsSkin(hit.collider)) return false;
             var body = hit.rigidbody;
             return !body || body.isKinematic || body.IsSleeping();
         }
@@ -141,7 +144,7 @@ namespace AlliantTower
             int count = Physics.BoxCastNonAlloc(start, half, Vector3.down, hits, rotation,
                 .65f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < count; i++)
-                if (hits[i].collider != p.Box && hits[i].distance > 0 && Stable(hits[i])) return true;
+                if (hits[i].transform != p.transform && hits[i].distance > 0 && Stable(hits[i])) return true;
             return false;
         }
 
@@ -198,6 +201,7 @@ namespace AlliantTower
             }
             if (slots.ContainsKey(p)) return;
             p.Resting = true;
+            p.Skin(true);
             slots.Add(p, resting.Count);
             resting.Add(p);
             Schedule(p);
@@ -288,7 +292,7 @@ namespace AlliantTower
                 if (pending.TryGetValue(cell, out var bucket) && bucket.Remove(p) && bucket.Count == 0)
                     pending.Remove(cell);
             }
-            if (p) p.Resting = false;
+            if (p) { p.Resting = false; p.Skin(false); }
             resting[i] = resting[resting.Count - 1];
             slots[resting[i]] = i;
             resting.RemoveAt(resting.Count - 1);
@@ -384,7 +388,7 @@ namespace AlliantTower
             for (int i = 0; i < count; i++)
             {
                 // Already-overlapping proxies may be part of the same collapsing shell.
-                if (hits[i].distance <= 0 || hits[i].distance >= distance) continue;
+                if (hits[i].distance <= 0 || hits[i].distance >= distance || IsSkin(hits[i].collider)) continue;
                 nearest = hits[i];
                 distance = hits[i].distance;
             }

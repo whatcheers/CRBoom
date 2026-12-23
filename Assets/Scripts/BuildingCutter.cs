@@ -165,7 +165,7 @@ namespace AlliantTower
         public float yaw;                                                         // walls: local +z faces out
         public CutMesh mesh = new CutMesh();                                      // relative to center and yaw
         public List<CutPolygon> outer;                                            // walls only, same frame: what fragments are cut from
-        public List<CutPolygon> detail = new List<CutPolygon>();                  // windows and trim on the wall
+        public List<CutPolygon> detail = new List<CutPolygon>();                  // windows and trim on the wall, or what else hangs on it
         public List<int> restsOn = new List<int>();
         public int minSupport = 1;
         public bool anchored;
@@ -173,6 +173,42 @@ namespace AlliantTower
         // Only walls that actually break need a fragment mesh. Most never do.
         ShatteredWall fragments;
         public ShatteredWall shattered => fragments ??= new ShatteredWall(this);
+        public Bounds? solid;                                                     // slabs only: the part that is really there, inner floors stop short of the walls
+
+        /// <summary>The box that stands for this piece: its solid part, out to where most of the surface hung on it is.</summary>
+        /// <param name="ragged">So much of what you see lies outside the box that it needs a collider of its own shape as well.</param>
+        public Bounds Box(out bool ragged)
+        {
+            var box = solid ?? new Bounds(Vector3.zero, size);
+            if (kind == PieceKind.Facade) box = Reach(box, detail, 2);
+            else if (kind == PieceKind.Slab) box = Reach(box, detail, 1);
+            float bare = 0;
+            foreach (var p in detail)
+            {
+                Vector3 mid = Vector3.zero;
+                foreach (var c in p.v) mid += c.p / p.v.Count;
+                if (Vector3.Max(Vector3.Max(box.min - mid, mid - box.max), Vector3.zero).sqrMagnitude > .2f * .2f) bare += p.Area();
+            }
+            ragged = bare > 1;
+            return box;
+        }
+
+        /// <summary>Moves the far side of the box out to the hung surface, if at least half of that side is covered there.</summary>
+        public static Bounds Reach(Bounds box, List<CutPolygon> hung, int axis)
+        {
+            float need = box.size[(axis + 1) % 3] * box.size[(axis + 2) % 3] / 2, area = 0;
+            foreach (var (at, part) in hung.Where(p => p.normal[axis] > .7f).Select(p => (p.v.Average(c => c.p[axis]), p.Area())).OrderByDescending(p => p.Item1))
+            {
+                if (at <= box.max[axis]) break;
+                area += part;
+                if (area < need) continue;
+                Vector3 max = box.max;
+                max[axis] = at;
+                box.SetMinMax(box.min, max);
+                break;
+            }
+            return box;
+        }
     }
 
     /// <summary>A wall in fragments, all in one mesh. Each vertex follows the bone of its fragment.</summary>
@@ -567,6 +603,12 @@ namespace AlliantTower
                 }
                 if (local.Area() > 1e-4f) p.mesh.Prism(local, Vector3.down * SlabThickness);
             }
+            if (p.mesh.verts.Count > 0)
+            {
+                Vector3 lo = p.mesh.verts[0], hi = lo;
+                foreach (var v in p.mesh.verts) { lo = Vector3.Min(lo, v); hi = Vector3.Max(hi, v); }
+                p.solid = new Bounds((lo + hi) / 2, hi - lo);
+            }
             foreach (var (a, b) in new[] { (i, k), (i + 1, k), (i, k + 1), (i + 1, k + 1) })
                 if (columns[a, b] >= 0) p.restsOn.Add(columns[a, b]);
             if (p.restsOn.Count == 0) p.restsOn.Add(Nearest(f, PieceKind.Column, p.center));
@@ -802,7 +844,9 @@ namespace AlliantTower
             if (best < 0) return;
             var p = Pieces[best];
             var toLocal = Quaternion.Euler(0, -p.yaw, 0);
-            p.mesh.Face(t.v.Select(c => { c.p = toLocal * (c.p - p.center); c.n = toLocal * c.n; return c; }).ToList(), toLocal * t.normal, t.material);
+            var hung = new CutPolygon { material = t.material, normal = toLocal * t.normal, v = t.v.Select(c => { c.p = toLocal * (c.p - p.center); c.n = toLocal * c.n; return c; }).ToList() };
+            p.mesh.Face(hung.v, hung.normal, hung.material);
+            if (p.kind == PieceKind.Slab) p.detail.Add(hung);                        // a wall's detail is cut up again for its fragments
         }
 
         void CutWalls()
@@ -985,7 +1029,9 @@ namespace AlliantTower
             if (idx < 0) return;
             var p = Pieces[idx];
             var toLocal = Quaternion.Euler(0, -p.yaw, 0);
-            p.mesh.Face(u.v.Select(c => { c.p = toLocal * (c.p - p.center); return c; }).ToList(), toLocal * u.normal, u.material);
+            var hung = new CutPolygon { material = u.material, normal = toLocal * u.normal, v = u.v.Select(c => { c.p = toLocal * (c.p - p.center); return c; }).ToList() };
+            p.mesh.Face(hung.v, hung.normal, hung.material);
+            if (p.kind == PieceKind.Slab) p.detail.Add(hung);
         }
 
         int NearestSlabAnyFloor(Vector3 at)

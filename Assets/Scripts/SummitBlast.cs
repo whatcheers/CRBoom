@@ -79,7 +79,7 @@ namespace AlliantTower
                     distant.Add((distance, building));
                 }
                 else if (hit.TryGetComponent(out Skywalk bridge)) bridges.Add(bridge);
-                else if (hit.TryGetComponent(out Piece piece))
+                else if (hit is not MeshCollider && hit.TryGetComponent(out Piece piece))
                 {
                     if (!piece.IsBroken && !piece.Structure) continue;
                     pieces.Add(piece);

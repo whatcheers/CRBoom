@@ -174,6 +174,19 @@ namespace AlliantTower
             Ready = true;
             CedarRally.PlayerRagdoll.OnColliderReplaced(GetComponent<MeshCollider>());
             CedarRally.StructuralReplication.Prepared(this);
+            StartCoroutine(GrowSkins());
+        }
+
+        // A few at a time: Unity has to work through each shape first
+        IEnumerator GrowSkins()
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            foreach (var p in Graph.pieces)
+            {
+                if (!p || !p.ragged || p.IsBroken || p.Wall && p.Wall.Shattered) continue;
+                p.Skin(true);
+                if (clock.Elapsed.TotalMilliseconds > FrameMilliseconds / 2) { yield return null; clock.Restart(); }
+            }
         }
 
         void Update()
@@ -233,8 +246,12 @@ namespace AlliantTower
             var r = go.AddComponent<MeshRenderer>();
             r.sharedMaterials = c.mesh.tris.Keys.Select(m => m == CutMesh.Inner ? innerMaterial : own[m]).ToArray();
             r.enabled = false;                                                    // until the swap
-            go.AddComponent<BoxCollider>().size = Vector3.Max(c.size - Vector3.one * .06f, Vector3.one * .05f);
+            var box = go.AddComponent<BoxCollider>();
+            var fit = c.Box(out bool ragged);
+            box.center = fit.center;                                              // Unity puts a new box in the middle of the whole mesh, roof units and all
+            box.size = Vector3.Max(fit.size - Vector3.one * .06f, Vector3.one * .05f);
             var p = go.AddComponent<Piece>();
+            p.ragged = ragged;
             p.kind = c.kind;
             p.floor = c.floor;
             p.minSupport = c.minSupport;
@@ -297,7 +314,7 @@ namespace AlliantTower
             Transform best = null; float nearest = 2f;
             foreach (var hit in Physics.OverlapSphere(charge.position, 1.5f))
             {
-                if (!hit.TryGetComponent(out Piece _)) continue;
+                if (hit is MeshCollider || !hit.TryGetComponent(out Piece _)) continue;   // by its box: ClosestPoint cannot measure the exact shape
                 float d = Vector3.Distance(charge.position, hit.ClosestPoint(charge.position));
                 if (d < nearest) { nearest = d; best = hit.transform; }
             }

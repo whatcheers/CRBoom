@@ -14,6 +14,7 @@ namespace AlliantTower
         public int minSupport = 1;
         public bool anchored;
         [HideInInspector] public bool ownsMesh;                                   // mesh made in play, to be freed with the piece
+        [HideInInspector] public bool ragged;                                     // much of what you see sticks out of its box
 
         const float MassPerCubicMetre = 300f, MinMass = 200f, MaxMass = 10000f;   // squeezed so PhysX never stacks extreme ratios
         const float FragmentMinMass = 40f;
@@ -56,6 +57,7 @@ namespace AlliantTower
             if (!IsBroken)
             {
                 if (FloorMesh) FloorMesh.Unmerge();
+                Skin(false);
                 if (IsFragment) transform.SetParent(transform.parent.parent, true);
                 IsBroken = true;
                 if (IsFragment) Wall.ReplicaFragment(this);
@@ -70,6 +72,26 @@ namespace AlliantTower
         }
 
         void Awake() { Box = GetComponent<BoxCollider>(); }
+
+        MeshCollider skin;
+
+        /// <summary>
+        /// A ragged piece that stands or lies still is as solid for people as it looks. While it moves it is only its box.
+        /// Rubble and cars always meet the box, so nothing jams or bursts apart when this changes.
+        /// </summary>
+        internal void Skin(bool on)
+        {
+            if (!ragged || !on && !skin) return;
+            if (!skin)
+            {
+                skin = gameObject.AddComponent<MeshCollider>();
+                skin.sharedMesh = GetComponent<MeshFilter>().sharedMesh;
+                skin.excludeLayers = CedarRally.Player.World;
+            }
+            skin.enabled = on;
+            Box.excludeLayers = on ? 1 << CedarRally.Player.Layer : 0;
+            if (!on) CedarRally.PlayerRagdoll.OnColliderReplaced(skin);
+        }
 
         public void TakeDamage(float amount, Vector3 push)
         {
@@ -144,6 +166,7 @@ namespace AlliantTower
 
         void CreateBody()
         {
+            Skin(false);
             Vector3 size = Box.size;
             Body = gameObject.AddComponent<Rigidbody>();
             Body.interpolation = RigidbodyInterpolation.Interpolate;
@@ -181,6 +204,7 @@ namespace AlliantTower
                 CedarRally.StructuralReplication.Detached(this);
             }
             else if (!Body || Body.isKinematic) return; // flight controlled by DebrisManager
+            Skin(false);
             Body.isKinematic = false;
             Body.WakeUp();
             CedarRally.PlayerRagdoll.OnPieceBodyReady(this);
