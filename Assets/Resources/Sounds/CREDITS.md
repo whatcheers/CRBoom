@@ -28,17 +28,18 @@ These clips layer [CC0](https://creativecommons.org/publicdomain/zero/1.0/) Free
 
 | WAV names | Recording inputs and sound design |
 |---|---|
-| cambot-step-1 through -4 | 843339, 270300, 468068, rubble pairs 1/3, 2/4, 3/5, 4/1 respectively. Each has a 46 Hz resonance. |
-| cambot-smash-1 through -3 | 843339, 270300, 468068, rubble pairs 1/3, 2/4, 3/5 respectively plus 2 and 5 on all. Layered 37 and 58 Hz hits. |
-| cambot-crunch-1 through -3 | 843339, rubble pairs 1/3, 2/4, 3/5 respectively and short 83–91 Hz hits. |
-| cambot-lift-1 and -2 | 468068 and 846905 with resonant release. |
-| cambot-servo-1 and -2 | 846904 and 846905 over three seconds of travel. |
-| cambot-hum | 846904 and 349688 with periodic 60 Hz harmonics over eight seconds. |
-| cambot-windup | 846904, 846905, 468068 and 209017 with a rising tone. |
-| cambot-alert | 209017 and 349688 with 60, 360 and 240 Hz tones. |
-| tree-down | 468068 and 270300 with ringing steel partials. |
-| raid-start | 209017 and rising 240/360 Hz tones. |
-| raid-warning | 209017 and descending 720/480 Hz tones. |
+| cambot-step-1 through -4 | Concrete 843339, iron 270300, filtered explosion and collapse, metal 1-4, crane 468068, CamBot hum and rubble 1-5. Four sole contacts with joint settling and debris. |
+| cambot-smash-1 through -3 | Concrete 843339, iron 270300, collapse, car crash, metal 2-4 and rubble 1-5. Staggered debris after contact. |
+| cambot-crunch-1 through -3 | Rubble 1-5, metal 2-4 and car crash. Short fracture and debris bursts. |
+| cambot-lift-1 and -2 | Metal 2-3, iron 270300, crane 468068 and motor 846905. Latch and pressure release. |
+| cambot-servo-1 and -2 | CamBot hum, crane 468068, motors 846904 and 846905, and metal 3-4. Accelerating stroke and brake. |
+| cambot-hum | 846904, 846905, 349688 and 468068. Slowed motors, hum and crane movement in a 12-second crossfaded loop. |
+| cambot-windup | CamBot hum, motors 846904 and 846905 and crane 468068. Accelerating under load. |
+| cambot-roar-1 and -2 | Bremerhaven foghorn (see alert), motors 846904 and 846905, crane 468068 and CamBot hum. Two pitch contours with staggered horns, sweeping dual-tone siren harmonics and reflections. |
+| cambot-alert | [Bremerhaven foghorn](https://commons.wikimedia.org/wiki/File:Fog_signal_Bremerhaven.ogg) (CC0), 468068, 846904 and 846905. Layered pitch shifts, filtering and echoes, rising into the cambot-hum mix. |
+| tree-down | Metal 1 and 3, crane 468068, iron 270300, collapse and rubble 2. Structural failure and falling debris. |
+| raid-start | Bremerhaven foghorn (see alert), metal 1 and CamBot hum. |
+| raid-warning | Bremerhaven foghorn (see alert) and crane 468068. Paired warning blasts. |
 
 | Recording | Recordist and original | Role |
 |---|---|---|

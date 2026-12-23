@@ -14,7 +14,7 @@ namespace CedarRally
         const float StepFull = 80f, AlertFull = 150f, SmashFull = 120f, WindUpFull = 80f;  // m at full volume, halved for each doubling
         const float CrunchFull = 30f, LiftFull = 20f, ServoFull = 15f;
         const float LiftHeard = 180f, ServoHeard = 150f;                          // m; not played farther off than this
-        const float HumVolume = .45f, HumFull = 35f, HumNone = 170f, HumHeight = 35f; // fades to nothing; m up his body
+        const float HumIdle = .12f, HumVolume = .79f, HumFull = 95f, HumNone = 420f, HumHeight = 35f;
         const float HumFade = 1f, CrunchGap = .25f;                               // s
         const float FirstWarning = 200f, LastWarning = 100f;                      // m from the tree
 
@@ -39,11 +39,13 @@ namespace CedarRally
         readonly HashSet<AudioClip> used = new HashSet<AudioClip>();              // to find our own voices in GameAudio
         CamBotRig rig;
         CamBotCrush crush;
-        Bank step, lift, servo, smash, crunch;
+        Bank step, lift, servo, smash, crunch, roar;
         AudioClip alert, windUp, treeDown, raidStart, raidWarning;
         AudioSource hum, menu;
         Transform ears;
         float nextCrunch;
+        float nextRoar = float.PositiveInfinity;
+        double alertArrival = double.PositiveInfinity;
         int warned;
         bool toldTree, over;
 
@@ -56,6 +58,7 @@ namespace CedarRally
             servo = Versions("cambot-servo");
             smash = Versions("cambot-smash");
             crunch = Versions("cambot-crunch");
+            roar = Versions("cambot-roar");
             alert = GameAudio.Clip("cambot-alert");
             windUp = GameAudio.Clip("cambot-windup");
             treeDown = GameAudio.Clip("tree-down");
@@ -69,7 +72,7 @@ namespace CedarRally
             hum = GameAudio.Source(body);
             hum.clip = GameAudio.Clip("cambot-hum");
             hum.loop = true;
-            hum.volume = HumVolume;
+            hum.volume = HumIdle;
             hum.rolloffMode = AudioRolloffMode.Linear;
             hum.minDistance = HumFull;
             hum.maxDistance = HumNone;
@@ -130,6 +133,9 @@ namespace CedarRally
                 Silence();
                 return;
             }
+            // Crossfade the alert's last rumble into the moving loop on the audio clock.
+            float elapsed = (float)(AudioSettings.dspTime - alertArrival);
+            hum.volume = Mathf.SmoothStep(HumIdle, HumVolume, Mathf.InverseLerp(6.35f, 7.95f, elapsed));
             if (CamBotRaid.TreeDown)
             {
                 if (!toldTree) Flat(treeDown, .9f);
@@ -140,10 +146,19 @@ namespace CedarRally
             int due = left <= LastWarning ? 2 : left <= FirstWarning ? 1 : 0;
             if (due <= warned) return;
             warned = due;
+            nextRoar = Mathf.Max(nextRoar, Time.time + 5f);
             Flat(raidWarning, .8f);
         }
 
-        void OnWoke() => World(alert, rig.Position + Vector3.up * 75, 1f, AlertFull);
+        void OnWoke()
+        {
+            nextRoar = Time.time + Random.Range(18f, 30f);
+            Vector3 at = rig.Position + Vector3.up * 75;
+            float distance = ears ? Vector3.Distance(at, ears.position) : 0f;
+            alertArrival = AudioSettings.dspTime + distance / 343f; // match GameAudio.PlayDelayed
+            if (!over && alert && GameAudio.Instance)
+                GameAudio.Instance.Play(alert, at, 1f, 1f, AlertFull);
+        }
         void OnWindUp() => World(windUp, rig.Position + Vector3.up * 55, .9f, WindUpFull);
         void OnFootfall(Vector3 at, float radius) => World(step.Next(), at, 1f, StepFull);
         void OnStruck(Vector3 at, float radius) => World(smash.Next(), at, 1f, SmashFull);
@@ -153,6 +168,13 @@ namespace CedarRally
             if (Near(foot, LiftHeard)) World(lift.Next(), foot, .6f, LiftFull);
             Vector3 knee = foot + Vector3.up * 20;
             if (Near(knee, ServoHeard)) World(servo.Next(), knee, .5f, ServoFull);
+
+            if (Time.time < nextRoar || over || !CamBotRaid.Active || CamBotRaid.Won || CamBotRaid.TreeDown || rig.Kneeling) return;
+            // Leave space for the next proximity warning even if this lift precedes Update.
+            float nextWarning = warned == 0 ? FirstWarning : LastWarning;
+            if (warned < 2 && CamBotRaid.ToTree <= nextWarning + 20f) return;
+            World(roar.Next(), rig.Position + Vector3.up * 75, .95f, 165f);
+            nextRoar = Time.time + Random.Range(32f, 55f);
         }
 
         void OnBroke(Vector3 at)
