@@ -120,8 +120,6 @@ namespace AlliantTower
 
         ParticleSystem leafPS;
         Material particleMat;
-        RallyCar[] cachedCars;
-        float nextCarScan;
         Camera cachedCam;
         readonly Plane[] frustumPlanes = new Plane[6];
         bool dataLoaded;
@@ -154,7 +152,6 @@ namespace AlliantTower
             ClearBroken();
             if (mpb != null && reducedArea != (PlayableArea.Active != null)) LoadCityData();
             else ResetBrokenFlags();
-            cachedCars = null;
             cachedCam = null;
             HideLegacyFbxProps();
             OnLightingChanged(AtmosphereController.NightFactor);
@@ -608,16 +605,10 @@ namespace AlliantTower
         {
             if (SessionManager.IsReplica) return;
             if (!dataLoaded) return;
-            if (cachedCars == null || Time.time > nextCarScan)
+            for (int c = 0; c < RallyCar.All.Count; c++)
             {
-                cachedCars = FindObjectsByType<RallyCar>(FindObjectsSortMode.None);
-                nextCarScan = Time.time + 3f;
-            }
-
-            for (int c = 0; c < cachedCars.Length; c++)
-            {
-                var car = cachedCars[c];
-                if (!car) continue;
+                var car = RallyCar.All[c];
+                if (!car || !car.gameObject.activeInHierarchy) continue;
                 var rb = car.GetComponent<Rigidbody>();
                 if (!rb) continue;
 

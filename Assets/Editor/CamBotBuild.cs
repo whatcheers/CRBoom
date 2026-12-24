@@ -74,13 +74,12 @@ namespace CedarRally.EditorTools
                 rig.idle = Clip("Idle");
                 rig.walk = Clip("Walk");
                 rig.alert = Clip("Alert");
-                rig.smash = Clip("Smash");
 
                 var bounds = filters.Select(f => f.GetComponent<Renderer>().bounds).Aggregate((a, b) => { a.Encapsulate(b); return a; });
                 if (!PrefabUtility.SaveAsPrefabAsset(go, Prefab)) throw new System.InvalidOperationException("Could not save " + Prefab);
                 AssetDatabase.SaveAssets();
                 Debug.Log($"CamBotBuild: {Prefab}, {filters.Length} parts, {bounds.size.y:F1} m tall, clips " +
-                    string.Join(", ", new[] { rig.idle, rig.walk, rig.alert, rig.smash }.Select(c => $"{c.name} {c.length:F2} s")));
+                    string.Join(", ", new[] { rig.idle, rig.walk, rig.alert }.Select(c => $"{c.name} {c.length:F2} s")));
             }
             finally { Object.DestroyImmediate(go); }
         }

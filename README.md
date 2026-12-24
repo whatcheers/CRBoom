@@ -103,22 +103,25 @@ Checks: `-executeMethod RunScoreCheck.Run` and `BotAimCheck.Run`, and `TempMatch
 
 ## CamBot
 
-A separate mode, solo only. Pause menu > **CAMBOT** loads a fresh city and sends in a giant walking camera robot, 87 m tall. He walks about 680 m west through downtown, breaks the buildings in his way, and smashes the Tree of Five Seasons. A line at the top of the screen shows how far he has to go.
+A separate mode, solo only. Pause menu > **CAMBOT** loads a fresh city and sends in a giant walking camera robot, 87 m tall. He walks about 680 m west through downtown, breaks the buildings in his way, and cuts down the Tree of Five Seasons with the laser in his eye. A line at the top of the screen shows how far he has to go.
 
 **To stop him, break his eye three times.** It only opens while he is down on one knee, for about 12 seconds.
 
 - **Bring him to his knee** by shooting out a knee, or by dropping a building on him. A building does not always do it.
 - **Armour** takes most of the damage until you blast the plates off. He repairs it over time, unless you break his solar panel.
-- **Arms** come off at the shoulder, which weakens his smash. He can still fell the tree without them.
-- **Five districts** each have one marked building on his way. He stops at each, and the ones he takes speed up his repairs.
-- **Keep your distance.** He swings at you if you keep hurting him from close by, and his foot flattens you.
+- **Arms** come off at the shoulder. He can still fell the tree without them.
+- **Five districts** each have one marked building on his way. He stops at each and saws along its foot with the laser until it falls. The ones he takes speed up his repairs.
+- **His laser** goes through buildings and burns away only the pieces it touches, so hiding inside one does not help. He fires it at you if you hurt him from within 150 m, and each time he is brought to his knee. A hit leaves you a skeleton that cannot move for 5 seconds.
+- **Stay out from under him.** His foot flattens you.
 
 You lose if he fells the tree. There is no rival and no match while he is about, and he ends when you start a new game.
 
 | Where | What |
 |---|---|
 | [CamBotRaid.cs](Assets/Scripts/CamBot/CamBotRaid.cs) | His route and the order of events |
-| [CamBotRig.cs](Assets/Scripts/CamBot/CamBotRig.cs) | Walking, turning and smashing |
+| [CamBotRig.cs](Assets/Scripts/CamBot/CamBotRig.cs) | Walking, turning and kneeling |
+| [CamBotLaser.cs](Assets/Scripts/CamBot/CamBotLaser.cs) | The laser: aiming at you, and sawing through buildings |
+| [PlayerBones.cs](Assets/Scripts/PlayerBones.cs) | The skeleton you become when it hits you |
 | [CamBotFight.cs](Assets/Scripts/CamBot/CamBotFight.cs) | His knees, arms, panel and eye, and the health of each |
 | [CamBotArmour.cs](Assets/Scripts/CamBot/CamBotArmour.cs) | Cuts his skin into plates that come off |
 | [CamBotCrush.cs](Assets/Scripts/CamBot/CamBotCrush.cs) | What he breaks |

@@ -6,7 +6,7 @@ using UnityEngine.SceneManagement;
 namespace CedarRally
 {
     /// <summary>The giant CamBot's walk: puts him on 5th St SE, leads him past five districts to the Tree of Five Seasons and has him
-    /// smash what he finds there. CamBotFight is how he is stopped. Solo only.</summary>
+    /// burn down what he finds there. CamBotFight is how he is stopped. Solo only.</summary>
     public sealed class CamBotRaid : MonoBehaviour
     {
         // The way there, about 680 m, east to west. It stays on the near bank and goes through the blocks between
@@ -17,18 +17,20 @@ namespace CedarRally
             new(20, 0, 132), new(-60, 0, 121), new(-135, 0, 118),                 // U.S. Bank, then the last blocks
         };
 
-        const float Reach = 30f, FootAside = 9f, Clear = 60f;                     // m: where his hands come down; a foot from his middle; from the player
+        const float Reach = 30f, FootAside = 9f, Clear = 60f;                     // m: how far short of the tree he stops; a foot from his middle; from the player
         const float TurnRadius = 53f;                                             // a step is 18.6 m and turns at most 20 degrees
         const float Stalled = 10f, ResultFor = 15f;                               // s
         const int Tries = 3;
+        static readonly float[] Depths = { .35f, .65f, .15f };                    // how far into a building each cut goes
 
         const int DistrictCount = 5;
         const float Aside = 22f, Farthest = 62f, StopShort = 24f;                 // m: a marked building's near side from his way; the farthest one; he stops this far off it
         const float Lowest = 14f, Tallest = 75f, Fits = .5f;                      // m; a building with less than this left has fallen
+        const float SplitWithin = 110f;                                           // m: a marked building is cut into pieces before he gets there
         const float DropReach = 50f;                                              // m: a marked building you bring down with its wall this near lands on him
-        const float SwatEvery = 14f, SwatNear = 10f, SwatFar = 42f, SwatAnger = 8f; // s, m, m, s since you hurt him
+        const float SwatEvery = 14f, SwatFar = 150f, SwatAnger = 8f;             // s, m, s since you hurt him
 
-        enum Stage { Loading, Walking, Razing, Barging, Smashing, Trampling, Result, Done }
+        enum Stage { Loading, Walking, Razing, Barging, Burning, Trampling, Result, Done }
 
         /// <summary>A stretch of his way, held for as long as its marked building stands.</summary>
         public sealed class District
@@ -48,6 +50,7 @@ namespace CedarRally
         readonly List<Goal> goals = new List<Goal>();
         float swatAt;
         bool swatting;
+        CamBotLaser laser;
 
         public static IReadOnlyList<District> Districts => instance ? instance.districts : (IReadOnlyList<District>)System.Array.Empty<District>();
         /// <summary>He came apart before he got the tree.</summary>
@@ -159,6 +162,7 @@ namespace CedarRally
             if (!crush) crush = go.AddComponent<CamBotCrush>();
             crush.Route = route;
             go.AddComponent<CamBotFight>();
+            laser = go.AddComponent<CamBotLaser>();
             if (!go.GetComponent<CamBotVoice>()) go.AddComponent<CamBotVoice>();
 
             trampled = false;
@@ -251,7 +255,7 @@ namespace CedarRally
                 if (!d.lost && Fallen(d.building))
                 {
                     d.lost = true;
-                    bool yours = d.building && fight.Mined(d.building) && !d.his;
+                    bool yours = d.building && fight.Mined(d.building) && !d.his && !fight.Wrecked(d.building);
                     // To its near wall, not its middle: the wide ones are 50 m from wall to middle by themselves
                     float off = Mathf.Sqrt(d.box.SqrDistance(new Vector3(bot.Position.x, d.box.center.y, bot.Position.z)));
                     Debug.Log($"CAMBOT district lost at {d.along:0} m, {(yours ? "by the player" : "to him")}, {off:0} m from him");
@@ -267,16 +271,13 @@ namespace CedarRally
         {
             if (swatting)
             {
-                if (bot.Busy) { moved = Time.time; return true; }
+                if (laser.Busy) { moved = Time.time; return true; }
                 swatting = false;
-                Head(bot.Position, Point(next));
                 return false;
             }
             var me = Player.Instance;
-            if (bot.Arms == 0 || bot.Kneeling || !me || me.Flying || me.Splatted || Time.time < swatAt || Time.time > fight.HurtAt + SwatAnger) return false;
-            Vector3 off = me.Position - bot.Position;
-            if (Mathf.Abs(off.y) > 15 || Flat(off).magnitude < SwatNear || Flat(off).magnitude > SwatFar) return false;
-            if (!bot.Smash(me.Position)) return false;
+            if (bot.Kneeling || !me || me.Flying || me.Splatted || Time.time < swatAt || Time.time > fight.HurtAt + SwatAnger) return false;
+            if (Flat(me.Position - bot.Position).magnitude > SwatFar || !laser.Hunt()) return false;
             swatAt = Time.time + SwatEvery;
             swatting = true;
             return true;
@@ -380,12 +381,12 @@ namespace CedarRally
                 Finish();
                 Debug.Log("CAMBOT the tree is down");
             }
-            else if (stage == Stage.Smashing) Smash();
+            else if (stage == Stage.Burning) Burn();
             else if (Reached(2))
             {
                 bot.Stand();
                 tries = 0;
-                stage = Stage.Smashing;
+                stage = Stage.Burning;
             }
         }
 
@@ -394,6 +395,7 @@ namespace CedarRally
             var district = goals[next].district;
             if (district != null && district.lost) { Onward(); return; }           // nothing left there to stop for
             float early = 2;
+            if (district != null && district.building && Flat(district.middle - bot.Position).magnitude < SplitWithin) district.building.Prepare();
             if (district == null && next < goals.Count - 1)
             {
                 float turn = Vector3.Angle(to - from, Flat(Point(next + 1)) - to);
@@ -411,7 +413,7 @@ namespace CedarRally
             if (next < goals.Count - 1) { Onward(); return; }
             bot.Stand();
             tries = 0;
-            stage = Stage.Smashing;
+            stage = Stage.Burning;
         }
 
         void Onward()
@@ -421,39 +423,46 @@ namespace CedarRally
             Head(bot.Position, Point(next));
         }
 
-        // Smashes a district's building, or walks through what his hands cannot finish
+        // Saws through the foot of a district's building, or walks through what his eye cannot finish
         void Raze(District d)
         {
-            if (d.lost && !bot.Busy) { Onward(); return; }
+            if (d.lost && !laser.Busy) { Onward(); return; }
             if (stage == Stage.Barging)
             {
                 if (d.lost || Reached(2)) Onward();
                 return;
             }
-            if (bot.Busy || Time.time < wait) return;
-            if (tries < Tries && bot.Arms > 0)
+            if (laser.Busy) { wait = Time.time + 1; return; }                     // a moment for it to come down
+            if (Time.time < wait) return;
+            if (tries < Tries)
             {
-                if (!bot.Smash(d.middle)) return;
+                if (!laser.Saw(d.box, Depths[tries], tries % 2 == 1)) return;
                 tries++;
-                wait = Time.time + 1;
                 return;
             }
             stage = Stage.Barging;
             Head(bot.Position, d.middle);
         }
 
-        void Smash()
+        Bounds TreeBox()
         {
-            if (bot.Busy || Time.time < wait) return;
-            if (tries < Tries && bot.Arms > 0)
+            var box = new Bounds(FiveSeasonsTree.Position + Vector3.up, Vector3.one * 2);
+            foreach (var p in tree.pieces) if (p && !p.IsBroken && p.Box) box.Encapsulate(p.Box.bounds);
+            return box;
+        }
+
+        void Burn()
+        {
+            if (laser.Busy) { wait = Time.time + 1; return; }                     // a moment for it to come down
+            if (Time.time < wait) return;
+            if (tries < Tries)
             {
-                if (!bot.Smash(FiveSeasonsTree.Position + Vector3.up * 8)) return;
+                if (!laser.Saw(TreeBox(), .5f, tries % 2 == 1, true)) return;
                 tries++;
-                wait = Time.time + 2;
             }
             else if (!trampled)
             {
-                // His hands pass over it: put a foot through it
+                // Not enough: put a foot through it
                 trampled = true;
                 Vector3 way = Flat(FiveSeasonsTree.Position - bot.Position).normalized;
                 Head(bot.Position, FiveSeasonsTree.Position + Vector3.Cross(Vector3.up, way) * FootAside);

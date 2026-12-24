@@ -309,6 +309,10 @@ namespace CedarRally
         /// <summary>Whether the player has hit this building lately.</summary>
         public bool Mined(BreakableBuilding building) => mined.TryGetValue(building, out float when) && Time.time < when + MinedFor;
 
+        /// <summary>Whether he took so much out of it himself, by hand or with his eye, that its fall is his own doing.</summary>
+        public bool Wrecked(BreakableBuilding building) =>
+            building.Graph && crush.Took(building) > building.Graph.pieces.Length * Waded;
+
         /// <summary>A district's marked building came down on him, by the player's doing.</summary>
         public void Crushed(Vector3 at)
         {

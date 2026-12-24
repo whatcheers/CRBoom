@@ -210,6 +210,27 @@ namespace AlliantTower
             CedarRally.PlayerRagdoll.OnPieceBodyReady(this);
         }
 
+        /// <summary>Burnt away: whatever rested on it falls, but it leaves no rubble. It is only a picture afterwards, which the caller destroys.</summary>
+        public bool Vaporise()
+        {
+            if (CedarRally.SessionManager.IsReplica || !Box.enabled) return false;
+            if (!IsBroken)
+            {
+                IsBroken = true;
+                if (FloorMesh) FloorMesh.Unmerge();
+                Skin(false);
+                if (IsFragment) Wall.FragmentBroke(this);
+                if (Graph) Graph.OnPieceBroken(this);
+            }
+            else if (Resting && DebrisManager.Instance) DebrisManager.Instance.Unbatch(this);
+            Box.enabled = false;
+            if (Body) Destroy(Body);
+            Body = null;                                                          // the debris lists drop it for that
+            CedarRally.StructuralReplication.Gone(this);
+            CedarRally.PlayerRagdoll.OnColliderReplaced(Box);
+            return true;
+        }
+
         /// <summary>Taken away by the debris cap.</summary>
         public void Remove()
         {

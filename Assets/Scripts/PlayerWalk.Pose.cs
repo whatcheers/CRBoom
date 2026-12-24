@@ -127,7 +127,8 @@ namespace CedarRally
             if (!hips) return;
             if (player.Now == Player.State.Splatted)
             {
-                PoseSplatted(Time.deltaTime);
+                if (player.Boned) PoseBones();
+                else PoseSplatted(Time.deltaTime);
                 return;
             }
             if (player.Now == Player.State.Down || player.Now == Player.State.InCar)
@@ -186,6 +187,18 @@ namespace CedarRally
                     armature.localPosition = Vector3.Lerp(armatureRestPos + localNormal * 0.015f, armatureRestPos, Mathf.SmoothStep(0f, 1f, u));
                 }
             }
+        }
+
+        // Only bones, on her feet: stock-still but for a shiver
+        void PoseBones()
+        {
+            ResetSplatPose();
+            ResetGait();
+            Pose(0);
+            float t = Time.time, shiver = 2.5f * Mathf.Sin(t * 46);
+            Rotate(head, 8 * Mathf.Sin(t * 1.7f), shiver, 6 * Mathf.Sin(t * 2.3f));
+            Rotate(limbs[0].arm, 0, 0, shiver);
+            Rotate(limbs[1].arm, 0, 0, shiver);
         }
 
         void PoseSplatted(float dt)

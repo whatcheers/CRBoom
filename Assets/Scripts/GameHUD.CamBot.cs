@@ -35,6 +35,8 @@ namespace AlliantTower
                 DrawRect(new Rect(state.x + 96 + i * 42, state.y + 27, 38, 10), districts[i].lost ? ColRed : ColGreen);
 
             if (Time.time < fight.NewsAt + NewsFor) Centre(new Rect(0, sh * .24f, sw, 40), fight.News, 28, ColAmber);
+            else if (CamBotLaser.Now && CamBotLaser.Now.Hunting)
+                Centre(new Rect(0, sh * .24f, sw, 40), CamBotLaser.Now.State == CamBotLaser.Phase.Charging ? "HE SEES YOU, MOVE" : "LASER, RUN", 28, ColRed);
             else if (fight.EyeIsOpen) Centre(new Rect(0, sh * .24f, sw, 40), $"HIS EYE IS OPEN   {fight.DownLeft:0}", 28, ColRed);
             if (Time.time < fight.CountedAt + MarkFor) DrawHitMark(sw / 2, sh / 2, ColAmber);
 

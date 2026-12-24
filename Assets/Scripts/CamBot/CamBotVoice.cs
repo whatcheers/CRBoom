@@ -11,7 +11,7 @@ namespace CedarRally
     [RequireComponent(typeof(CamBotRig))]
     public sealed class CamBotVoice : MonoBehaviour
     {
-        const float StepFull = 80f, AlertFull = 150f, SmashFull = 120f, WindUpFull = 80f;  // m at full volume, halved for each doubling
+        const float StepFull = 80f, AlertFull = 150f;  // m at full volume, halved for each doubling
         const float CrunchFull = 30f, LiftFull = 20f, ServoFull = 15f;
         const float LiftHeard = 180f, ServoHeard = 150f;                          // m; not played farther off than this
         const float HumIdle = .12f, HumVolume = .79f, HumFull = 95f, HumNone = 420f, HumHeight = 35f;
@@ -39,8 +39,8 @@ namespace CedarRally
         readonly HashSet<AudioClip> used = new HashSet<AudioClip>();              // to find our own voices in GameAudio
         CamBotRig rig;
         CamBotCrush crush;
-        Bank step, lift, servo, smash, crunch, roar;
-        AudioClip alert, windUp, treeDown, raidStart, raidWarning;
+        Bank step, lift, servo, crunch, roar;
+        AudioClip alert, treeDown, raidStart, raidWarning;
         AudioSource hum, menu;
         Transform ears;
         float nextCrunch;
@@ -56,15 +56,13 @@ namespace CedarRally
             step = Versions("cambot-step");
             lift = Versions("cambot-lift");
             servo = Versions("cambot-servo");
-            smash = Versions("cambot-smash");
             crunch = Versions("cambot-crunch");
             roar = Versions("cambot-roar");
             alert = GameAudio.Clip("cambot-alert");
-            windUp = GameAudio.Clip("cambot-windup");
             treeDown = GameAudio.Clip("tree-down");
             raidStart = GameAudio.Clip("raid-start");
             raidWarning = GameAudio.Clip("raid-warning");
-            foreach (var c in new[] { alert, windUp }) if (c) used.Add(c);
+            if (alert) used.Add(alert);
 
             var body = new GameObject("Sound cambot-hum");
             body.transform.SetParent(transform, false);
@@ -104,9 +102,7 @@ namespace CedarRally
         {
             rig.Woke += OnWoke;
             rig.Lifted += OnLifted;
-            rig.WindUp += OnWindUp;
             rig.Footfall += OnFootfall;
-            rig.Struck += OnStruck;
             if (crush) crush.Broke += OnBroke;
         }
 
@@ -114,9 +110,7 @@ namespace CedarRally
         {
             rig.Woke -= OnWoke;
             rig.Lifted -= OnLifted;
-            rig.WindUp -= OnWindUp;
             rig.Footfall -= OnFootfall;
-            rig.Struck -= OnStruck;
             if (crush) crush.Broke -= OnBroke;
             Silence();
         }
@@ -159,9 +153,7 @@ namespace CedarRally
             if (!over && alert && GameAudio.Instance)
                 GameAudio.Instance.Play(alert, at, 1f, 1f, AlertFull);
         }
-        void OnWindUp() => World(windUp, rig.Position + Vector3.up * 55, .9f, WindUpFull);
         void OnFootfall(Vector3 at, float radius) => World(step.Next(), at, 1f, StepFull);
-        void OnStruck(Vector3 at, float radius) => World(smash.Next(), at, 1f, SmashFull);
 
         void OnLifted(Vector3 foot)
         {

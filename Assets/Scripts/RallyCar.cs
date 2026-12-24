@@ -149,6 +149,12 @@ namespace CedarRally
         float escLeft, escRight;
         bool initialized;
 
+        /// <summary>Every car in the scene, parked ones too. Searching the scene for them costs more as buildings break into pieces.</summary>
+        public static readonly System.Collections.Generic.List<RallyCar> All = new System.Collections.Generic.List<RallyCar>();
+
+        void Awake() => All.Add(this);
+        void OnDestroy() => All.Remove(this);
+
         void Start()
         {
             InitializePhysics();

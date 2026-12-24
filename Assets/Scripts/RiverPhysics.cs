@@ -26,8 +26,6 @@ namespace AlliantTower
 
         readonly Dictionary<Object, bool> wasInWater = new Dictionary<Object, bool>();
         readonly Dictionary<Object, float> nextSplash = new Dictionary<Object, float>();
-        RallyCar[] cachedCars;
-        float nextCarScan;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Create()
@@ -51,7 +49,6 @@ namespace AlliantTower
         {
             wasInWater.Clear();
             nextSplash.Clear();
-            cachedCars = null;
             InitForScene();
         }
 
@@ -233,17 +230,11 @@ namespace AlliantTower
         void FixedUpdate()
         {
             if (!gridReady) return;
-            if (cachedCars == null || Time.time > nextCarScan)
-            {
-                cachedCars = FindObjectsByType<RallyCar>(FindObjectsSortMode.None);
-                nextCarScan = Time.time + 3f;
-            }
-
             // Rally cars: realistic Cedar River splash + water drag + buoyancy
-            for (int i = 0; i < cachedCars.Length; i++)
+            for (int i = 0; i < RallyCar.All.Count; i++)
             {
-                var car = cachedCars[i];
-                if (!car) continue;
+                var car = RallyCar.All[i];
+                if (!car || !car.gameObject.activeInHierarchy) continue;
                 var rb = car.GetComponent<Rigidbody>();
                 if (!rb) continue;
 

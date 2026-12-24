@@ -408,6 +408,51 @@ namespace CedarRally
             Match.Fell(this);
         }
 
+        /// <summary>Burnt down to a skeleton that stands where she stood, for SplatDuration seconds.</summary>
+        public void Vaporise()
+        {
+            if (Now == State.Splatted || Dead) return;
+            if (Now == State.Artillery) LeaveGun();
+            if (Now == State.InCar) GetOut();
+            Vector3 at = Now == State.Down ? Position : transform.position;       // not where the body was when it fell
+            if (Now == State.Down || ragdoll && ragdoll.Rising) ragdoll.ResetStanding();
+            walk.Stop();
+            Now = State.Splatted;
+            splatElapsed = dropSpeed = 0;
+            SplatNormal = Vector3.up;
+            transform.SetPositionAndRotation(at, Quaternion.Euler(0, transform.eulerAngles.y, 0));
+            Boned = true;
+            if (!bones) bones = gameObject.AddComponent<PlayerBones>();
+            walk.PoseStanding();
+            bones.Burn(looks);
+            PlayFallScream();
+            if (IsLocal && CameraShake.Instance) CameraShake.Instance.Shake(.65f, at);
+        }
+
+        /// <summary>Nothing but bones is left of her for now.</summary>
+        public bool Boned { get; private set; }
+        PlayerBones bones;
+        float dropSpeed;
+
+        // The floor may have burnt away as well
+        void DropBones(float dt)
+        {
+            const float Above = .5f, Far = 400;
+            Vector3 at = transform.position;
+            if (!Physics.Raycast(at + Vector3.up * Above, Vector3.down, out var floor, Far, World, QueryTriggerInteraction.Ignore)) return;
+            dropSpeed += 9.81f * dt;
+            at.y = Mathf.Max(floor.point.y, at.y - dropSpeed * dt);
+            if (at.y <= floor.point.y) dropSpeed = 0;
+            transform.position = at;
+        }
+
+        void Flesh()
+        {
+            Boned = false;
+            bones.Mend();
+            Show(Now != State.InCar && Now != State.Artillery);
+        }
+
         void PlaySplatEffects(Vector3 groundPoint, Vector3 groundNormal)
         {
             PlayFallScream();
@@ -427,7 +472,9 @@ namespace CedarRally
                     fallScreamActive = false;
                 }
             }
+            if (Boned && Now != State.Splatted) Flesh();                          // moved on some other way: a car, a new round
             if (Now != State.Splatted) return;
+            if (Boned) DropBones(dt);
             splatElapsed += dt;
             if (!Replica && !SessionManager.IsReplica && splatElapsed >= SplatDuration && !Dead) RecoverFromSplat();
         }
@@ -441,7 +488,8 @@ namespace CedarRally
             splatElapsed = 0f;
             SplatNormal = Vector3.up;
             walk.Place(standAt, Vector3.zero);
-            walk.BeginSplatPopBack();
+            if (Boned) Flesh();
+            else walk.BeginSplatPopBack();
         }
 
         internal void ApplyReplicaSplat(Vector3 at, Quaternion orientation)
