@@ -55,6 +55,10 @@ namespace CedarRally
         public bool shiftDown;
         public bool reverse;
 
+        /// <summary>Share of its usual engine; m/s it will not go past, or 0; what the screen calls it.</summary>
+        [System.NonSerialized] public float power = 1, topSpeed;
+        [System.NonSerialized] public string label;
+
         [Header("Driving Assist")]
         [Tooltip("Global grip multiplier (1.0 = authentic RBR tarmac/offroad).")]
         [Range(0.5f, 1.5f)] public float gripScale = 1f;
@@ -559,6 +563,9 @@ namespace CedarRally
 
             // Left-foot braking detection (RBR safety: cuts throttle if both pedals pressed)
             float demand = occupied && !controlUnit.DetectLeftFootBraking(throttle, brake) ? throttle * (1f - .65f * DebrisDamage) : 0f;
+
+            demand *= power;
+            if (topSpeed > 0) demand *= Mathf.Clamp01((topSpeed - rb.linearVelocity.magnitude) / 1.5f);
 
             Vector3 bodyVel = rb.linearVelocity;
             Vector3 bodyAngVel = rb.angularVelocity;

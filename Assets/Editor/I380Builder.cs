@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -13,20 +13,23 @@ namespace AlliantTower.EditorTools
     // bridge decks and piers, lights and overhead signs. Everything hangs under one root, "Landscape I-380",
     // so it is solid scenery (never breakable). Source data: Assets/DowntownWalk/i380_ways.json
     // (made by Assets/DowntownWalk/Tools~/extract_i380.py from the OSM snapshot).
-    public static class I380Builder
+    // The space under the bridges (girders, piers, abutments, ground) is in I380Under.cs.
+    public static partial class I380Builder
     {
         const string WaysPath = "Assets/DowntownWalk/i380_ways.json";
         const string OutDir = "Assets/Generated/I380";
         public const string RootName = "Landscape I-380";
 
         const float Step = 2f, LaneW = 3.66f, ShR = 3f, ShL = 1.2f;
-        const float Up = .04f, MarkUp = .025f, ChunkLen = 200f, DeckT = 1.2f, MaxGrade = .06f;
+        const float Up = .04f, MarkUp = .025f, ChunkLen = 200f, DeckT = .35f, MaxGrade = .06f;
 
         [Serializable] class JWay { public string id, hw, road_ref, oneway, bridge, layer, lanes, n0, n1; public float[] pts; }
         [Serializable] class JWays { public JWay[] ways; }
 
-        enum M { Asphalt, Deck, Concrete, White, Yellow, Steel, SignGreen, SignWhite, Lamp, Count }
-        static readonly bool[] Collides = { false, false, true, false, false, true, false, false, false };
+        enum M { Asphalt, Deck, Concrete, White, Yellow, Steel, SignGreen, SignWhite, Lamp,
+            Girder, GirderDark, Soffit, Pier, Paving, Gravel, LotAsphalt, Barrel, Count }
+        static readonly bool[] Collides = { true, false, true, false, false, true, false, false, false,
+            false, false, false, true, true, true, true, true };     // asphalt: the road seen is the road driven on. Ground collides: it also closes the gaps the city mesh has under the decks
 
         class Chain
         {
@@ -36,9 +39,10 @@ namespace AlliantTower.EditorTools
             public float[] W, raw;
             public int[] lanes;
             public bool[] bridge, valid, barL, supL, supR;
+            public float[] gap; public bool[] merge, tied, street, fallL, fallR;      // see I380Ramps.cs
             public bool[] segOk;
         }
-        struct S { public Vector3 p, r, f; public float w; public int lanes; }
+        struct S { public Vector3 p, r, f; public float w, s; public int lanes; }
         class MB { public List<Vector3> v = new List<Vector3>(), n = new List<Vector3>(); public List<Vector2> uv = new List<Vector2>(); public List<int> t = new List<int>(); }
 
         // ---- state for one build
@@ -61,6 +65,7 @@ namespace AlliantTower.EditorTools
             var sw = System.Diagnostics.Stopwatch.StartNew();
             builders = new Dictionary<(int, int, int), MB>();
             statBarrierM = statGuardM = statPiers = statPiersSkipped = statGantries = statLights = statMisses = statSamples = 0;
+            ResetUnder();
             foreach (var go in scene.GetRootGameObjects()) if (go.name == RootName) UnityEngine.Object.DestroyImmediate(go);
             Physics.SyncTransforms();
 
@@ -73,15 +78,32 @@ namespace AlliantTower.EditorTools
             FindFootprint();
             var ways = JsonUtility.FromJson<JWays>(File.ReadAllText(WaysPath)).ways;
             var chains = MakeChains(ways);
+            RestoreOldDecks(scene);
+            RestoreOldGround(scene);
+            Physics.SyncTransforms();
             foreach (var c in chains) Heights(c);
+            Junctions(chains);
             MarkBarriers(chains);
             Suppress(chains);
+            MarkFalls(chains);
+            DumpHeights(chains);
             foreach (var c in chains) { Dress(c); statSamples += c.n; }
+            Under(scene, chains);
+            SinkOldGround(scene);       // last: everything above reads the old ground as it was
 
             Flush();
+            BridgeGround.Lay(root);
             AssetDatabase.SaveAssets();
             float km = chains.Sum(c => c.length) / 1000f;
-            Debug.Log($"I-380: {ways.Length} ways -> {chains.Count} chains, {km:F1} km, barrier {statBarrierM} m, guardrail {statGuardM} m, piers {statPiers} (skipped {statPiersSkipped}), gantries {statGantries}, lights {statLights}, raycast misses {statMisses} of {statSamples} samples, {sw.Elapsed.TotalSeconds:F1} s, footprint {(hasTerrain ? string.Join(" | ", foot.Select(b => $"x {b.min.x:F0}..{b.max.x:F0} z {b.min.z:F0}..{b.max.z:F0}")) : "none")}");
+            Debug.Log($"I-380: {ways.Length} ways -> {chains.Count} chains, {km:F1} km, barrier {statBarrierM} m, guardrail {statGuardM} m, piers {statPiers} (skipped {statPiersSkipped}), gantries {statGantries}, lights {statLights}, raycast misses {statMisses} of {statSamples} samples, {UnderStats()}, {sw.Elapsed.TotalSeconds:F1} s, footprint {(hasTerrain ? string.Join(" | ", foot.Select(b => $"x {b.min.x:F0}..{b.max.x:F0} z {b.min.z:F0}..{b.max.z:F0}")) : "none")}");
+        }
+
+        // a fingerprint of every height, to show that two builds agree
+        static void DumpHeights(List<Chain> chains)
+        {
+            var text = string.Join("\n", chains.SelectMany(c => Enumerable.Range(0, c.n).Select(k => $"{c.name} {k} {c.raw[k]:F3} {c.P[k].y:F3}")));
+            var path = Environment.GetEnvironmentVariable("I380_HEIGHTS");
+            if (!string.IsNullOrEmpty(path)) File.WriteAllText(path, text);
         }
 
         // ---------------------------------------------------------------- chains
@@ -98,7 +120,11 @@ namespace AlliantTower.EditorTools
                 BuildChain(list, FollowMain(w0, byStart, used), true);
             }
             foreach (var w in main) if (!used.Contains(w.id)) BuildChain(list, FollowMain(w, byStart, used), true);    // loops
-            foreach (var w in ways.Where(w => w.hw != "motorway")) BuildChain(list, new List<JWay> { w }, false);
+            var links = ways.Where(w => w.hw != "motorway").ToList();
+            var linkStart = links.ToLookup(w => w.n0);
+            var linkPred = new HashSet<string>(links.Select(w => w.n1));
+            foreach (var w in links) if (!linkPred.Contains(w.n0) && !used.Contains(w.id)) BuildChain(list, FollowMain(w, linkStart, used), false);
+            foreach (var w in links) if (!used.Contains(w.id)) BuildChain(list, FollowMain(w, linkStart, used), false);    // branches
             return list;
         }
 
@@ -212,6 +238,20 @@ namespace AlliantTower.EditorTools
                 if (float.IsNaN(y)) { if (c.valid[k]) statMisses++; y = prev; }
                 c.raw[k] = y; if (!float.IsNaN(y)) prev = y;
             }
+            // a ramp that starts under or beside a deck first lands on it, then "drops" off its edge: no road does
+            // that within 2 m, so walk back from below the edge
+            if (!c.mainline)
+                for (int k = 1; k < c.n; k++)
+                {
+                    if (!(c.raw[k - 1] - c.raw[k] > 2f)) continue;
+                    for (int j = k - 1; j >= 0; j--)
+                    {
+                        var p = c.P[j];
+                        var hits = Physics.RaycastAll(new Vector3(p.x, c.raw[j + 1] + 1.5f, p.z), Vector3.down, 60).Where(h => !Mine(h.collider) && h.normal.y > .3f).OrderBy(h => h.distance).ToList();
+                        var road = hits.FirstOrDefault(h => IsRoadish(h.collider.name));
+                        c.raw[j] = road.collider ? road.point.y : hits.Count > 0 ? hits[0].point.y : c.raw[j + 1];
+                    }
+                }
             int first = Array.FindIndex(c.raw, v => !float.IsNaN(v));
             if (first < 0) { for (int k = 0; k < c.n; k++) { c.raw[k] = 0; c.valid[k] = false; } first = 0; }
             for (int k = 0; k < first; k++) c.raw[k] = c.raw[first];
@@ -234,8 +274,13 @@ namespace AlliantTower.EditorTools
         static bool Inside(Vector3 p)
         {
             if (!hasTerrain) return true;
-            foreach (var b in foot) if (p.x > b.min.x && p.x < b.max.x && p.z > b.min.z && p.z < b.max.z) return true;
-            return false;
+            int near = 0;
+            foreach (var b in foot)
+            {
+                if (p.x > b.min.x && p.x < b.max.x && p.z > b.min.z && p.z < b.max.z) return true;
+                if (p.x > b.min.x - 20 && p.x < b.max.x + 20 && p.z > b.min.z - 20 && p.z < b.max.z + 20) near++;
+            }
+            return near > 1;          // the seam between two tiles, where both insets would leave the road bare
         }
 
         // built city footprint: the downtown model and each built tile (their ground/road/building renderers, not the far terrain), inset 20 m
@@ -306,43 +351,18 @@ namespace AlliantTower.EditorTools
         // no barrier or guardrail where another carriageway (a ramp merging or diverging) runs across the edge line
         static void Suppress(List<Chain> chains)
         {
-            const float cell = 12f;
-            var grid = new Dictionary<(int, int), List<(Chain, int)>>();
-            foreach (var c in chains)
-                for (int k = 0; k < c.n; k++)
-                {
-                    var key = ((int)Mathf.Floor(c.P[k].x / cell), (int)Mathf.Floor(c.P[k].z / cell));
-                    if (!grid.TryGetValue(key, out var l)) grid[key] = l = new List<(Chain, int)>();
-                    l.Add((c, k));
-                }
-            bool Crossed(Chain c, Vector3 pt)
-            {
-                int cx = (int)Mathf.Floor(pt.x / cell), cz = (int)Mathf.Floor(pt.z / cell);
-                for (int dx = -1; dx <= 1; dx++)
-                    for (int dz = -1; dz <= 1; dz++)
-                        if (grid.TryGetValue((cx + dx, cz + dz), out var l))
-                            foreach (var (oc, ok) in l)
-                            {
-                                if (oc == c || Mathf.Abs(oc.P[ok].y - pt.y) > 3f) continue;
-                                var d = pt - oc.P[ok]; d.y = 0;
-                                if (d.magnitude > 14f) continue;
-                                float lat = Vector3.Dot(d, oc.R[ok]);
-                                if (lat > -(oc.W[ok] / 2 + ShL + .4f) && lat < oc.W[ok] / 2 + ShR + .4f && Mathf.Abs(Vector3.Dot(d, oc.F[ok])) < 3f) return true;
-                            }
-                return false;
-            }
             foreach (var c in chains)
             {
                 for (int k = 0; k < c.n; k++)
                 {
-                    c.supL[k] = Crossed(c, c.P[k] - c.R[k] * (c.W[k] / 2 + ShL - .3f));
-                    c.supR[k] = Crossed(c, c.P[k] + c.R[k] * (c.W[k] / 2 + ShR - .3f));
+                    c.supL[k] = InTheWay(c, c.P[k] - c.R[k] * (c.W[k] / 2 + ShL - .3f));
+                    c.supR[k] = InTheWay(c, c.P[k] + c.R[k] * (c.W[k] / 2 + ShR - .3f));
                 }
-                foreach (var arr in new[] { c.supL, c.supR })
+                if (c.mainline) foreach (var arr in new[] { c.supL, c.supR })      // a ramp keeps its barrier to the last sample
                 {
                     var src = (bool[])arr.Clone();
                     for (int k = 0; k < c.n; k++)
-                        if (src[k]) for (int j = Mathf.Max(0, k - 4); j <= Mathf.Min(c.n - 1, k + 4); j++) arr[j] = true;
+                        if (src[k]) for (int j = Mathf.Max(0, k - 1); j <= Mathf.Min(c.n - 1, k + 1); j++) arr[j] = true;
                 }
             }
         }
@@ -357,7 +377,7 @@ namespace AlliantTower.EditorTools
                 p = Vector3.Lerp(c.P[k], c.P[k + 1], t),
                 r = Vector3.Lerp(c.R[k], c.R[k + 1], t).normalized,
                 f = Vector3.Lerp(c.F[k], c.F[k + 1], t).normalized,
-                w = Mathf.Lerp(c.W[k], c.W[k + 1], t),
+                w = Mathf.Lerp(c.W[k], c.W[k + 1], t), s = s,
                 lanes = c.lanes[t < .5f ? k : k + 1]
             };
         }
@@ -432,6 +452,7 @@ namespace AlliantTower.EditorTools
                 var e = Eval(c, s);
                 float l0 = la(e), l1 = lb(e);
                 var pl = e.p + e.r * l0 + Vector3.up * yOff; var pr = e.p + e.r * l1 + Vector3.up * yOff;
+                if (!c.mainline) { pl = Snap(c, pl, yOff); pr = Snap(c, pr, yOff); }
                 if (!first)
                 {
                     var uv = new[] { new Vector2(aL.x / 8, aL.z / 8), new Vector2(aR.x / 8, aR.z / 8), new Vector2(pr.x / 8, pr.z / 8), new Vector2(pl.x / 8, pl.z / 8) };
@@ -442,14 +463,14 @@ namespace AlliantTower.EditorTools
         }
 
         // closed convex profile (lateral, up) swept along the chain; centre/scale are functions of the section
-        static void Sweep(Chain c, float sa, float sb, Vector2[] prof, Func<S, float> centre, Func<S, float> scale, float yOff, M m, bool caps = true)
+        static void Sweep(Chain c, float sa, float sb, Vector2[] prof, Func<S, float> centre, Func<S, float> scale, float yOff, M m, bool caps = true, Func<S, float> tall = null)
         {
             if (sb - sa < .05f) return;
             var sv = SVals(c, sa, sb);
             var cen = Vector2.zero; foreach (var p in prof) cen += p; cen /= prof.Length;
             var cum = new float[prof.Length + 1];
             for (int i = 1; i <= prof.Length; i++) cum[i] = cum[i - 1] + (prof[i % prof.Length] - prof[i - 1]).magnitude;
-            Vector3 Pt(S e, Vector2 q) => e.p + e.r * (centre(e) + q.x * (scale != null ? scale(e) : 1f)) + Vector3.up * (q.y + yOff);
+            Vector3 Pt(S e, Vector2 q) => e.p + e.r * (centre(e) + q.x * (scale != null ? scale(e) : 1f)) + Vector3.up * (q.y * (tall != null ? tall(e) : 1f) + yOff);
             S prev = default; float ps = 0; bool first = true;
             foreach (float s in sv)
             {
@@ -516,25 +537,27 @@ namespace AlliantTower.EditorTools
             new Vector2(-.30f,0), new Vector2(.30f,0), new Vector2(.30f,.08f), new Vector2(.255f,.33f), new Vector2(.075f,.81f),
             new Vector2(-.075f,.81f), new Vector2(-.255f,.33f), new Vector2(-.30f,.08f) };
         static readonly Vector2[] Rail = { new Vector2(-.05f,.55f), new Vector2(.05f,.55f), new Vector2(.05f,.85f), new Vector2(-.05f,.85f) };
-        static readonly Vector2[] DeckProf = { new Vector2(-.5f,0), new Vector2(.5f,0), new Vector2(.5f,-DeckT), new Vector2(-.5f,-DeckT) };
 
         static void Dress(Chain c)
         {
             float Up = c.mainline ? .12f : .10f;      // ramps sit 2 cm lower so the mainline wins where they overlap
             // surface: the same asphalt everywhere (planar UVs, so overlaps match); bridges add a concrete slab just under it
             foreach (var (a, b) in Runs(c, k => true))
-                Strip(c, a, b, e => -(e.w / 2 + ShL), e => e.w / 2 + ShR, Up, M.Asphalt);
-            var deckRuns = Runs(c, k => SegBridge(c, k));
-            foreach (var (a, b) in deckRuns)
-                Sweep(c, a, b, DeckProf, e => (ShR - ShL) / 2, e => e.w + ShL + ShR, Up - .05f, M.Deck);
+            {
+                // a ramp in narrow strips, so that it can lie under what it overlaps at every point (Snap)
+                int across = c.mainline ? 1 : 8;
+                for (int i = 0; i < across; i++)
+                {
+                    float t0 = i / (float)across, t1 = (i + 1) / (float)across;
+                    Strip(c, a, b, e => Mathf.Lerp(-(e.w / 2 + ShL), e.w / 2 + ShR, t0), e => Mathf.Lerp(-(e.w / 2 + ShL), e.w / 2 + ShR, t1), Up, M.Asphalt);
+                }
+            }
+            foreach (var (a, b) in Runs(c, k => SegBridge(c, k))) Slab(c, a, b, Up - .05f);
 
             // markings
             foreach (var (a, b) in Runs(c, k => true))
             {
                 float my = Up + MarkUp;
-                Strip(c, a, b, e => e.w / 2 - .15f, e => e.w / 2, my, M.White);
-                Strip(c, a, b, e => -e.w / 2, e => -e.w / 2 + .15f, my, M.Yellow);
-                if (!c.mainline) continue;
                 for (float d = Mathf.Ceil(a / 12f) * 12f - 12f; d < b; d += 12f)
                 {
                     float da = Mathf.Max(a, d), db = Mathf.Min(b, d + 3f);
@@ -542,82 +565,62 @@ namespace AlliantTower.EditorTools
                     var e0 = Eval(c, (da + db) / 2);
                     for (int ln = 1; ln < e0.lanes; ln++)
                     {
+                        if (Over(c, e0.p + e0.r * (-e0.w / 2 + ln * e0.w / e0.lanes), 0, true, Wins)) continue;
                         int li = ln;
                         Strip(c, da, db, e => -e.w / 2 + li * e.w / Mathf.Max(1, e0.lanes) - .075f, e => -e.w / 2 + li * e.w / Mathf.Max(1, e0.lanes) + .075f, my, M.White);
                     }
                 }
             }
 
+            EdgeLines(c, Up + MarkUp);
+            if (!c.mainline) { Gore(c, Up); Skirts(c, Up); }
+
             // left side: centre barrier where the other carriageway is near; parapet on bridges
             foreach (var (a, b) in Runs(c, k => (c.barL[k] || SegBridge(c, k)) && !c.supL[k] && !c.supL[k + 1]))
             {
-                Sweep(c, a, b, NJ, e => -(e.w / 2 + ShL) + .3f, null, Up, M.Concrete);
+                var (a2, b2) = Reach(c, a, b, c.fallL);
+                Sweep(c, a2, b2, NJ, e => -(e.w / 2 + ShL) + .3f, null, Up, M.Concrete, true, Sloped(c, a, b, c.supL, c.fallL));
                 statBarrierM += Mathf.RoundToInt(b - a);
             }
             // right side: parapet on bridges, steel guardrail elsewhere
             foreach (var (a, b) in Runs(c, k => SegBridge(c, k) && !c.supR[k] && !c.supR[k + 1]))
             {
-                Sweep(c, a, b, NJ, e => e.w / 2 + ShR - .3f, null, Up, M.Concrete);
+                var (a2, b2) = Reach(c, a, b, c.fallR);
+                Sweep(c, a2, b2, NJ, e => e.w / 2 + ShR - .3f, null, Up, M.Concrete, true, Sloped(c, a, b, c.supR, c.fallR));
                 statBarrierM += Mathf.RoundToInt(b - a);
             }
             foreach (var (a, b) in Runs(c, k => !SegBridge(c, k) && !c.supR[k] && !c.supR[k + 1]))
+                Guardrail(c, a, b, 1, c.supR, c.fallR, Up);
+            // left side off the bridges: a rail only where the ground falls away and no barrier stands already
+            foreach (var (a, b) in Runs(c, k => !SegBridge(c, k) && !c.barL[k] && !c.supL[k] && !c.supL[k + 1] && AnyNear(c.fallL, k)))
+                Guardrail(c, a, b, -1, c.supL, c.fallL, Up);
+
+            if (c.mainline) { Lights(c); Gantries(c); }
+        }
+
+        static bool AnyNear(bool[] flags, int k)
+        {
+            for (int j = Mathf.Max(0, k - 1); j <= Mathf.Min(flags.Length - 1, k + 2); j++) if (flags[j]) return true;
+            return false;
+        }
+
+        // half a metre further at an end that stops beside a drop
+        static (float, float) Reach(Chain c, float a, float b, bool[] fall) =>
+            (fall[Mathf.Clamp(Mathf.RoundToInt(a / c.step), 0, c.n - 1)] ? Mathf.Max(0, a - .5f) : a,
+             fall[Mathf.Clamp(Mathf.RoundToInt(b / c.step), 0, c.n - 1)] ? Mathf.Min(c.length, b + .5f) : b);
+
+        static void Guardrail(Chain c, float a, float b, int side, bool[] sup, bool[] fall, float up)
+        {
+            float off = side > 0 ? ShR : ShL;
+            var (a2, b2) = Reach(c, a, b, fall);
+            Sweep(c, a2, b2, Rail, e => side * (e.w / 2 + off + .35f), null, up, M.Steel, true, Sloped(c, a, b, sup, fall));
+            statGuardM += Mathf.RoundToInt(b - a);
+            for (float s = Mathf.Ceil(a / 2f) * 2f; s <= b; s += 2f)
             {
-                Sweep(c, a, b, Rail, e => e.w / 2 + ShR + .35f, null, Up, M.Steel);
-                statGuardM += Mathf.RoundToInt(b - a);
-                for (float s = Mathf.Ceil(a / 2f) * 2f; s <= b; s += 2f)
-                {
-                    var e = Eval(c, s);
-                    var ctr = e.p + e.r * (e.w / 2 + ShR + .45f) + Vector3.up * (Up + .02f);
-                    Box(B(c, s, M.Steel), ctr, e.r, Vector3.up, e.f, new Vector3(.06f, .5f, .06f));
-                }
+                var e = Eval(c, s);
+                var ctr = e.p + e.r * (side * (e.w / 2 + off + .45f)) + Vector3.up * (up + .02f);
+                Box(B(c, s, M.Steel), ctr, e.r, Vector3.up, e.f, new Vector3(.06f, .5f, .06f));
             }
-
-            if (c.mainline) { Piers(c, deckRuns); Lights(c); Gantries(c); }
-            else Piers(c, deckRuns);
-        }
-
-        // ---------------------------------------------------------------- bridge piers
-        static void Piers(Chain c, List<(float, float)> deckRuns)
-        {
-            foreach (var (a, b) in deckRuns)
-                for (float s = Mathf.Ceil((a + 8 - 15) / 30f) * 30f + 15f; s <= b - 8; s += 30f)
-                {
-                    if (s < a + 8) continue;
-                    var e = Eval(c, s);
-                    float half = (e.w + ShL + ShR) / 2, lat = (ShR - ShL) / 2;
-                    float capTop = e.p.y + Up - DeckT, capBot = capTop - 1f;
-                    float[] offs = { lat - half * .5f, lat + half * .5f };
-                    float lowest = capBot; bool ok = true;
-                    foreach (float o in offs)
-                    {
-                        var pos = e.p + e.r * o; pos.y = capBot - .05f;
-                        float gy; string why;
-                        if (!GroundBelow(pos, out gy, out why) || capBot - gy < 3f) { ok = false; break; }
-                        lowest = Mathf.Min(lowest, gy);
-                    }
-                    if (!ok) { statPiersSkipped++; continue; }
-                    var mb = B(c, s, M.Concrete);
-                    Box(mb, e.p + e.r * lat + Vector3.up * (capBot + .5f - e.p.y), e.r, Vector3.up, e.f, new Vector3(half - .6f, .5f, 1.1f));
-                    foreach (float o in offs)
-                    {
-                        var pos = e.p + e.r * o; pos.y = capBot - .05f;
-                        GroundBelow(pos, out float gy, out _);
-                        Cylinder(mb, new Vector3(pos.x, gy - .3f, pos.z), capBot - gy + .35f, .7f, 12);
-                    }
-                    var m = new GameObject($"pier {c.name} s{s:F0} drop {capBot - lowest:F1}").transform;
-                    m.SetParent(markers, false); m.position = new Vector3(e.p.x, capBot, e.p.z);
-                    statPiers++;
-                }
-        }
-
-        static bool GroundBelow(Vector3 from, out float y, out string why)
-        {
-            y = 0; why = null;
-            var hits = Physics.RaycastAll(from, Vector3.down, 150).Where(h => !Mine(h.collider)).OrderBy(h => h.distance).ToList();
-            if (hits.Count == 0) { why = "nothing"; return false; }
-            var h0 = hits[0]; string n = h0.collider.name;
-            if (n.StartsWith("Roads") || n.StartsWith("Railway") || n.StartsWith("Bridge") || h0.collider.GetComponent<BreakableBuilding>()) { why = n; return false; }
-            y = h0.point.y; return true;
         }
 
         // ---------------------------------------------------------------- highway lights
@@ -632,6 +635,7 @@ namespace AlliantTower.EditorTools
                 bool centre = c.barL[k];
                 float lat = centre ? -(e.w / 2 + ShL) + .3f : e.w / 2 + ShR + .9f;
                 float dir = centre ? 1 : -1;
+                if (Over(c, e.p + e.r * lat, .4f, false, null)) continue;      // not in a ramp
                 var b = B(c, s, M.Steel); var lamp = B(c, s, M.Lamp);
                 float sink = centre ? .2f : 2.5f;
                 var bottom = e.p + e.r * lat + Vector3.up * (Up - sink);
@@ -676,7 +680,9 @@ namespace AlliantTower.EditorTools
                     int k = Mathf.Clamp(Mathf.RoundToInt(sg / c.step), 2, c.n - 3);
                     bool ok = true;
                     for (int j = k - 2; j <= k + 2; j++) if (!c.valid[j] || c.bridge[j]) ok = false;
-                    if (ok && sg > 30 && sg < c.length - 30) return sg;
+                    var p = Eval(c, sg).p;
+                    foreach (var side in new[] { Vector3.right, Vector3.left, Vector3.forward, Vector3.back }) ok &= Inside(p + side * 25f);
+                    if (ok && sg > 30 && sg < c.length - 30 && PostsClear(c, sg)) return sg;
                 }
             return -1;
         }
@@ -723,7 +729,7 @@ namespace AlliantTower.EditorTools
         }
 
         static Font font;
-        static void Text(Transform parent, string text, Vector3 pos, Vector3 f, float capHeight)
+        static void Text(Transform parent, string text, Vector3 pos, Vector3 f, float capHeight, Color? colour = null)
         {
             if (!font) font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             var go = new GameObject($"{RootName} text {text}");
@@ -731,9 +737,20 @@ namespace AlliantTower.EditorTools
             go.transform.position = pos; go.transform.rotation = Quaternion.LookRotation(f);
             var tm = go.AddComponent<TextMesh>();
             tm.font = font; tm.text = text; tm.fontSize = 64; tm.fontStyle = FontStyle.Bold;
-            tm.anchor = TextAnchor.MiddleCenter; tm.alignment = TextAlignment.Center; tm.color = Color.white;
+            tm.anchor = TextAnchor.MiddleCenter; tm.alignment = TextAlignment.Center; tm.color = colour ?? Color.white;
             tm.characterSize = capHeight / TextCapPerChar;
-            go.GetComponent<MeshRenderer>().sharedMaterial = font.material;
+            go.GetComponent<MeshRenderer>().sharedMaterial = TextMaterial();
+            go.AddComponent<WorldText>();
+        }
+        // Its own material: the font's draws over everything, so a sign read mirrored through its own back
+        static Material TextMaterial()
+        {
+            const string path = OutDir + "/WorldText.mat";
+            var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (m) return m;
+            m = new Material(Shader.Find("CedarRally/WorldText"));
+            AssetDatabase.CreateAsset(m, path);
+            return m;
         }
         const float TextCapPerChar = 4.6f;      // cap height = characterSize * 64 * .1 * .72 (calibrated in the render check)
 
@@ -753,7 +770,7 @@ namespace AlliantTower.EditorTools
                 if (b.t.Count == 0) continue;
                 if (!holders.TryGetValue((ci, chunk), out var h))
                 {
-                    h = new GameObject($"{RootName} chunk {ci}-{chunk}").transform; h.SetParent(root, false);
+                    h = new GameObject(ci < 0 ? $"{RootName} under {-1 - ci}" : $"{RootName} chunk {ci}-{chunk}").transform; h.SetParent(root, false);
                     holders[(ci, chunk)] = h;
                 }
                 var mesh = new Mesh { name = $"I380 {ci}-{chunk} {(M)mi}", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
@@ -766,6 +783,7 @@ namespace AlliantTower.EditorTools
                 var r = go.AddComponent<MeshRenderer>(); r.sharedMaterial = mats[mi];
                 if (Collides[mi]) go.AddComponent<MeshCollider>().sharedMesh = mesh;
             }
+            foreach (var mesh in cutMeshes) AssetDatabase.AddObjectToAsset(mesh, store);
             EditorUtility.SetDirty(store);
         }
 
@@ -786,6 +804,7 @@ namespace AlliantTower.EditorTools
             mats[(int)M.SignGreen] = Mat("SignGreen", new Color(0f, .42f, .247f), null, 0f, .35f);       // #006B3F
             mats[(int)M.SignWhite] = Mat("SignWhite", new Color(.95f, .95f, .95f), null, 0f, .35f);
             mats[(int)M.Lamp] = Mat("HighwayLamp", new Color(.8f, .8f, .75f), null, 0f, .4f);
+            UnderMaterials();
         }
 
         static Material Mat(string name, Color col, Texture2D tex, float metal, float smooth)

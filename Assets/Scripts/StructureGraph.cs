@@ -51,7 +51,7 @@ namespace AlliantTower
         public static StructureGraph LastDamaged { get; private set; }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() { TotalBrokenPieces = 0; DamagedBuildings = 0; LastDamaged = null; }
+        static void ResetStatics() { TotalBrokenPieces = 0; DamagedBuildings = 0; LastDamaged = null; Spared = null; }
 
         static StructureGraph()
         {
@@ -65,6 +65,9 @@ namespace AlliantTower
         readonly List<Face> faces = new List<Face>();
         readonly List<Strike> strikes = new List<Strike>();
         bool dirty, everDamaged;
+
+        /// <summary>Set while a rocket fired from inside this building is being applied: the walls it takes do not weaken a storey.</summary>
+        internal static StructureGraph Spared;
 
         /// <summary>What it was split from. Null for the tower, which was never whole.</summary>
         public BreakableBuilding Building { get; internal set; }
@@ -124,7 +127,7 @@ namespace AlliantTower
                 storeys[p.floor].columnsLost++;
                 storeys[p.floor].lostAt += p.transform.position;
             }
-            else if (p.kind == PieceKind.Facade) storeys[p.floor].wallsLost++;
+            else if (p.kind == PieceKind.Facade && Spared != this) storeys[p.floor].wallsLost++;
         }
 
         /// <summary>A blast went off at it: remembers which wall it came at, the nearest of those it could have hit from there.</summary>

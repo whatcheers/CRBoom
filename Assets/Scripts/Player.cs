@@ -62,6 +62,8 @@ namespace CedarRally
         public RallyCar Car { get; private set; }
         public RallyCar NearCar => near;
         public RallyCar[] AllCars => cars;
+        /// <summary>One that was not in the city when it loaded.</summary>
+        internal void AddCar(RallyCar car) { System.Array.Resize(ref cars, cars.Length + 1); cars[^1] = car; }
         /// <summary>Killed, and waiting to come back.</summary>
         internal bool Dead => Match.Dead(PlayerId);
         float? outTime;
@@ -165,7 +167,7 @@ namespace CedarRally
             if (IsLocal)
             {
                 bool blocked = GameMenu.Open || GameHUD.BlocksGameplay;
-                bool locked = keyboard && (MatchOverview.Active ? !GameMenu.Open : !blocked && !Flying && Now != State.InCar);
+                bool locked = keyboard && (MatchOverview.Active ? !GameMenu.Open : !blocked && !Flying);
                 Cursor.lockState = locked ? CursorLockMode.Locked : CursorLockMode.None;
                 Cursor.visible = !locked;
                 if (blocked) { pending.Clear(); Simulate(default); return; }
@@ -539,6 +541,18 @@ namespace CedarRally
             walk.Place(feet, Vector3.zero);
         }
 
+        /// <summary>Thrown out of the car, through where the roof would be.</summary>
+        internal void Eject(Vector3 velocity)
+        {
+            if (Now != State.InCar || !Car) return;
+            Vector3 above = Car.transform.position + Vector3.up * 2.2f;
+            Car.occupied = Car.playerControl = false;
+            SetSeat(null);
+            walk.Place(above, Vector3.zero);
+            Physics.SyncTransforms();                         // his limbs come along before they go limp
+            Knock(velocity);
+        }
+
         /// <summary>Out of health: falls where he is, thrown out if he was driving. Match brings him back.</summary>
         internal void Die()
         {
@@ -549,6 +563,7 @@ namespace CedarRally
                 Car.occupied = Car.playerControl = false;
                 SetSeat(null);
                 walk.Place(above, Vector3.zero);
+                Physics.SyncTransforms();                         // his limbs come along before they go limp
                 Knock(speed + Vector3.up * 5);
             }
             else if (Now != State.Down && Now != State.Splatted) Knock(walk.Velocity + Vector3.up * 2);

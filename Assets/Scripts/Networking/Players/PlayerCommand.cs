@@ -7,13 +7,13 @@ namespace CedarRally
         public uint Sequence;
         public Vector2 Move, LookDelta;
         public bool Run, Jump, Climb, Tumble, Use, ToggleFly;
-        public bool Holster, Rockets, Charges, Cycle, Fire, Zoom, Detonate;
+        public bool Holster, Rockets, Charges, Cycle, Fire, FireHeld, Zoom, Detonate;
         public float Lift;
         public Vector3 Pointer;
 
         public PlayerCommand Held() => new PlayerCommand
         {
-            Sequence = Sequence, Move = Move, Run = Run, Climb = Climb, Zoom = Zoom,
+            Sequence = Sequence, Move = Move, Run = Run, Climb = Climb, Zoom = Zoom, FireHeld = FireHeld,
             Lift = Lift, Pointer = Pointer
         };
     }
@@ -93,6 +93,7 @@ namespace CedarRally
                 Charges = Input.GetKeyDown(KeyCode.Alpha2),
                 Cycle = Input.mouseScrollDelta.y != 0,
                 Fire = Input.GetMouseButtonDown(0),
+                FireHeld = Input.GetMouseButton(0),
                 Zoom = Input.GetMouseButton(1)
             };
         }

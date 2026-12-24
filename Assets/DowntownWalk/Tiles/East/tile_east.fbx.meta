@@ -197,6 +197,66 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Hero_Mercury_Column
+    second: {fileID: 2100000, guid: d2531b16b2352024aa5ad6d707f7b2af, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_Mercury_Corona
+    second: {fileID: 2100000, guid: b572a435f0df35148aa7cf9c99ec2bb8, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_Mercury_Dentil
+    second: {fileID: 2100000, guid: 07fc181741ce9524a81f60a39df323fa, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_Mercury_End
+    second: {fileID: 2100000, guid: b02085267ab0d3d4b8128bd96d8ee35c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_Mercury_Front
+    second: {fileID: 2100000, guid: 5eda866e5ecd77042a72a78fc82f8801, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_Mercury_Iron
+    second: {fileID: 2100000, guid: 99655d3563c8baf4e8f94e7d8cccd3b6, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_Mercury_Long
+    second: {fileID: 2100000, guid: b44b9e29be4372e4298da672912a90ed, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_Mercury_Scroll
+    second: {fileID: 2100000, guid: df3720db8d00a144f818581d90632566, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_Mercury_Sign
+    second: {fileID: 2100000, guid: bfb6f9885ad5c5c499a17e233e747c73, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_Mercury_Stone
+    second: {fileID: 2100000, guid: 97256fb8443e90f45a768f4f86d1e02e, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_Mercury_Trim
+    second: {fileID: 2100000, guid: f60280a480a315b4fb62ba688f2fdfdf, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_Mercury_Wing
+    second: {fileID: 2100000, guid: 8e2d7328afca6484ebe6fd7ec32fafd1, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Hero_Mercy_Medical
     second: {fileID: 2100000, guid: 49f8cb025767b9f428a02377491251d5, type: 2}
   - first:

@@ -18,8 +18,13 @@ main = [w for w in ways if w[1]['highway'] == 'motorway' and '380' in w[1].get('
 mainnodes = set(n for w in main for n in w[2])
 links = [w for w in ways if w[1]['highway'] == 'motorway_link']
 chosen = list(main)
-for w in links:
-    if w[2][0] in mainnodes or w[2][-1] in mainnodes: chosen.append(w)   # one hop: ramps touching I-380
+# whole ramps: from I-380 along the links until they meet a street
+reach, left, grew = set(mainnodes), list(links), True
+while grew:
+    grew = False
+    for w in list(left):
+        if w[2][0] in reach or w[2][-1] in reach:
+            chosen.append(w); left.remove(w); reach.update((w[2][0], w[2][-1])); grew = True
 out = []
 for wid, t, ns in chosen:
     pts = [list(xy(*nodes[n])) for n in ns if n in nodes]

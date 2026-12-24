@@ -67,7 +67,7 @@ namespace CedarRally
         public static bool Active => current && current.on;
         /// <summary>The last match has ended and no other has begun.</summary>
         public static bool Over => current && current.over;
-        public static bool CanStart => current && !current.on && !current.replica && !CamBotRaid.Active;
+        public static bool CanStart => current && !current.on && !current.replica && !CamBotRaid.Active && !Campaign.Active;
         public static float Left => Active ? Mathf.Max(0, current.ends - SessionManager.Clock) : 0;
         public static Boosts Boosts { get; private set; }
         /// <summary>The last few deaths, oldest first.</summary>
@@ -207,7 +207,7 @@ namespace CedarRally
 
         // ---------------------------------------------------------------- Getting hurt. Host only
         static bool Mortal(Player p) => current && !current.replica && p && !p.Flying && p.Now != Player.State.Artillery
-            && SessionManager.AllowKnockback && !Dead(p.PlayerId)
+            && SessionManager.AllowKnockback && !Dead(p.PlayerId) && !(Campaign.Immune && p.IsLocal)
             && SafeLeft(p.PlayerId) <= 0;
 
         /// <summary>A rocket met this person. Called before it goes off.</summary>
@@ -259,11 +259,12 @@ namespace CedarRally
 
         /// <summary>What a blast does to this person. Returns false if it is too weak to knock him over.</summary>
         /// <param name="clear">Nothing solid was in between when it went off.</param>
-        internal static bool Splash(Player victim, Player by, Vector3 centre, float radius, float most, bool clear)
+        internal static bool Splash(Player victim, Player by, Vector3 centre, float radius, float most, bool clear, bool rocket)
         {
             if (!current) return true;
-            if (victim == by || !Mortal(victim)) return true;                     // your own blasts throw you, but never hurt
+            if (victim == by && !(rocket ? Campaign.OwnRocketHurts : Campaign.OwnBlastHurts) || !Mortal(victim)) return true;   // your own blasts throw you, but only hurt in the campaign, until each has its chip
             float damage = most * (1 - Mathf.Clamp01((Vector3.Distance(Middle(victim), centre) - .5f) / radius)) * (clear ? 1 : Covered);
+            if (victim == by && !rocket) damage *= 1.6f;                                     // campaign: standing by your own charge kills
             if (victim.Now == Player.State.InCar) damage *= .5f;
             if (damage < 1) return true;
             Hurt(victim, by, damage, Cause.Blast);
@@ -295,7 +296,7 @@ namespace CedarRally
                 }
             }
             float damage = Mathf.Max(0, speed - 3.5f) * share * 7f;
-            Hurt(victim, by, by == victim ? damage * .5f : damage, car ? Cause.RunOver : Cause.Buried);
+            Hurt(victim, by, by == victim && !Campaign.Active ? damage * .5f : damage, car ? Cause.RunOver : Cause.Buried);
         }
 
         /// <summary>He fell far enough to go flat. In a match that is the end of him.</summary>
@@ -381,6 +382,7 @@ namespace CedarRally
         // Open street, near enough to the others to find them and far enough not to land in their sights
         static bool FindSpot(Player who, out Vector3 at, out float yaw)
         {
+            if (Campaign.Spot(who, out at, out yaw)) return true;
             yaw = Random.Range(0, 360f);
             at = default;
             var area = PlayableArea.Active;

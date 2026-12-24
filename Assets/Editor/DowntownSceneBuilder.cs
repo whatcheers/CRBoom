@@ -329,6 +329,7 @@ namespace AlliantTower.EditorTools
             if (city) CasinoSite.CutOldGround(extraTiles.Prepend(city.gameObject));
             Physics.SyncTransforms();
             SetupExtraTiles(extraTiles, city, store);
+            I380Builder.Build(scene);                                             // the new tiles' decks are whole again, so cut and dress once more
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene);
         }

@@ -140,8 +140,31 @@ namespace CedarRally
             float dt = Time.deltaTime;
             if (dt <= 0) return;
             if (player.Now == Player.State.GettingIn) Step(dt);
-            else if (player.Now == Player.State.OnFoot) Walk(dt);
+            else if (player.Now == Player.State.OnFoot) { Walk(dt); Free(dt); }
+        }
 
+        const float PennedFor = 2.5f, PennedIn = .8f, Elbow = 1.3f;               // s of trying; m he has not got away from; m of rubble that gives way
+        float penned;
+        int tried;                                                                // eighths of a circle he has pushed towards
+        Vector3 pennedAt;
+
+        // Shut in by rubble: once he has pushed three ways and got nowhere, what is loose round him goes to dust
+        void Free(float dt)
+        {
+            Vector3 off = transform.position - pennedAt;
+            off.y = 0;
+            if (off.sqrMagnitude > PennedIn * PennedIn || Climbing) { pennedAt = transform.position; penned = 0; tried = 0; return; }
+            if (move.sqrMagnitude < .1f) return;
+            penned += dt;
+            float way = Mathf.Atan2(move.x, move.y) * Mathf.Rad2Deg + view.Yaw;
+            tried |= 1 << (Mathf.RoundToInt(way / 45) & 7);
+            int ways = 0;
+            for (int b = tried; b != 0; b &= b - 1) ways++;
+            if (penned < PennedFor || ways < 3) return;
+            penned = 0;
+            tried = 0;
+            foreach (var hit in Physics.OverlapCapsule(transform.position + Vector3.up * .5f, transform.position + Vector3.up * (Height - .3f), Elbow, Player.World, QueryTriggerInteraction.Ignore))
+                if (hit is not MeshCollider && hit.TryGetComponent(out AlliantTower.Piece p) && p.IsBroken && !p.IsLatched) AlliantTower.Explosive.Crumble(p);
         }
 
         void Step(float dt)
@@ -353,7 +376,7 @@ namespace CedarRally
                 rocketFlight = false;
                 float drop = airTracked ? PeakAirY - transform.position.y : 0f;
                 float impactSpeed = -fall;
-                if (!wading && !FellOutOfWorld(transform.position) && !InRiver(transform.position)
+                if (!wading && transform.position.y >= VoidY && !InRiver(transform.position)
                     && player && !SessionManager.IsReplica
                     && drop >= Player.SplatHeight && impactSpeed >= Player.SplatImpactSpeed)
                 {
@@ -370,7 +393,7 @@ namespace CedarRally
                 velocity.y = 0;
                 Remember();
             }
-            if (FellOutOfWorld(transform.position) || InRiver(transform.position)) Place(Safe, Vector3.zero);
+            if (!body.isGrounded && FellOutOfWorld(transform.position) || InRiver(transform.position)) Place(Safe, Vector3.zero);
         }
 
         void Turn(Vector3 toward, float dt) =>
@@ -398,8 +421,19 @@ namespace CedarRally
                 && !hit.rigidbody && !hit.collider.GetComponent<Piece>() && !hit.collider.GetComponent<BreakableBuilding>()) Safe = transform.position;
         }
 
-        public bool FellOutOfWorld(Vector3 at) =>
-            at.y < VoidY && !Physics.Raycast(at + Vector3.up, Vector3.down, 500f, Player.World, QueryTriggerInteraction.Ignore);
+        /// <summary>Under the ground. There is a street, a pad or a riverbed below every place he can be, so nothing at all below him for
+        /// a moment means that he went through one. Asked once per physics step while he is in the air or limp.</summary>
+        public bool FellOutOfWorld(Vector3 at)
+        {
+            if (Physics.Raycast(at + Vector3.up, Vector3.down, 500f, Player.World, QueryTriggerInteraction.Ignore)) { nothingBelow = 0; return false; }
+            if (Time.fixedTime != lostAt) { nothingBelow = Time.fixedTime - lostAt > .1f ? 0 : nothingBelow + Time.fixedDeltaTime; lostAt = Time.fixedTime; }
+            if (at.y >= VoidY && nothingBelow < LostAfter) return false;
+            Debug.Log($"PLAYER fell through the ground at {at:0.0}, back to {Safe:0.0}");
+            nothingBelow = 0;
+            return true;
+        }
+        const float LostAfter = .3f;                                              // s
+        float nothingBelow, lostAt = -1;
 
         public bool InRiver(Vector3 at)
         {

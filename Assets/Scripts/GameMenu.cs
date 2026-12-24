@@ -94,7 +94,7 @@ namespace AlliantTower
                 int m = Mathf.Clamp(PlayerPrefs.GetInt(PrefMode, 1), 0, Modes.Length - 1);
                 bool vs = PlayerPrefs.GetInt(PrefVsync, QualitySettings.vSyncCount > 0 ? 1 : 0) != 0;
                 QualitySettings.vSyncCount = vs ? 1 : 0;
-                Screen.SetResolution(w, h, Modes[m]);
+                if (!Application.isBatchMode) Screen.SetResolution(w, h, Modes[m]);   // a test run must not take over the screen
             }
             SyncDisplaySelection();
         }
@@ -192,7 +192,7 @@ namespace AlliantTower
             GameHUD.DrawRect(new Rect(0, 0, sw, sh), new Color(0.02f, 0.03f, 0.05f, 0.72f));
 
             bool browser = networkPage && !displayPage && session.Browsing;
-            float mw = displayPage ? 380f : browser ? 760f : 330f, mh = displayPage ? 418f : networkPage || session.Active ? 620f : 712f;
+            float mw = displayPage ? 380f : browser ? 760f : 330f, mh = displayPage ? 418f : networkPage || session.Active ? 620f : 758f;
             var modal = new Rect((sw - mw) * 0.5f, (sh - mh) * 0.5f, mw, mh);
             GameHUD.DrawRect(modal, ColGlass);
             GameHUD.DrawOutline(modal, ColBorder, 1f);
@@ -234,7 +234,25 @@ namespace AlliantTower
             {
                 if (MenuButton(new Rect(x, y, bw, 38f), "NEW GAME  (FRESH CITY)", false)) session.Solo();
                 y += 46f;
-                if (MenuButton(new Rect(x, y, bw, 38f), "CAMBOT", false)) CedarRally.CamBotRaid.StartFresh();
+                if (MenuButton(new Rect(x, y, bw, 38f), "CAMBOT", false)) { CedarRally.Campaign.Leave(); CedarRally.CamBotRaid.StartFresh(); }
+                y += 46f;
+                float half = (bw - 8f) * .5f;
+                var left = new Rect(x, y, half, 38f);
+                var right = new Rect(x + half + 8f, y, half, 38f);
+                if (CedarRally.Campaign.Active)
+                {
+                    if (MenuButton(left, "RESTART MISSION", false)) CedarRally.Campaign.Begin(CedarRally.Campaign.Now);
+                    if (MenuButton(right, "LEAVE CAMPAIGN", false)) { CedarRally.Campaign.Leave(); Show(false); }
+                }
+                else if (CedarRally.Campaign.Saved == 0)
+                {
+                    if (MenuButton(new Rect(x, y, bw, 38f), "CAMPAIGN", false)) CedarRally.Campaign.Begin(0);
+                }
+                else
+                {
+                    if (MenuButton(left, $"CAMPAIGN  0{(int)CedarRally.Campaign.Saved}", false)) CedarRally.Campaign.Begin(CedarRally.Campaign.Saved);
+                    if (MenuButton(right, "FROM THE START", false)) CedarRally.Campaign.Begin(0);
+                }
             }
             y += 50f;
             if (!session.Active)

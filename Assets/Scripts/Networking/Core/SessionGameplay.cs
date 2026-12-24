@@ -17,8 +17,10 @@ namespace CedarRally
         Vector2 scroll;
         public static bool Online => instance && instance.net && instance.net.IsListening;
         public static bool IsReplica => Online && !instance.net.IsServer;
-        public static bool AllowFlight => !Match.Active && (!Online || instance.flight);
-        public static bool AllowTravel => !Match.Active && (!Online || instance.travel);
+        /// <summary>Developer flight: on your own with the dev tools on (F8), Tab flies in a match and in the campaign too.</summary>
+        public static bool DevFlight => !Online && DevWheel.ToolsVisible;
+        public static bool AllowFlight => DevFlight || !Match.Active && !Campaign.Active && (!Online || instance.flight);
+        public static bool AllowTravel => !Match.Active && !Campaign.Active && (!Online || instance.travel);
         public static bool AllowKnockback => Match.Active || !Online || instance.knockback;
         public static float Clock => Online ? (float)instance.net.ServerTime.Time : Time.time;
         internal uint Epoch => epoch;

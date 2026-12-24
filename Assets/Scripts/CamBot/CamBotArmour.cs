@@ -6,24 +6,32 @@ namespace CedarRally
 {
     /// <summary>
     /// His skin, cut into plates that can be shot off, over a dark steel frame. Each part stays one mesh: a lost plate is only left
-    /// out of its triangles, so a whole giant costs no more to draw than before.
+    /// out of its triangles, so a whole giant costs no more to draw than before. Under it is a teal joint in each knee, which shows
+    /// once every plate is off.
     /// </summary>
     public sealed class CamBotArmour : MonoBehaviour
     {
-        const float PlateSize = 5f, PlateHealth = 500f;                         // m, along each axis
+        const float PlateSize = 5f;                                               // m, along each axis
         const float FrameThin = .8f, FrameLong = .97f;                            // the frame against the skin, across a part and along it
         const float PlateThick = .4f, PlateMass = 1500f;                          // m, kg
-        const int MostLoose = 40, SmallestPlate = 3;                              // plates lying about; triangles
+        const int MostLoose = 40, SmallestPlate = 3, MostSlabs = 6;               // plates lying about; triangles; plates thrown off by one hit, the rest just go
+        const int SlabLayer = 3;                                                  // of the plates that came off
+        /// <summary>What a rocket can hit: not the plates he has shed, which would stop the next one short of him.</summary>
+        public const int Shootable = Player.World & ~(1 << SlabLayer);
         const float LooseFor = 25f, PopSpeed = 9f;                                // s, m/s
         static readonly Color Steel = new Color(.34f, .36f, .4f);                // bare, so it shows against the black casing
         const float SteelMetal = .55f, SteelShine = .4f;
+        // Not constants, so a test can try other values
+        public static float GrowFor = 3.5f;                                       // s for all of it to grow back
+        static readonly Color Teal = new Color(.05f, .85f, .75f);
+        const float JointHigh = 2.2f, JointRound = 4.9f;                          // m: a band round the knee, this high and this wide; the frame's knee ball is about 4.3
+        const float JointGlow = .45f, FlashGlow = 4f, FlashFor = .3f;            // s
 
         public sealed class Plate
         {
             public string part;
             public Bounds bounds;                                                 // in the part's own frame
             public int[] triangles;
-            public float health = PlateHealth;
             public bool on = true;
         }
 
@@ -45,6 +53,13 @@ namespace CedarRally
         CamBotRig rig;
         Material steel;
         Texture2D finish;
+        bool torn;                                                                // a part of him lies about by itself
+        readonly GameObject[] joints = new GameObject[2];
+        readonly Material[] glows = new Material[2];
+        readonly float[] flashAt = { -99, -99 };
+        List<Plate> regrow;                                                       // what is growing back, lowest first; null when nothing is
+        int grown;
+        float grownFor;
 
         public int Total => plates.Count;
         public int Left { get; private set; }
@@ -59,15 +74,113 @@ namespace CedarRally
                 if (at) Cut(limb.name, at);
             }
             Left = plates.Count;
+            for (int i = 0; i < 2; i++) Kneecap(i);
             Debug.Log($"CAMBOT armour: {Left} plates, cut in {clock.Elapsed.TotalMilliseconds:0} ms");
         }
 
         void OnDestroy()
         {
-            foreach (var m in made) if (m) Destroy(m);
+            // What was torn off him lies on after he is gone and still wears these. The next city load clears them.
+            if (!torn)
+            {
+                foreach (var m in made) if (m) Destroy(m);
+                if (steel) Destroy(steel);
+                if (finish) Destroy(finish);
+            }
             foreach (var g in loose) if (g) Destroy(g);
-            if (steel) Destroy(steel);
-            if (finish) Destroy(finish);
+            foreach (var m in glows) if (m) Destroy(m);
+        }
+
+        // The joint in this knee
+        void Kneecap(int knee)
+        {
+            string s = knee == 0 ? "_L" : "_R";
+            Vector3 at = rig.Bone(knee);
+            if (!parts.TryGetValue("shin" + s, out var shin)) return;
+
+            var glow = glows[knee] = new Material(steel) { name = "CamBot knee joint", color = Teal };
+            glow.SetTexture("_BumpMap", null);
+            glow.SetTexture("_DetailNormalMap", null);
+            glow.SetTexture("_OcclusionMap", Texture2D.whiteTexture);
+            glow.SetTexture("_EmissionMap", Texture2D.whiteTexture);
+            glow.SetColor("_EmissionColor", Teal * JointGlow);
+
+            var joint = joints[knee] = new GameObject("CamBot knee joint " + s);
+            joint.transform.SetPositionAndRotation(at, transform.rotation);
+            joint.transform.SetParent(shin.at, true);
+            joint.AddComponent<MeshFilter>().sharedMesh = Band(JointHigh / 2, JointRound / 2, Mathf.Abs(joint.transform.lossyScale.x));
+            joint.AddComponent<MeshRenderer>().sharedMaterial = glow;
+            joint.SetActive(false);
+        }
+
+        // A ring standing round the leg, its edges rounded in to the frame, in the frame of a part scaled this much
+        Mesh Band(float half, float round, float scale)
+        {
+            const int Around = 32;
+            float[] along = { -1, -.9f, -.6f, 0, .6f, .9f, 1 };
+            float[] wide = { .8f, .91f, .98f, 1, .98f, .91f, .8f };
+            var corners = new List<Corner>();
+            Corner At(int ring, int step)
+            {
+                float a = step * Mathf.PI * 2 / Around;
+                var side = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a));
+                var p = side * (wide[ring] * round) + Vector3.up * (along[ring] * half);
+                int low = Mathf.Max(0, ring - 1), high = Mathf.Min(along.Length - 1, ring + 1);
+                float slope = (wide[high] - wide[low]) * round / ((along[high] - along[low]) * half);
+                var n = (side - Vector3.up * slope).normalized;
+                return new Corner { p = p / scale, n = n, t = new Vector4(-side.z, 0, side.x, 1), uv = new Vector2((float)step / Around, along[ring]) };
+            }
+            for (int ring = 0; ring + 1 < along.Length; ring++)
+                for (int step = 0; step < Around; step++)
+                {
+                    Corner a = At(ring, step), b = At(ring + 1, step), c = At(ring + 1, step + 1), d = At(ring, step + 1);
+                    corners.Add(a); corners.Add(b); corners.Add(c);
+                    corners.Add(a); corners.Add(c); corners.Add(d);
+                }
+            var mesh = Build("CamBot knee joint", corners);
+            var order = new int[corners.Count];
+            for (int i = 0; i < order.Length; i++) order[i] = i;
+            mesh.triangles = order;
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        /// <summary>Every plate is off and none is growing back: the joints are open.</summary>
+        public bool Bare => Left == 0 && regrow == null;
+        public bool Growing => regrow != null;
+
+        /// <summary>One hit, wherever it lands: this share of all his plates comes off, nearest first.</summary>
+        public void Wear(Vector3 at, float share) => Strip(at, Mathf.CeilToInt(plates.Count * share));
+
+        /// <summary>New armour, from his feet up. Hits do nothing to it until it is all there.</summary>
+        public void Grow()
+        {
+            if (Growing) return;
+            regrow = plates.FindAll(p => !p.on && parts[p.part].at);
+            var high = new Dictionary<Plate, float>();
+            foreach (var plate in regrow) high[plate] = Middle(plate).y;
+            regrow.Sort((a, b) => high[a].CompareTo(high[b]));
+            grown = 0;
+            grownFor = 0;
+        }
+
+        void Update()
+        {
+            if (regrow == null) return;
+            grownFor += Time.deltaTime;
+            for (int due = Mathf.CeilToInt(regrow.Count * Mathf.Clamp01(grownFor / GrowFor)); grown < due; grown++)
+            {
+                var plate = regrow[grown];
+                if (!plate.on && parts.ContainsKey(plate.part)) PutBack(plate);   // the arm it was on can have come off meanwhile
+            }
+            if (grownFor >= GrowFor) regrow = null;
+        }
+
+        public void FlashJoint(int knee) => flashAt[knee] = Time.time;
+
+        public void HideJoints()
+        {
+            foreach (var joint in joints) if (joint) joint.SetActive(false);
         }
 
         struct Corner { public Vector3 p, n; public Vector4 t; public Vector2 uv, uv2; }
@@ -227,7 +340,18 @@ namespace CedarRally
             part.dirty = false;
         }
 
-        void LateUpdate() => Flush();
+        void LateUpdate()
+        {
+            Flush();
+            for (int i = 0; i < 2; i++)
+            {
+                if (!joints[i]) continue;
+                if (joints[i].activeSelf != Bare) joints[i].SetActive(Bare);
+                if (!Bare) continue;
+                float flash = 1 - Mathf.Clamp01((Time.time - flashAt[i]) / FlashFor);
+                glows[i].SetColor("_EmissionColor", Teal * Mathf.Lerp(JointGlow * (.85f + .15f * Mathf.Sin(Time.time * 5)), FlashGlow, flash));
+            }
+        }
 
         /// <summary>Draws the losses of this frame.</summary>
         public void Flush()
@@ -237,42 +361,29 @@ namespace CedarRally
 
         Vector3 Middle(Plate plate) => parts[plate.part].at.TransformPoint(plate.bounds.center);
 
-        /// <summary>A blast on one part. Returns how many plates came off.</summary>
-        public int Blast(string name, Vector3 centre, float radius, float damage)
-        {
-            if (!parts.TryGetValue(name, out var part) || !part.at) return 0;
-            Vector3 local = part.at.InverseTransformPoint(centre);
-            float scale = Mathf.Abs(part.at.lossyScale.x);
-            int off = 0;
-            foreach (var plate in part.plates)
-            {
-                if (!plate.on) continue;
-                float falloff = 1 - Mathf.Sqrt(plate.bounds.SqrDistance(local)) * scale / radius;
-                if (falloff <= 0) continue;
-                plate.health -= damage * falloff;
-                if (plate.health > 0) continue;
-                Shed(plate, centre);
-                off++;
-            }
-            return off;
-        }
-
         /// <summary>Tears off up to this many plates nearest to a point, whatever part they are on.</summary>
         public void Strip(Vector3 at, int count)
         {
-            for (; count > 0; count--)
+            for (int i = 0; i < count; i++)
             {
-                Plate best = null;
-                float near = float.MaxValue;
-                foreach (var plate in plates)
-                {
-                    if (!plate.on || !parts[plate.part].at) continue;
-                    float d = (Middle(plate) - at).sqrMagnitude;
-                    if (d < near) { near = d; best = plate; }
-                }
+                var best = Nearest(at);
                 if (best == null) return;
-                Shed(best, at);
+                Shed(best, at, i < MostSlabs);
             }
+        }
+
+        // The nearest plate still on
+        Plate Nearest(Vector3 at)
+        {
+            Plate best = null;
+            float near = float.MaxValue;
+            foreach (var plate in plates)
+            {
+                if (!plate.on || !parts[plate.part].at) continue;
+                float d = (Middle(plate) - at).sqrMagnitude;
+                if (d < near) { near = d; best = plate; }
+            }
+            return best;
         }
 
         /// <summary>How much of the skin within reach of a point is still on, 0 to 1.</summary>
@@ -288,40 +399,31 @@ namespace CedarRally
             return all == 0 ? 0 : (float)on / all;
         }
 
-        /// <summary>Puts one lost plate back. False if there is none.</summary>
-        public bool Mend()
+        void PutBack(Plate plate)
         {
-            int start = Random.Range(0, Mathf.Max(1, plates.Count));
-            for (int i = 0; i < plates.Count; i++)
-            {
-                var plate = plates[(start + i) % plates.Count];
-                var part = parts[plate.part];
-                if (plate.on || !part.at) continue;
-                plate.on = true;
-                plate.health = PlateHealth;
-                part.dirty = true;
-                Left++;
-                return true;
-            }
-            return false;
+            plate.on = true;
+            parts[plate.part].dirty = true;
+            Left++;
         }
 
         /// <summary>The part is gone from him, plates and all.</summary>
         public void Forget(string name)
         {
             if (!parts.TryGetValue(name, out var part)) return;
+            torn = true;
             foreach (var plate in part.plates) { if (plate.on) Left--; plate.on = false; }
             plates.RemoveAll(p => p.part == name);
             parts.Remove(name);
         }
 
-        void Shed(Plate plate, Vector3 from)
+        void Shed(Plate plate, Vector3 from, bool slab)
         {
             var part = parts[plate.part];
             plate.on = false;
             Left--;
             part.dirty = true;
             if (!part.frame.activeSelf) part.frame.SetActive(true);
+            if (!slab) return;
 
             // A slab of its own: the skin, and the same again behind it facing the other way
             var skin = part.skin;
@@ -342,7 +444,7 @@ namespace CedarRally
             mesh.triangles = order;
             mesh.RecalculateBounds();
 
-            var go = new GameObject("CamBot plate");
+            var go = new GameObject("CamBot plate") { layer = SlabLayer };
             go.transform.SetPositionAndRotation(Middle(plate), part.at.rotation);
             go.transform.localScale = part.at.lossyScale;
             go.AddComponent<MeshFilter>().sharedMesh = mesh;

@@ -149,12 +149,14 @@ namespace AlliantTower
         {
             var p = cam.WorldToViewportPoint(at);
             bool behind = p.z <= 0;
-            float x = Mathf.Clamp(behind ? (p.x > .5f ? 0 : w) : p.x * w, 117, w - 117);
+            string label = $"{name}   {Vector3.Distance(cam.transform.position, at):0} m";
+            float wide = Mathf.Max(220, sCenterBold.CalcSize(new GUIContent(label)).x + 20);   // a long landmark name still fits
+            float x = Mathf.Clamp(behind ? (p.x > .5f ? 0 : w) : p.x * w, wide / 2 + 7, w - wide / 2 - 7);
             float y = Mathf.Clamp(behind ? h * .5f : (1 - p.y) * h - 26, 190, h - 150);
-            var box = new Rect(x - 110, y, 220, 20);
+            var box = new Rect(x - wide / 2, y, wide, 20);
             DrawRect(box, ColGlass);
             DrawRect(new Rect(box.x, box.y, 3, box.height), ink);
-            GUI.Label(box, $"{name}   {Vector3.Distance(cam.transform.position, at):0} m", sCenterBold);
+            GUI.Label(box, label, sCenterBold);
             if (health >= 0) DrawRect(new Rect(box.x, box.yMax, box.width * Mathf.Clamp01(health), 3), ink);
         }
 

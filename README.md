@@ -19,7 +19,9 @@ In Unity, **Alliant Tower > Build Windows Game** writes `Build/CRBoom/`. From th
 | T in the air | Go limp until you land and settle. Use WASD to steer and spin during the tumble, including when a blast launches you. |
 | 1, then Space + left click | Rocket jump. Aim at your feet for height or just behind you to launch forward. Steer with WASD in the air. |
 | E | Get in the car next to you, or out of it. Getting out at speed throws you |
-| Tab | Switch to the flying camera and back |
+| Tab | Switch to the flying camera and back. Playing alone with the dev tools on (F8), this also works in matches and the campaign |
+| F9 | Show or hide the HUD |
+| F8 | Developer tools on or off: marker wheel, pins, flying in matches and the campaign |
 | 1, 2 or mouse wheel | Rocket launcher, sticky charges (selected at spawn) |
 | Left click | Fire a rocket at the crosshair (at the mouse while flying), or stick a charge on a building |
 | Hold right mouse, on foot | Take aim with the launcher |
@@ -29,7 +31,7 @@ In Unity, **Alliant Tower > Build Windows Game** writes `Build/CRBoom/`. From th
 | Driving: WASD, Space, Shift, R | Drive, brake, handbrake, flip the car upright. Hit a wall at about 25 km/h or more to go through it |
 | Driving: C, Q/V, B | Cycle five views, look left/right, look back |
 | Driving: X/Z, N | Shift up/down in semi-auto or sequential mode, select neutral |
-| Flying: hold right mouse, WASD, Q/E, Shift, R | Look, move, down/up, faster, restart the city |
+| Flying: hold right mouse, WASD, Q/E, Shift, R | Look, move, down/up, faster, restart the city (R only outside matches and the campaign) |
 
 ## Multiplayer
 
@@ -101,20 +103,42 @@ Solo only. Leaving the ground by rocket jump, blast or tumble starts a run, show
 
 Checks: `-executeMethod RunScoreCheck.Run` and `BotAimCheck.Run`, and `TempMatchTest.cs.txt`, `TempMatchNetTest.cs.txt`, `TempEndTest.cs.txt`, `TempTripTest.cs.txt`, `TempCollectTest.cs.txt`, `TempLevelTest.cs.txt` and `TempAiTest.cs.txt` in `../sound-samples`.
 
+## Campaign
+
+**CAMPAIGN** in the menu starts the story from `CamBot-v3.pdf`. It runs in the same city, alone, and remembers the mission you reached.
+
+1. **The course.** A broken walkway in the park south of the plant: a jump, a running jump, a fence. On the other side are C4, a launcher with three rockets and a slow Jeep. Getting in starts the first mission.
+2. **Controlled Demolition.** Level all 30 buildings and vessels of the Penford plant with C4. Your own charges can kill you until you pick up the chip. Your own rockets hurt you too, until the launcher gets its chip in Urban Renewal.
+3. **World's Worst Delivery Driver.** Take a tall package from the Quaker Oats plant to the Czech Museum without tipping it or hitting signals, street lights or skywalks. Three failures send you back to Quaker, the fourth restarts the mission.
+4. **Urban Renewal.** Drop the building next door onto the data center, which takes it down too, and clear the lane for an ambulance, which then drives on to Mercy hospital. A chip on the launcher makes its rockets endless.
+5. **A Small Demonstration.** Find the cannon on Mount Trashmore and fire at the old Clarion. CamBot appears more than a kilometre away and walks in to the Tree of Five Seasons. No countdown, no route line. A retry starts from the city as you prepared it.
+
+Code is in `Assets/Scripts/Campaign`: `Campaign.cs` (state, saving, text), `Campaign.Missions.cs` (the five missions), `CampaignPlaces.cs` (every position), `CampaignCars.cs` (Jeep, package, Bomb Jeep, ammo), `CampaignScene.cs` (camera, chips, ambulance, Clarion, crowbar), `CampaignRadio.cs` (radio sound), `Rubble.cs` (buildings that fell before the city was loaded), `Conveyor.cs` (falls with the buildings it joins). `GameHUD.Campaign.cs` draws the screen text.
+
+The plant and the data center are swapped in at build time by `Assets/Editor/CampaignSite.cs` from the lists in `Assets/Campaign`, so the scene file keeps its plain buildings. Other models are in `Assets/Resources/Campaign`. `YardProps.cs` stands tank cars, trailers and drums about the plant from `penford_yard_places.txt`, in every mode.
+
+To test it, run `testcopy.sh` with `sound-samples/TempCampaign.cs.txt`, then `camptest.sh <scratch folder> normal again rocket yard course cut level delivery tip renewal wrong gun raid` in the folder above. It runs three parts at a time and saves pictures and a log for each. Test copies start through `quietrun.ps1`: no window, no change of resolution, no keyboard focus. The parts `look` (vehicle camera, C4 on cars and roads, getting out of a pen of rubble), `roads` (pictures of the marked crossings), `under`, `wreck4`, `wreck5` and `props` cover the fall safety net, CamBot's wreck and the repaired props. `Assets/Editor/ClockTowerFix.cs` repairs the Czech Village clock tower at import; do not export a whole tile again to change one building.
+
+Building outlines, streets and the river: OpenStreetMap contributors, ODbL.
+
 ## CamBot
 
-A separate mode, solo only. Pause menu > **CAMBOT** loads a fresh city and sends in a giant walking camera robot, 87 m tall. He walks about 680 m west through downtown, breaks the buildings in his way, and cuts down the Tree of Five Seasons with the laser in his eye. A line at the top of the screen shows how far he has to go.
+A separate mode, solo only. Pause menu > **CAMBOT** loads a fresh city and sends in a giant walking camera robot, 87 m tall. He walks about 680 m west through downtown, breaks the buildings in his way, and destroys the Tree of Five Seasons: he starts to burn it with the laser in his eye, stops, and smashes it with his hands.
 
-**To stop him, break his eye three times.** It only opens while he is down on one knee, for about 12 seconds.
+**He is not meant to be beaten yet.** With today's rocket launcher nobody should get through his three eyes before the tree is gone. Better weapons and armour for the player are for later.
 
-- **Bring him to his knee** by shooting out a knee, or by dropping a building on him. A building does not always do it.
-- **Armour** takes most of the damage until you blast the plates off. He repairs it over time, unless you break his solar panel.
-- **Arms** come off at the shoulder. He can still fell the tree without them.
-- **Five districts** each have one marked building on his way. He stops at each and saws along its foot with the laser until it falls. The ones he takes speed up his repairs.
-- **His laser** goes through buildings and burns away only the pieces it touches, so hiding inside one does not help. He fires it at you if you hurt him from within 150 m, and each time he is brought to his knee. A hit leaves you a skeleton that cannot move for 5 seconds.
+- **Armour.** Every rocket that hits him, wherever it lands, takes off a twentieth of it. After 20 it is all gone and the teal joints in his knees show.
+- **Knees.** 10 rockets on one joint put him on that knee.
+- **His eye** is open for the 10 seconds he is down. Then he shakes it off, grows new armour in a few seconds, and it starts again. Damage to the eye stays.
+- **His temper.** The first hits make him look at you and strike back now and then. Keep at him and he attacks more often, from farther away and for longer, and in the end drops what he is doing to get you. Leave him alone and he calms down.
+- **A building dropped on him** can also put him down.
+- **Arms** come off at the shoulder. With none left he cannot throw.
+- **His laser** goes through buildings and burns away only the pieces it touches. He fires it at you if you hurt him from within 150 m (300 m when furious), and each time he is brought to his knee. A hit leaves you a skeleton that cannot move for 5 seconds.
+- **He throws pieces of buildings** at you, from 30 to 250 m. Stand still and it lands on you; keep moving sideways and it misses.
+- **Marked buildings.** A marker with the landmark's name shows which building he goes for next.
 - **Stay out from under him.** His foot flattens you.
 
-You lose if he fells the tree. There is no rival and no match while he is about, and he ends when you start a new game.
+You lose if he destroys the tree. There is no rival and no match while he is about, and he ends when you start a new game.
 
 | Where | What |
 |---|---|
@@ -125,12 +149,13 @@ You lose if he fells the tree. There is no rival and no match while he is about,
 | [CamBotFight.cs](Assets/Scripts/CamBot/CamBotFight.cs) | His knees, arms, panel and eye, and the health of each |
 | [CamBotArmour.cs](Assets/Scripts/CamBot/CamBotArmour.cs) | Cuts his skin into plates that come off |
 | [CamBotCrush.cs](Assets/Scripts/CamBot/CamBotCrush.cs) | What he breaks |
+| [CamBotThrow.cs](Assets/Scripts/CamBot/CamBotThrow.cs) | Picking up and throwing pieces |
 | [CamBotLoad.cs](Assets/Scripts/CamBot/CamBotLoad.cs) | Lower rubble and shadow limits, only while he walks |
 | [CamBotVoice.cs](Assets/Scripts/CamBot/CamBotVoice.cs) | His sounds |
 
 The model is in `Assets/CamBot`. After changing it, run Unity with `-executeMethod CedarRally.EditorTools.CamBotBuild.Build` to make `Assets/Generated/CamBot` and `Resources/CamBotGiant.prefab` again.
 
-**Results on 2026-12-23**, 4K High on an RTX 3060: during a fight, 171 FPS on the street and 73 FPS from a roof. Left alone, he felled the tree in 5 of 5 walks, in about 10.5 minutes. A scripted player beat him in 3 of 3 fights, in 4.3 to 5 minutes and with over 400 rockets each. Known flaws: his punches barely damage a district building, which only falls when he walks through it, and 136 to 198 pieces a walk stay hanging in the air.
+**Results on 2026-12-24**, one scripted fight each, without a window: 7 in 10 aim lost the tree after 14 minutes and 19 kneels with no eye broken. Perfect aim that stops while knocked down had broken one eye when the 15 minute test ended, with him 79 m from the tree. Only perfect aim that nothing can interrupt won, after 14 minutes and about 1,400 rockets.
 
 ## Mount Trashmore howitzer
 
@@ -210,6 +235,20 @@ The outline, the heights and the two brick cores come from the lidar-based model
 Open `Assets/DowntownWalk/DowntownWalk.unity` and press Play. Same controls. The Alliant Tower, all 473 plain buildings the 22 skywalks and the 16 detailed landmarks (Quaker Oats, Veterans Memorial, the courthouse and so on) break. River bridges, streets and trees do not.
 
 You start on foot by one of six parked cars. **Build Downtown Scene** removes the player and the cars; put them back with **Tools > Cedar Rally > Add Cars And Player**. Without `Assets/CarPhysics` it adds only the player. It uses the Impreza model if the project has it, and plain box cars if not.
+
+### Getting out of a building
+A rocket fired while you are inside a building opens walls and furniture but leaves that building's columns and floors near you, so they do not come down on your head. Among loose rubble that shuts you in, a rocket clears the pieces close to the hit. Shooting from outside works as before. The switches are at the top of [Explosive.cs](Assets/Scripts/Explosive.cs).
+
+### Streets
+Faulty road paint (stop bars on the wrong side, doubled crosswalks, stray stubs and lines over crosswalks) is corrected while the ground models import, by [StreetMarkingFix.cs](Assets/Editor/StreetMarkingFix.cs) from `StreetMarkingFix.json`. The FBX files are not changed. After changing the JSON run `StreetMarkingFix.Reimport`, then `GameBuilder.BatchRefreshAndBuild`: the scene keeps its own cut copies of the paint, so a plain `Build` still shows the old lines. `../../downtown-walk/scripts/street_audit.py` writes the JSON.
+
+The ground under the bridges, which the map models leave open, comes from [BridgeGround.cs](Assets/Editor/BridgeGround.cs) and `BridgeGround.json`, made by `downtown-walk/scripts/bridge_ground.py` (steps in `downtown-walk/campaign_review/GROUND.md`). It is laid with the I-380 scenery on every scene refresh. The same file lifts two pits in the crossing of 1st Avenue and 4th Street at import. It also replaces the broken shore joints of the 12th and 16th Avenue bridges and lays the median and the ramp at the foot of the A Avenue NE bridge.
+
+### Under Interstate 380
+[I380Builder.cs](Assets/Editor/I380Builder.cs) lays the interstate over the city model, and [I380Under.cs](Assets/Editor/I380Under.cs) builds what is under the bridges: green plate girders with cross frames, hammerhead piers, sloped paving, gravel, the parking lot and the LOW CLEARANCE signs. Menu: **Alliant Tower > Build I-380 Dressing**. A tile refresh runs it again.
+
+### Mercury Diner
+The Mercury Diner & Drinks building in the East tile has its own brick and stone front, cornice and sign, built by `../../downtown-walk/scripts/build_mercury_blender.py`. It breaks like any other building.
 
 ### Breakable city buildings
 - A building stays one solid model until a charge is placed on or near it. `BuildingCutter` then splits it into walls, slabs and columns on a background thread, and `BreakableBuilding` swaps the pieces in.

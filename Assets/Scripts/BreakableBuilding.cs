@@ -13,7 +13,7 @@ namespace AlliantTower
     [RequireComponent(typeof(MeshRenderer), typeof(MeshCollider))]
     public class BreakableBuilding : MonoBehaviour
     {
-        struct Blast { public Vector3 center, way; public float radius, damage, push; }
+        struct Blast { public Vector3 center, way; public float radius, damage, push; public Vector3? from; }
 
         public const float FloorMargin = 25f;
         const float FrameMilliseconds = 3f;
@@ -64,14 +64,14 @@ namespace AlliantTower
         }
 
         /// <summary>Sets off a blast now, or as soon as the split is done.</summary>
-        public void Hit(Vector3 center, float radius, float damage, float push, Vector3 way = default)
+        public void Hit(Vector3 center, float radius, float damage, float push, Vector3 way = default, Vector3? from = null)
         {
             if (CedarRally.SessionManager.IsReplica) return;
             // A baked landmark becomes queryable immediately. Queue direct hits for Update
             // so collision callbacks never fracture objects in the middle of a physics step.
             if (Collapsed) return;
             Prepare();
-            waiting.Add(new Blast { center = center, way = way, radius = radius, damage = damage, push = push });
+            waiting.Add(new Blast { center = center, way = way, radius = radius, damage = damage, push = push, from = from });
         }
 
         /// <summary>Heavy debris landed on it. Light bumps leave it whole.</summary>
@@ -192,7 +192,7 @@ namespace AlliantTower
         void Update()
         {
             if (!Ready || waiting.Count == 0) return;
-            foreach (var b in waiting) Explosive.Damage(b.center, b.radius, b.damage, b.push, Graph, b.way);
+            foreach (var b in waiting) Explosive.Damage(b.center, b.radius, b.damage, b.push, Graph, b.way, b.from);
             waiting.Clear();
         }
 
@@ -270,6 +270,7 @@ namespace AlliantTower
         // The city's ground has a hole under every building
         void MakePad(BuildingCutter cut, Transform root)
         {
+            CedarRally.Rubble.Underlay(this);
             var mesh = cut.Pad.ToMesh("Pad");
             if (mesh.vertexCount > 0)
             {

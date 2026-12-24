@@ -6,14 +6,14 @@ namespace CedarRally
     public sealed class SummitGun : MonoBehaviour
     {
         public Vector3 Entry => transform.TransformPoint(0, .1f, -3.8f);
-        public bool InReach => Vector3.Distance(player.Position, transform.position) < 5.2f;
+        public bool InReach => Campaign.GunOpen && Vector3.Distance(player.Position, transform.position) < 5.2f;
         public bool Zoomed { get; set; }
         public float Elevation { get; private set; }
         public Vector3 Impact { get; private set; }
         public float Range => Vector3.Distance(Impact, transform.position);
         public float Remaining => Mathf.Max(0, readyAt - Time.time);
         public bool Ready => Remaining == 0;
-        public bool HasTarget => Impact.y >= -100;
+        public bool HasTarget => Impact.y >= -100 && Campaign.GunAllows(Impact);
 
         Player player;
         Camera lens;
@@ -103,10 +103,12 @@ namespace CedarRally
             SetTrim(false);
         }
 
+        static float Widest => Campaign.Active ? 115 : 90;                        // the old Clarion is round to the left
+
         public void Aim(float yawDelta, float elevationDelta)
         {
-            traverse = Mathf.Clamp(traverse + yawDelta, -90, 90);
-            Elevation = Mathf.Clamp(Elevation + elevationDelta, -3, 17);
+            traverse = Mathf.Clamp(traverse + yawDelta, -Widest, Widest);
+            Elevation = Mathf.Clamp(Elevation + elevationDelta, -3, Campaign.Active ? 26 : 17);
             yaw.localRotation = Quaternion.Euler(0, traverse, 0);
             pitch.localRotation = Quaternion.Euler(-Elevation, 0, 0);
             Predict();

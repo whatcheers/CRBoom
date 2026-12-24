@@ -190,12 +190,13 @@ namespace AlliantTower
             Trim(debris, Mounted ? Mathf.Min(96, activeStructuralBudget) : StructuralBudget);
             Trim(fragments, Mounted ? Mathf.Min(48, activeFragmentBudget) : FragmentBudget);
             Trim(summit, Mounted ? MountedSummitBudget : SummitBudget, true);
+            // All of it is gone over in about ten seconds, so nothing is left hanging in the air for long
+            if (!CedarRally.SessionManager.IsReplica) CheckSupports(Mathf.Clamp(resting.Count / 500, 3, Giant ? 16 : 40));
             if (Time.time < nextFreeze) return;
             nextFreeze = Time.time + freezeInterval;
             FreezeResting(debris);
             FreezeResting(fragments);
             FreezeResting(summit);
-            if (!CedarRally.SessionManager.IsReplica) CheckSupports(Giant ? 96 : 32);
         }
 
         static readonly RaycastHit[] hits = new RaycastHit[32];
@@ -385,6 +386,20 @@ namespace AlliantTower
             slots.Remove(p);
         }
 
+        const float Slack = .25f;                                                 // m
+        static readonly Collider[] near = new Collider[24];
+
+        // Whether anything at all is against it. The box round a leaning piece is much bigger than the piece.
+        static bool Touches(Piece p)
+        {
+            var box = p.Box;
+            int count = Physics.OverlapBoxNonAlloc(p.transform.TransformPoint(box.center), HalfSize(box) + Vector3.one * Slack, near,
+                p.transform.rotation, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+                if (near[i].transform != p.transform && !IsSkin(near[i]) && near[i].gameObject.layer != CedarRally.Player.Layer) return true;
+            return false;
+        }
+
         void CheckSupports(int budget)
         {
             int checks = Mathf.Min(resting.Count, budget);
@@ -396,7 +411,7 @@ namespace AlliantTower
                 ++supportCursor;
                 // Summit chunks can rest at any angle. Other settled chunks recheck their
                 // own support after a supporting body is removed or blasted loose.
-                if (HasSupportBelow(p)) continue;
+                if (HasSupportBelow(p) && (p.SummitDebris || Touches(p))) continue;
                 p.Thaw();
                 if (!p.SummitDebris) ThawAround(p.Box.bounds);
             }

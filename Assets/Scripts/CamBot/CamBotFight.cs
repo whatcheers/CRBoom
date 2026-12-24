@@ -5,26 +5,33 @@ using UnityEngine;
 namespace CedarRally
 {
     /// <summary>
-    /// What it takes to stop him. A broken knee, or a building dropped on him, puts him on one knee; only then does his eye open.
-    /// Break it three times and he comes apart. Arms and the solar panel can be shot off on the way.
+    /// What it takes to stop him. Every rocket that hits him, wherever it lands, takes off a twentieth of his armour. With all of it off
+    /// the teal joints in his knees show, and ten hits on one put him on that knee with his eye open. Then he shakes it off, grows new
+    /// armour and it starts again. Break the eye three times and he comes apart. A building dropped on him puts him down as well.
     /// </summary>
     public sealed class CamBotFight : MonoBehaviour
     {
         // Not constants, so a test can try other values
-        public static float KneeHealth = 35000, KneeAgain = 40000, ShoulderHealth = 5500, PanelHealth = 2800, EyeHealth = 2200;
-        public static float DownFor = 12, UpFor = 20;                             // s on his knee; s before he can be put there again
+        public static float ShoulderHealth = 5500, PanelHealth = 2800;
+        public static float EyeHealth = 57600;                                    // 20 rockets (all of one kneel) x 480 are a sixth of it
+        public static float Gear = 1;                                             // how strong the player's weapon is, against his eye
+        public static int ArmourHits = 20;                                        // rockets to strip all his armour
+        public static int KneeHits = 10;                                          // rockets on one bare joint to put him down
+        public static float DownFor = 10, RubbleAgain = 60;                        // s on his knee; s after that before falling rubble can put him down again
+        public static float AngerPerHit = .02f, CalmAfter = 12, CalmFor = 60;      // 0 to 1 of his temper for each rocket; s until it starts to cool; s to cool
+        public static float GlanceShort = 4, GlanceLong = 25;                      // s he keeps his eye on you after a hit, calm to furious
         public static float RubbleToKneel = 60000;                                // kg m/s of falling building within RubbleWithin
         public static float Dropped = .3f;                                        // of a building's pieces down, his own breaking apart, before its rubble counts
         public static float Waded = .1f;                                          // of them broken off by him, past which it is his own wreckage
-        public static float MendEvery = 9;                                        // s for a plate, with every district still yours
         public const int EyesToBreak = 3;
 
         const float Shielded = .25f;                                              // of a hit gets through a joint's plates
-        const float KneeReach = 5, ShoulderReach = 6, PanelReach = 9, EyeReach = 5; // m added to a blast's own radius
+        const float RocketDamage = 480;                                           // what counts as one hit
+        const float JointReach = 3, ShoulderReach = 3, PanelReach = 6, EyeReach = 5; // m added to a blast's own radius: within it a hit counts in full
         const float RubbleWithin = 8, RubbleFalls = 6, RubbleHeight = 4;          // s; m/s down; m over the street
         const float PlateMomentum = 100000, MinedFor = 25;                        // s a building stays yours after your last hit on it
         const float MostRubbled = .1f;                                            // of his plates, the most one fall of rubble tears off
-        const float Limp = .22f, MostLimp = .5f;                                  // of his pace, for each knee broken
+        const float Limp = .22f, MostLimp = .35f;                                  // of his pace, for each knee broken
         const float EyeShut = .05f, EyeOpen = 5f;
 
         static CamBotFight now;
@@ -34,15 +41,17 @@ namespace CedarRally
         CamBotRig rig;
         CamBotCrush crush;
         CamBotArmour armour;
-        readonly Joint[] knees = new Joint[2], shoulders = new Joint[2];
+        readonly Joint[] shoulders = new Joint[2];
+        readonly int[] jointHits = new int[2];
         Joint panel;
         readonly Dictionary<BreakableBuilding, float> mined = new Dictionary<BreakableBuilding, float>();
         readonly HashSet<BreakableBuilding> near = new HashSet<BreakableBuilding>();
         static readonly Collider[] hits = new Collider[2048];
         Transform eye;
         Material eyeSkin;
-        float eyeHealth, rubble, rubbleUntil, canKneel, nextMend;
+        float eyeHurt, rubble, rubbleUntil, canKneel;                              // canKneel: for rubble only
         int broken, rubbled;
+        bool wasDown;
 
         public static CamBotFight Now => now;
         public int EyesBroken { get; private set; }
@@ -50,12 +59,25 @@ namespace CedarRally
         public bool EyeIsOpen => !Beaten && rig.Down;
         public float DownLeft => rig.DownLeft;
         public Vector3 Eye => eye.position;
-        public float EyeShare => Mathf.Clamp01(eyeHealth / EyeHealth);
-        public float KneeShare(int i) => Mathf.Clamp01(knees[i].health / knees[i].most);
+        public float EyeShare => Mathf.Clamp01(1 - eyeHurt / EyeHealth);         // of the eye he has now
+        /// <summary>His armour is all off and his knee joints can be hurt.</summary>
+        public bool Bare => armour.Bare;
+        public int JointHits(int i) => jointHits[i];
         public Vector3 Knee(int i) => rig.Bone(i);
         public bool PanelGone => panel.gone;
         public int Arms => rig.Arms;
-        public int Districts { get; set; }                                        // of his, set by the raid
+        /// <summary>How much he minds you, 0 to 1. It grows with every hit and cools when you leave him alone.</summary>
+        public float Anger { get; private set; }
+        /// <summary>You, for as long as he keeps his eye on you after a hit.</summary>
+        public Vector3? Glance
+        {
+            get
+            {
+                var me = Player.Instance;
+                if (Beaten || !me || Time.time > HurtAt + Mathf.Lerp(GlanceShort, GlanceLong, Anger)) return null;
+                return (me.Flying ? me.FlightPosition : me.Position) + Vector3.up;
+            }
+        }
         public float ArmourShare => armour.Total == 0 ? 0 : (float)armour.Left / armour.Total;
         /// <summary>When the player last hurt him, and when a hit last landed on something that counts.</summary>
         public float HurtAt { get; private set; } = -99;
@@ -65,8 +87,6 @@ namespace CedarRally
         public float RubblePeak { get; private set; }
         /// <summary>What has hit him from buildings that were not coming down.</summary>
         public float RubbleStray { get; private set; }
-        public string News { get; private set; }
-        public float NewsAt { get; private set; } = -99;
         public event System.Action<Vector3> Tore;                                 // an arm or the panel comes off
 
         void Awake()
@@ -78,7 +98,6 @@ namespace CedarRally
             for (int i = 0; i < 2; i++)
             {
                 string s = i == 0 ? "_L" : "_R";
-                knees[i] = new Joint { name = "shin" + s, health = KneeHealth, most = KneeHealth, reach = KneeReach };
                 shoulders[i] = new Joint { name = "upperarm" + s, health = ShoulderHealth, most = ShoulderHealth, reach = ShoulderReach };
             }
             panel = new Joint { name = "panel", health = PanelHealth, most = PanelHealth, reach = PanelReach };
@@ -86,7 +105,6 @@ namespace CedarRally
             var glass = eye.GetComponent<MeshRenderer>();
             eyeSkin = new Material(glass.sharedMaterial) { name = "CamBot eye" };
             glass.sharedMaterials = new[] { eyeSkin };
-            eyeHealth = EyeHealth;
         }
 
         void OnEnable() => rig.Knelt += OnKnelt;
@@ -95,29 +113,34 @@ namespace CedarRally
         void OnDestroy()
         {
             if (now == this) now = null;
-            if (eyeSkin) Destroy(eyeSkin);
+            if (eyeSkin && !Beaten) Destroy(eyeSkin);                             // his head lies on with the eye in it
         }
 
-        void Say(string what) { News = what; NewsAt = Time.time; Debug.Log("CAMBOT " + what); }
+        static void Note(string what) => Debug.Log("CAMBOT " + what);
 
         void OnKnelt(Vector3 at)
         {
             if (CameraShake.Instance) CameraShake.Instance.Shake(.6f, at, .6f);
             if (DustEmitter.Instance) DustEmitter.Instance.Impact(at, 25f, 90000f);
             if (CityLifeManager.Instance) CityLifeManager.Instance.Blast(at, 12, 14);
-            eyeHealth = EyeHealth;
         }
 
         void Update()
         {
             if (Beaten) return;
+            if (rig.Down) wasDown = true;
+            else if (wasDown)                                                     // he gets up, and it starts again
+            {
+                wasDown = false;
+                jointHits[0] = jointHits[1] = 0;
+                armour.Grow();
+                Note("SHAKES IT OFF");
+            }
+            if (Time.time > HurtAt + CalmAfter) Anger = Mathf.MoveTowards(Anger, 0, Time.deltaTime / CalmFor);
             float glow = EyeIsOpen ? EyeOpen * (.75f + .25f * Mathf.Sin(Time.time * 9)) : EyeShut;
             eyeSkin.SetColor("_EmissionColor", Color.white * glow);
             eyeSkin.color = Color.white * (EyeIsOpen ? 1 : .25f);
             if (Time.time > rubbleUntil) { rubble = 0; rubbled = 0; }
-            if (panel.gone || rig.Kneeling || Time.time < nextMend) return;
-            nextMend = Time.time + MendEvery / (1 + Districts);
-            armour.Mend();
         }
 
         // ---- being hit ----
@@ -125,7 +148,7 @@ namespace CedarRally
         /// <summary>Every blast in the city comes past here.</summary>
         public static void Blast(Vector3 centre, float radius, float damage)
         {
-            if (now && !now.Beaten && CamBotRaid.Active) now.Hit(centre, radius, damage);
+            if (now && !now.Beaten && CamBotRaid.Active && !CamBotRaid.Hold) now.Hit(centre, radius, damage);
         }
 
         void Hit(Vector3 centre, float radius, float damage)
@@ -144,24 +167,51 @@ namespace CedarRally
             {
                 if (!limb.box || Vector3.Distance(limb.box.ClosestPoint(centre), centre) > radius) continue;
                 touched = true;
-                armour.Blast(limb.name, centre, radius, damage);
+                break;
             }
-            if (EyeIsOpen && Reaches(eye.position, EyeReach, centre, radius, out float share))
+            if (EyeIsOpen && Reaches(eye.position, EyeReach, centre, radius))
             {
-                HurtAt = CountedAt = Time.time;
-                eyeHealth -= damage * share;
-                if (eyeHealth <= 0) BreakEye();
+                CountedAt = Time.time;
+                Rile(damage / RocketDamage);
+                eyeHurt += damage * Gear;
+                if (eyeHurt >= EyeHealth) BreakEye();
                 return;
             }
             if (!touched) return;
-            HurtAt = Time.time;
+            float rockets = damage / RocketDamage;
+            Rile(rockets);
+            HitArmour(centre, radius, rockets);
 
             for (int i = 0; i < 2; i++)
             {
-                if (!rig.Kneeling && Hurt(knees[i], rig.Bone(i), centre, radius, damage)) BreakKnee(i);
                 if (!shoulders[i].gone && Hurt(shoulders[i], Middle(shoulders[i].name), centre, radius, damage)) TearArm(i);
             }
             if (!panel.gone && Hurt(panel, Middle("panel"), centre, radius, damage)) TearPanel();
+        }
+
+        void Rile(float rockets)
+        {
+            HurtAt = Time.time;
+            Anger = Mathf.Min(1, Anger + rockets * AngerPerHit);
+        }
+
+        // Armour first, wherever the hit lands. The one that takes the last plate does not count for a joint
+        void HitArmour(Vector3 centre, float radius, float rockets)
+        {
+            if (armour.Growing) return;                                           // new armour shrugs it off until it is whole
+            if (!armour.Bare)
+            {
+                CountedAt = Time.time;
+                armour.Wear(centre, rockets / ArmourHits);
+                if (armour.Bare) Note("ARMOUR OFF");
+                return;
+            }
+            if (rig.Kneeling) return;
+            int i = Vector3.Distance(centre, rig.Bone(0)) <= Vector3.Distance(centre, rig.Bone(1)) ? 0 : 1;
+            if (!Reaches(rig.Bone(i), JointReach, centre, radius)) return;
+            CountedAt = Time.time;
+            armour.FlashJoint(i);
+            if (++jointHits[i] >= KneeHits) BreakKnee(i);
         }
 
         Vector3 Middle(string part)
@@ -170,35 +220,29 @@ namespace CedarRally
             return transform.position;
         }
 
-        static bool Reaches(Vector3 at, float extra, Vector3 centre, float radius, out float share)
-        {
-            share = 1 - Mathf.Max(0, Vector3.Distance(at, centre) - extra) / radius;
-            return share > 0;
-        }
+        static bool Reaches(Vector3 at, float extra, Vector3 centre, float radius) => Vector3.Distance(at, centre) <= extra + radius;
 
         // True when this one breaks it
         bool Hurt(Joint joint, Vector3 at, Vector3 centre, float radius, float damage)
         {
-            if (!Reaches(at, joint.reach, centre, radius, out float share)) return false;
-            joint.health -= damage * share * Mathf.Lerp(1, Shielded, armour.Cover(at, joint.reach + 4));
+            if (!Reaches(at, joint.reach, centre, radius)) return false;
+            joint.health -= damage * Mathf.Lerp(1, Shielded, armour.Cover(at, joint.reach + 4));
             CountedAt = Time.time;
             return joint.health <= 0;
         }
 
         void BreakKnee(int i)
         {
-            if (!Stagger(i)) { knees[i].health = 1; return; }                     // he has only just got up: the next hit does it
+            if (!Stagger(i)) return;
             broken++;
-            knees[i].health = knees[i].most = KneeAgain;
             rig.Pace = Mathf.Max(1 - MostLimp, 1 - Limp * broken);
-            armour.Strip(rig.Bone(i), 4);
-            Say("KNEE BROKEN");
+            Note("KNEE BROKEN");
         }
 
         bool Stagger(int leg)
         {
-            if (Beaten || rig.Kneeling || Time.time < canKneel) return false;
-            canKneel = Time.time + DownFor + UpFor;
+            if (Beaten || rig.Kneeling) return false;
+            canKneel = Time.time + DownFor + RubbleAgain;
             rig.Kneel(DownFor, leg);
             return true;
         }
@@ -206,11 +250,13 @@ namespace CedarRally
         void BreakEye()
         {
             EyesBroken++;
+            Anger = 1;
+            eyeHurt = 0;
             armour.Strip(eye.position, 6);
             if (DustEmitter.Instance) DustEmitter.Instance.Explosion(eye.position, 9);
             if (GameAudio.Instance) GameAudio.Instance.Explosion(eye.position);
             if (EyesBroken >= EyesToBreak) { ComeApart(); return; }
-            Say($"EYE BROKEN {EyesBroken} OF {EyesToBreak}");
+            Note($"EYE BROKEN {EyesBroken} OF {EyesToBreak}");
             rig.GetUp();
         }
 
@@ -220,14 +266,14 @@ namespace CedarRally
             string s = i == 0 ? "_L" : "_R";
             rig.LoseArm(i);
             Tear(new[] { "upperarm" + s, "forearm" + s, "hand" + s }, 60000);
-            Say(rig.Arms > 0 ? "ARM OFF" : "BOTH ARMS OFF");
+            Note(rig.Arms > 0 ? "ARM OFF" : "BOTH ARMS OFF");
         }
 
         void TearPanel()
         {
             panel.gone = true;
             Tear(new[] { "panel" }, 15000);
-            Say("SOLAR PANEL OFF, NO MORE REPAIRS");
+            Note("SOLAR PANEL OFF");
         }
 
         void Tear(string[] names, float mass)
@@ -245,11 +291,12 @@ namespace CedarRally
         void ComeApart()
         {
             Beaten = true;
-            Say("CAMBOT IS DOWN");
+            Note("CAMBOT IS DOWN");
             GetComponent<CamBotCrush>().enabled = false;
             armour.Strip(Middle("torso"), 25);
             armour.Flush();
             armour.enabled = false;
+            armour.HideJoints();
             eyeSkin.SetColor("_EmissionColor", Color.black);
             // He stops being posed first, so every part falls from where it is
             rig.enabled = false;
@@ -264,7 +311,7 @@ namespace CedarRally
                 if (wreck) wreck.linearVelocity = Vector3.ProjectOnPlane(Random.insideUnitSphere, Vector3.up) * 4;
             }
             names.Add("head");
-            foreach (var name in names) rig.Detach(name);
+            foreach (var name in names) { rig.Detach(name); armour.Forget(name); }
             Tore?.Invoke(Middle("torso"));
         }
 
@@ -299,10 +346,10 @@ namespace CedarRally
             if (pending <= 0 || Beaten) return;
             int plates = Mathf.Min(4, (int)(pending / PlateMomentum), (int)(armour.Total * MostRubbled) - rubbled);
             if (plates > 0) { armour.Strip(pendingAt, plates); rubbled += plates; pending = 0; }
-            if (rubble >= RubbleToKneel && Stagger(Random.Range(0, 2)))
+            if (rubble >= RubbleToKneel && Time.time >= canKneel && Stagger(Random.Range(0, 2)))
             {
                 rubble = 0;
-                Say("BUILDING DROPPED ON HIM");
+                Note("BUILDING DROPPED ON HIM");
             }
         }
 
@@ -319,9 +366,7 @@ namespace CedarRally
             if (Beaten) return;
             HurtAt = CountedAt = Time.time;
             armour.Strip(new Vector3(at.x, transform.position.y + 35, at.z), Mathf.CeilToInt(armour.Total * .15f));
-            foreach (var knee in knees) knee.health = Mathf.Min(knee.health, knee.most * .5f);
-            canKneel = Mathf.Min(canKneel, Time.time);
-            if (Stagger(Random.Range(0, 2))) Say("DISTRICT DROPPED ON HIM");
+            if (Stagger(Random.Range(0, 2))) Note("DISTRICT DROPPED ON HIM");
         }
     }
 

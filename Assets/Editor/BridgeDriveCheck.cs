@@ -5,8 +5,11 @@ using CedarRally;
 
 public static class BridgeDriveCheck
 {
+    static readonly System.Collections.Generic.List<string> failed = new System.Collections.Generic.List<string>();
+
     public static void Run()
     {
+        failed.Clear();
         EditorSceneManager.OpenScene(AlliantTower.EditorTools.DowntownSceneBuilder.ScenePath);
         var template = GameObject.Find("Rally Car Blue");
         foreach (var other in Object.FindObjectsByType<RallyCar>(FindObjectsSortMode.None))
@@ -67,6 +70,7 @@ public static class BridgeDriveCheck
                 }
         }
         finally { Physics.simulationMode = mode; }
+        if (failed.Count > 0) throw new System.Exception(failed.Count + " bridge trials failed: " + string.Join("; ", failed));
     }
 
     static void Trial(GameObject template, float speed, int sign, string avenue, Vector3 mark, Vector3 heading)
@@ -75,19 +79,19 @@ public static class BridgeDriveCheck
         var axis = heading.normalized * sign;
         var start = mark - 14*axis + Vector3.up * RallyCarSpawner.RideHeight;
         var castOrigin = new Vector3(start.x, Mathf.Max(start.y + 4f, mark.y + 6f), start.z);
-        var bestDist = float.MaxValue;
+        // the car stands on the highest road surface there, not the one buried under it
+        var bestY = float.MinValue;
         RaycastHit bestHit = default;
         foreach (var hit in Physics.RaycastAll(castOrigin, Vector3.down, 14f))
-            if (hit.collider.name.StartsWith("Roads"))
+            if (hit.collider.name.StartsWith("Roads") || hit.collider.name == "Landscape I-380 Asphalt")
             {
-                float d = Mathf.Abs(hit.point.y - mark.y);
-                if (d < bestDist)
+                if (Mathf.Abs(hit.point.y - mark.y) <= 1.5f && hit.point.y > bestY)
                 {
-                    bestDist = d;
+                    bestY = hit.point.y;
                     bestHit = hit;
                 }
             }
-        if (bestDist == float.MaxValue) throw new System.Exception(avenue + " missing starting surface");
+        if (bestY == float.MinValue) { failed.Add($"{avenue} speed={speed} dir={sign} missing starting surface"); Debug.Log("BridgeFail " + failed[failed.Count - 1]); return; }
         start.y = bestHit.point.y + RallyCarSpawner.RideHeight;
         // Start on the grade with the velocity tangent to the road.
         var up = graded ? bestHit.normal : Vector3.up;
@@ -117,6 +121,6 @@ public static class BridgeDriveCheck
         Debug.Log($"BridgeTrial {avenue} initial={speed} dir={sign} travel={distance:F2} minY={minY:F3} maxY={maxY:F3} airborneSteps={airborne}");
         Object.DestroyImmediate(go);
         float minLimit = avenue.StartsWith("I380-ramp-") ? mark.y - 2.2f : (graded ? mark.y - 1.1f : mark.y - .35f);
-        if(distance<30 || (graded && airborne>3) || minY<minLimit) throw new System.Exception(avenue + " bridge crossing failed");
+        if(distance<30 || (graded && airborne>3) || minY<minLimit) { failed.Add($"{avenue} speed={speed} dir={sign} travel={distance:F1} minY={minY:F2} (limit {minLimit:F2}) airborne={airborne}"); Debug.Log("BridgeFail " + failed[failed.Count - 1]); }
     }
 }

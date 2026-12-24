@@ -6,7 +6,7 @@ using UnityEngine.SceneManagement;
 
 namespace AlliantTower
 {
-    /// <summary>Left click sticks a charge on the building, F sets them off in the order placed. On foot it goes where the crosshair points. While flying, Space sets them off too, and R starts over in single player.</summary>
+    /// <summary>Left click sticks a charge on the building, F sets them off in the order placed. On foot and in a car it goes where the crosshair points. It sticks to anything solid: buildings, vehicles, roads. While flying, Space sets them off too, and R starts over in single player.</summary>
     [DefaultExecutionOrder(70)] // Read weapon selection after Weapons.Update.
     public class ChargePlacer : MonoBehaviour
     {
@@ -39,7 +39,7 @@ namespace AlliantTower
                 if (!owner || !owner.IsLocal || blocked) continue;
                 Process(owner, owner.Command, owner.Charges);
             }
-            if (!SessionManager.Online && !blocked && Flying && LocalPlayerInput.Restart)
+            if (!SessionManager.Online && !Match.Active && !Campaign.Active && !blocked && Flying && LocalPlayerInput.Restart)
                 SceneManager.LoadScene(SceneManager.GetActiveScene().name);
         }
 
@@ -47,6 +47,7 @@ namespace AlliantTower
         {
             charges.RemoveAll(c => !c);
             if (owner && (owner.Now == Player.State.Artillery || owner.Now == Player.State.Splatted || !owner.Loadout || owner.Loadout.IsHolstered)) return;
+            if (!Campaign.Owns(Weapon.Charges)) return;
             bool flying = owner ? owner.Flying : Flying;
             if (command.Fire && !command.Zoom && (!owner || owner.Loadout.Now == Weapon.Charges))
             {
@@ -55,7 +56,9 @@ namespace AlliantTower
                     var view = owner.GetComponent<PlayerCamera>();
                     Place(new Ray(view.Eye + view.Look * view.Reach, view.Look), charges, owner);
                 }
-                else if ((!owner || owner.IsLocal) && (flying || owner && owner.Now == Player.State.InCar))
+                else if (owner && owner.IsLocal && !flying && owner.Now == Player.State.InCar)
+                    Place(cam.ViewportPointToRay(new Vector3(.5f, .5f)), charges, owner);
+                else if ((!owner || owner.IsLocal) && flying)
                     Place(cam.ScreenPointToRay(command.Pointer), charges, owner);
             }
             if ((command.Detonate || flying && command.Jump) && !NetworkWeapons.Detonate()) Trigger(charges);
@@ -73,22 +76,46 @@ namespace AlliantTower
         internal void Place(Ray aim, List<Explosive> charges, Player owner)
         {
             if (NetworkWeapons.Request(false, aim)) return;
-            if (!Physics.Raycast(aim, out var hit, 1500f)) return;
-            if (hit.collider.TryGetComponent(out Piece piece)) { if (piece.Structure) structure = piece.Structure; }
-            else if (!hit.collider.GetComponent<BreakableBuilding>() && !hit.collider.GetComponent<Skywalk>() && !hit.collider.GetComponentInParent<RallyCar>()) return;
+            if (!Aimed(aim, owner, out var hit)) return;
+            if (hit.collider.TryGetComponent(out Piece piece) && piece.Structure) structure = piece.Structure;
             var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
             DestroyImmediate(go.GetComponent<Collider>());
             go.name = "Charge";
             go.GetComponent<MeshRenderer>().sharedMaterial = chargeMaterial;
             go.transform.SetPositionAndRotation(hit.point + hit.normal * .2f, Quaternion.LookRotation(hit.normal));
             go.transform.localScale = new Vector3(.9f, .9f, .4f);
-            go.transform.SetParent(hit.transform, true);                          // rides along if its piece comes loose
+            // Rides along if its piece comes loose. The box of a parked car is only lent to it, so there it waits for the car to be thrown.
+            if (!Lent(hit.collider)) go.transform.SetParent(hit.transform, true);
             var charge = go.AddComponent<Explosive>();
             charge.By = owner;
+            charge.Loose = Lent(hit.collider);
             charges.Add(charge);
             NetworkWeapons.TrackShot(go.transform, owner, true);
             foreach (var near in Physics.OverlapSphere(go.transform.position, charge.radius))
                 if (near.TryGetComponent(out BreakableBuilding building)) building.Prepare();   // so it is split by the time Space is pressed
+        }
+
+        const float OwnCar = 35;                                                  // degrees down from which he means the car he sits in
+        static readonly RaycastHit[] hits = new RaycastHit[256];
+
+        static bool Lent(Collider c) => c.transform.parent && (c.name == "ParkedCarCol" || c.name == "Pack3Col");
+
+        // The first solid thing in sight that a charge can stick to. CamBot shakes them off.
+        static bool Aimed(Ray aim, Player owner, out RaycastHit best)
+        {
+            best = default;
+            var own = owner && owner.Now == Player.State.InCar && aim.direction.y > -Mathf.Sin(OwnCar * Mathf.Deg2Rad) ? owner.Car : null;
+            int count = Physics.RaycastNonAlloc(aim, hits, 1500f, Player.World, QueryTriggerInteraction.Ignore);
+            float nearest = float.MaxValue;
+            for (int i = 0; i < count; i++)
+            {
+                var h = hits[i];
+                if (h.distance >= nearest || own && h.collider.transform.IsChildOf(own.transform)) continue;
+                nearest = h.distance;
+                best = h;
+            }
+            var c = best.collider;
+            return c && !c.GetComponentInParent<CamBotRig>() && !c.GetComponentInParent<PlayableArea>();
         }
 
         IEnumerator Blast(Explosive[] set)

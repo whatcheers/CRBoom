@@ -31,6 +31,9 @@ namespace CedarRally
             float t = i * Step;
             Vector3 next = from + speed * t + Vector3.down * (.5f * Gravity * t * t);
             bool contact = Physics.Linecast(at, next, out var hit, Player.World, QueryTriggerInteraction.Ignore);
+            // The walls round the map stop people, not shells
+            if (contact && hit.collider.name.EndsWith("collision boundary"))
+                contact = Physics.Linecast(hit.point + (next - at).normalized * 3, next, out hit, Player.World, QueryTriggerInteraction.Ignore);
             at = contact ? hit.point : next;
             return contact || at.y < -100;
         }

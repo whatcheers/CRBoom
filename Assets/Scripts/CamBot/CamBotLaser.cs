@@ -19,6 +19,7 @@ namespace CedarRally
         public static float PiecesPerStep = 14;
 
         public static float SawSpeed = 11f;                                       // m/s along a building
+        public static float FeintFor = 1.2f, FeintHalf = 4f;                      // s; m to each side: the burn on the ground short of the tree
 
         const float SawLeast = 3f, SawMost = 7f, SawPast = 4f;                    // s; s; m beyond each end
         const float Linger = .35f;                                                // s it burns on once it has you, so you can see what is left
@@ -41,6 +42,8 @@ namespace CedarRally
         public int Attacks { get; private set; }
         public int Burnt { get; private set; }
         public int PlayerHits { get; private set; }
+        /// <summary>The burn short of the tree has been seen through.</summary>
+        public bool Feinted { get; private set; }
         public Vector3 From { get; private set; }
         public Vector3 End { get; private set; }
         /// <summary>The middle of a piece as it goes.</summary>
@@ -58,7 +61,7 @@ namespace CedarRally
         Job job;
         Vector3 sawFrom, sawTo;
         float fireFor;
-        bool atTree;
+        bool atTree, feint;
         bool spent;                                                               // one shot for each time he goes down
         int step;
 
@@ -133,6 +136,21 @@ namespace CedarRally
             return true;
         }
 
+        /// <summary>He stops and burns the ground there for a moment, leaving the tree alone.</summary>
+        public bool Feint(Vector3 at)
+        {
+            if (Busy || State != Phase.Off || rig.Kneeling) return false;
+            job = Job.Saw;
+            atTree = false;
+            feint = true;
+            Vector3 side = Vector3.Cross(Vector3.up, Vector3.ProjectOnPlane(at - rig.Position, Vector3.up).normalized) * FeintHalf;
+            sawFrom = at - side;
+            sawTo = at + side;
+            fireFor = FeintFor;
+            rig.Hold = true;
+            return true;
+        }
+
         void Update()
         {
             Fade();
@@ -175,7 +193,7 @@ namespace CedarRally
             }
             else
             {
-                if (fired >= fireFor) { Stop(); return; }
+                if (fired >= fireFor) { if (feint) Feinted = true; Stop(); return; }
                 aim = job == Job.Saw ? Vector3.Lerp(sawFrom, sawTo, fired / fireFor) : Vector3.MoveTowards(aim, you, Chase * Time.deltaTime);
                 reach += Shoot * Time.deltaTime;
             }
@@ -203,13 +221,14 @@ namespace CedarRally
             step = 0;
             if (beam) { voice.clip = beam; voice.loop = true; voice.pitch = beam.name == "cambot-beam" ? 1 : 2.6f; voice.volume = 1; voice.Play(); }
             if (CameraShake.Instance) CameraShake.Instance.Shake(.5f, From, .5f);
-            Debug.Log($"CAMBOT laser fires at {(job == Job.Saw ? atTree ? "the tree" : "a building" : "the player")}");
+            Debug.Log($"CAMBOT laser fires at {(job == Job.Saw ? feint ? "the ground short of the tree" : atTree ? "the tree" : "a building" : "the player")}");
         }
 
         void Stop()
         {
-            rig.Watch = null;
-            if (Busy) { job = Job.None; atTree = false; rig.Hold = false; }
+            // Else it is on what he is throwing at. You, for a while, if you hit him
+            if (!CamBotRaid.Hold && (!CamBotThrow.Now || !CamBotThrow.Now.Busy)) rig.Watch = fight ? fight.Glance : null;
+            if (Busy) { job = Job.None; atTree = feint = false; rig.Hold = false; }
             if (State == Phase.Off) return;
             if (State == Phase.Firing) Debug.Log($"CAMBOT laser off, {Burnt} pieces burnt so far");
             State = Phase.Off;

@@ -107,6 +107,22 @@ namespace CedarRally
             return best;
         }
 
+        bool oneEngine;
+
+        /// <summary>One recording for the whole range, for a car that is not a rally car.</summary>
+        public void OneEngine(AudioClip clip)
+        {
+            if (!clip || !engine[0].source) return;
+            for (int i = 1; i < engine.Length; i++)
+            {
+                if (engine[i].source) Destroy(engine[i].source.gameObject);
+                engine[i] = default;
+            }
+            engine[0].source.clip = clip;
+            oneEngine = true;
+            for (int i = 0; i < engine.Length; i++) engineFallback[i] = 0;
+        }
+
         AudioSource StartLoop(AudioClip clip, string label, float fullWithin, out AudioLowPassFilter lpf)
         {
             lpf = null;
@@ -193,7 +209,7 @@ namespace CedarRally
             {
                 var layer = engine[i];
                 if (!layer.source) continue;
-                layer.source.pitch = Mathf.Clamp(smoothRpm / LoopFiles[i].rpm, 0.45f, 2.15f);
+                layer.source.pitch = oneEngine ? Mathf.Lerp(.9f, 1.6f, rpmNorm) : Mathf.Clamp(smoothRpm / LoopFiles[i].rpm, 0.45f, 2.15f);
                 layer.source.volume = masterEngine * Mathf.Sqrt(enginePower[i]);
                 layer.lpf.cutoffFrequency = lpfCutoff;
             }

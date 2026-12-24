@@ -6,3 +6,4 @@ Assets/Generated/Reduced/PerimeterMeshes.asset filter=lfs diff=lfs merge=lfs -te
 Assets/Generated/CasinoSite.asset filter=lfs diff=lfs merge=lfs -text
 Release/*.zip filter=lfs diff=lfs merge=lfs -text
 Release/*.exe filter=lfs diff=lfs merge=lfs -text
+Assets/Generated/I380/*.asset filter=lfs diff=lfs merge=lfs -text

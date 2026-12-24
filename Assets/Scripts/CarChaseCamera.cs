@@ -4,6 +4,7 @@ namespace CedarRally
 {
     /// <summary>
     /// Drive mode: the walk-through camera chases the car the player is in. Player switches it on and off. R resets the car upright.
+    /// The mouse looks around, the wheel moves the view in and out. It turns back behind the car a moment after the mouse is let go.
     /// Uses tight vertical tracking so jumps, crests, and landings convey real RBR weight and gravity.
     /// </summary>
     public class CarChaseCamera : MonoBehaviour
@@ -15,8 +16,41 @@ namespace CedarRally
         Vector3 lookAt;
         Vector3 smoothDir;
 
+        const float LookSpeed = 2.2f, LookBackAfter = 2.5f, LookBackSpeed = 3;    // degrees a mouse step as on foot; s; m/s the car must do
+        const float Nearest = .5f, Farthest = 4, WheelStep = .88f;                // zoom: shares of the usual distance
+        const float Lowest = 4, Highest = 80, UpMost = 55, Thick = .3f;           // degrees over the car, degrees up into the sky, m
+        /// <summary>How far the mouse has turned the view away from the usual one, in degrees: x round the car, y over it.</summary>
+        public Vector2 Turned { get; private set; }
+        /// <summary>The distance as a share of the usual one.</summary>
+        public float Zoom { get; private set; } = 1;
+        float zoomTo = 1, lookedAt = -99;
+        Vector3 basePos;                                                          // where the camera would be if the mouse had not moved
+        bool started;
+        static readonly RaycastHit[] behind = new RaycastHit[16];
+
+        /// <summary>Mouse and wheel, or a test in their place.</summary>
+        public void LookAround(Vector2 mouse, float wheel)
+        {
+            if (mouse != Vector2.zero)
+            {
+                float speed = LookSpeed * Mathf.Min(1, Mathf.Lerp(.4f, 1, Zoom));
+                Turned = new Vector2(Mathf.DeltaAngle(0, Turned.x + mouse.x * speed), Mathf.Clamp(Turned.y - mouse.y * speed, -90, 80));
+                lookedAt = Time.time;
+            }
+            if (wheel != 0) zoomTo = Mathf.Clamp(zoomTo * Mathf.Pow(WheelStep, wheel), Nearest, Farthest);
+        }
+
+        void Update()
+        {
+            var player = Player.Instance;
+            if (!car || !player || !player.keyboard || AlliantTower.GameMenu.Open || AlliantTower.GameHUD.BlocksGameplay) return;
+            LookAround(player.Command.LookDelta, Input.mouseScrollDelta.y);
+        }
+
         void OnEnable()
         {
+            Turned = Vector2.zero;
+            started = false;
             lookAt = Vector3.zero;
             smoothDir = Vector3.zero;
         }
@@ -48,13 +82,18 @@ namespace CedarRally
             bool snap = previousView != car.CameraViewIndex || previousLook != car.IsLookingAside;
             previousLook = car.IsLookingAside;
             previousView = car.CameraViewIndex;
+            Zoom = Mathf.Lerp(Zoom, zoomTo, 1 - Mathf.Exp(-12 * dt));
+            if (Time.time > lookedAt + LookBackAfter && rb.linearVelocity.sqrMagnitude > LookBackSpeed * LookBackSpeed)
+                Turned *= Mathf.Exp(-3 * dt);
             float yaw = !car.IsLookingAside ? 0f : car.LookAngle == 0f ? 180f : car.LookAngle * 90f;
             if (view != RbrControlsConfig.CameraView.Chase && view != RbrControlsConfig.CameraView.Swingman)
             {
                 Vector3 mount = view == RbrControlsConfig.CameraView.Bumper ? new Vector3(0, 0.24f, 2.35f)
                     : view == RbrControlsConfig.CameraView.Bonnet ? new Vector3(0, 0.86f, 0.95f)
                     : new Vector3(-0.32f, 0.94f, 0.18f);
-                cam.SetPositionAndRotation(t.position + t.rotation * mount, t.rotation * Quaternion.Euler(3f, yaw, 0f));
+                cam.SetPositionAndRotation(t.position + t.rotation * mount, t.rotation * Quaternion.Euler(Mathf.Clamp(3f + Turned.y, -80, 60), yaw + Turned.x, 0f));
+                if (lens) lens.fieldOfView *= Mathf.Clamp(Zoom, .35f, 1);
+                started = false;
                 return;
             }
 
@@ -81,22 +120,52 @@ namespace CedarRally
             if (view == RbrControlsConfig.CameraView.Swingman) lift += 3.5f;
             float dynDist = (cfg != null ? cfg.chaseDistance : distance) + Mathf.Clamp01(speed / 45f) * 1.1f;
             Vector3 want = t.position - direction * dynDist + Vector3.up * lift;
+            Vector3 aside = Vector3.zero;
+            if (Campaign.Load && Campaign.Load.gameObject == car.gameObject)      // past the tall package, or he sees nothing of the road
+            {
+                aside = Vector3.Cross(Vector3.up, direction) * 2.6f;
+                want += aside - direction * 2 + Vector3.up * .9f;
+            }
 
-            if (snap || car.IsLookingAside) cam.position = want;
-            Vector3 cur = cam.position;
+            if (!started) { basePos = cam.position; started = true; }
+            if (snap || car.IsLookingAside) basePos = want;
+            Vector3 cur = basePos;
             float horizAlpha = 1f - Mathf.Exp(-follow * 1.25f * dt);
             float vertAlpha = 1f - Mathf.Exp(-verticalFollow * dt);
 
-            cam.position = new Vector3(
+            basePos = new Vector3(
                 Mathf.Lerp(cur.x, want.x, horizAlpha),
                 Mathf.Lerp(cur.y, want.y, vertAlpha),
                 Mathf.Lerp(cur.z, want.z, horizAlpha));
 
-            Vector3 wantLook = t.position + Vector3.up * 0.95f + direction * 3.5f;
+            Vector3 wantLook = t.position + Vector3.up * 0.95f + direction * 3.5f + aside * .8f;
             lookAt = snap || car.IsLookingAside || lookAt == Vector3.zero
                 ? wantLook
                 : Vector3.Lerp(lookAt, wantLook, 1f - Mathf.Exp(-14f * dt));
-            cam.rotation = Quaternion.LookRotation(lookAt - cam.position);
+            var rotation = Quaternion.LookRotation(lookAt - basePos);
+
+            // The mouse and the wheel turn all that round the car
+            Vector3 middle = t.position + Vector3.up * .95f;
+            Vector3 off = Quaternion.AngleAxis(Turned.x, Vector3.up) * (basePos - middle);
+            rotation = Quaternion.AngleAxis(Turned.x, Vector3.up) * rotation;
+            float over = Mathf.Asin(Mathf.Clamp(off.y / Mathf.Max(off.magnitude, .01f), -1, 1)) * Mathf.Rad2Deg;
+            float wanted = over + Turned.y, to = Turned.y == 0 ? over : Mathf.Clamp(wanted, Mathf.Min(over, Lowest), Mathf.Max(over, Highest));
+            Vector3 right = Vector3.Cross(Vector3.up, new Vector3(-off.x, 0, -off.z)).normalized;
+            var tilt = Quaternion.AngleAxis(to - over, right);
+            off = tilt * off * Zoom;
+            rotation = Quaternion.AngleAxis(Mathf.Clamp(wanted - to, -UpMost, 0), right) * tilt * rotation;   // no lower than the road: from there it looks up
+            if (Turned.sqrMagnitude > 1 || Zoom > 1.05f) off = Free(middle, off);
+            cam.SetPositionAndRotation(middle + off, rotation);
+        }
+
+        // Short of a wall or the ground between the car and the view
+        Vector3 Free(Vector3 middle, Vector3 off)
+        {
+            float far = off.magnitude, free = far;
+            int count = Physics.SphereCastNonAlloc(middle, Thick, off / far, behind, far, Player.World, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+                if (behind[i].distance > 0 && behind[i].distance < free && !behind[i].rigidbody) free = behind[i].distance;
+            return off * (free / far);
         }
     }
 }

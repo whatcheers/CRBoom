@@ -22,9 +22,12 @@ namespace CedarRally
         /// <summary>Never hit by his own rocket, even while he flies and his body stands somewhere else.</summary>
         public Player Shooter { get; set; }
         float age, flown;
+        Vector3? firedFrom;
+        Vector3 Stands => Shooter && !Shooter.Flying ? Shooter.Position : transform.position;   // from the flying camera: where the rocket leaves
 
         void Start()
         {
+            firedFrom = Stands;
             var hiss = GameAudio.Source(gameObject);
             hiss.clip = GameAudio.Clip("rocket-flight");
             hiss.loop = true;
@@ -41,7 +44,7 @@ namespace CedarRally
             float step = Mathf.Lerp(startSpeed, topSpeed, age / secondsToTop) * dt;
             Vector3 way = transform.forward, nose = transform.position + way * Nose;
             Vector3 start = nose - way * Thickness;
-            bool solid = Physics.SphereCast(start, Thickness, way, out var hit, step + Thickness, Player.World, QueryTriggerInteraction.Ignore);
+            bool solid = Physics.SphereCast(start, Thickness, way, out var hit, step + Thickness, CamBotArmour.Shootable, QueryTriggerInteraction.Ignore);
             if (Player.Struck(start, way, solid ? hit.distance : step + Thickness, BodyReach, Shooter, out float person, out var victim))
             {
                 PracticeBot.RocketHit(victim, Shooter);
@@ -77,6 +80,7 @@ namespace CedarRally
             blast.hurt = hurt;
             blast.By = Shooter;
             blast.Way = transform.forward;
+            blast.From = firedFrom ?? Stands;                                     // it can go off before Start, right at the tube
             blast.Detonate(Owner);
             Destroy(gameObject);
         }

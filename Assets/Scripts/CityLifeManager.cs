@@ -17,7 +17,7 @@ namespace AlliantTower
     ///   - Dynamically converts any struck/blasted tree or prop into a real flying physics Rigidbody,
     ///     complete with pressurized fire-hydrant water geysers and foliage leaf bursts.
     /// </summary>
-    public class CityLifeManager : MonoBehaviour
+    public partial class CityLifeManager : MonoBehaviour
     {
         public static CityLifeManager Instance { get; private set; }
 
@@ -25,6 +25,7 @@ namespace AlliantTower
         const float TreeDrawDist = 1350f;
         const float TallPropDrawDist = 680f;   // streetlights, traffic mast arms
         const float SmallPropDrawDist = 270f;  // signs, hydrants, cabinets, benches, bollards
+        const float BannerDrawDist = 340f;     // district light-pole banners
         const int MaxActiveBroken = 72;
 
         // Legacy static FBX prop object prefixes to hide so there is zero overlap with real GIS props
@@ -50,13 +51,14 @@ namespace AlliantTower
         {
             public Vector3 Pos;
             public float YawRad;
-            public byte Kind;      // 0=Light, 1=Traffic, 2=Cabinet, 3=Sign, 4=Hydrant, 5=Bench, 6=Bollard
+            public byte Kind;      // 0=Light, 1=Traffic, 2=Cabinet, 3=Sign, 4=Hydrant, 5=Bench, 6=Bollard, 7=Trash/Planter, 8=Scooter, 9=Construction, 10=Cart
             public byte SubType;
             public byte Style;
             public bool Broken;
             public Matrix4x4 Matrix;
             public int MeshKey;    // index into propMeshes
             public int GlowKey;    // -1 or index into glowMeshes (lamps, R/G traffic lenses)
+            public sbyte BannerKey; // -1 or index into bannerMeshes (0..4 dual ornate, 5..9 single cobra)
             public bool Tall;
             public float HitRadius;
             public float HitHeight;
@@ -96,10 +98,17 @@ namespace AlliantTower
         // 22: Fire Hydrant
         // 23: Bench
         // 24: Bollard
+        // 25..27: Downtown Trash Can, Concrete Fluted Planter, Black Iron Flower Urn
+        // 28: Veo E-Scooter
+        // 29..31: Orange Delineator Cone, Pedestrian Barricade, Construction Barrel
+        // 32..34: GARBY (Gray), CURBY (Blue), YARDBY (Green) Rolling Carts
         Mesh[] propMeshes;
         Mesh[] signFaceMeshes; // separate UV-mapped sign face per subtype (0..11) for clean instancing
+        Mesh[] bannerMeshes;   // 0..4 dual ornate/bridge district banners, 5..9 single cobra banners
         Material propMetalMat;
         Material signFaceMat;
+        Material bannerMat;
+        Texture2D bannerAtlas;
 
         // Glow meshes (0=Downtown lamp globe, 1=Roadway cobra lens, 2=Residential bulb, 3=Bridge twin globes,
         //              4=Traffic NS Red, 5=Traffic NS Green, 6=Traffic EW Red, 7=Traffic EW Green, 8=Flasher amber)
@@ -116,7 +125,7 @@ namespace AlliantTower
         // One set for each way of drawing: seen with a shadow, seen past the reach of shadows, and out of view but throwing a shadow into it
         const int Passes = 3, ShadowOnly = 2;
         static readonly ShadowCastingMode[] PassShadows = { ShadowCastingMode.On, ShadowCastingMode.Off, ShadowCastingMode.ShadowsOnly };
-        List<int>[][] treeBuckets, propBuckets, glowBuckets;
+        List<int>[][] treeBuckets, propBuckets, glowBuckets, bannerBuckets;
 
         ParticleSystem leafPS;
         Material particleMat;
@@ -316,6 +325,7 @@ namespace AlliantTower
                         var pos = new Vector3(x, y, z);
                         int meshKey = ResolvePropMeshKey(kind, sub);
                         int glowKey = ResolveGlowKey(kind, sub, yaw);
+                        sbyte bannerKey = ResolveBannerKey(kind, sub, pos);
                         bool tall = (kind == 0 || kind == 1);
                         float hr = kind == 2 ? 0.85f : kind == 5 ? 1.0f : 0.55f;
                         float hh = kind == 0 ? 7.5f : kind == 1 ? 7.5f : kind == 3 ? 2.8f : kind == 2 ? 1.6f : 1.0f;
@@ -331,6 +341,7 @@ namespace AlliantTower
                             Matrix = Matrix4x4.TRS(pos, Quaternion.Euler(0f, yaw * Mathf.Rad2Deg, 0f), Vector3.one),
                             MeshKey = meshKey,
                             GlowKey = glowKey,
+                            BannerKey = bannerKey,
                             Tall = tall,
                             HitRadius = hr,
                             HitHeight = hh,
@@ -343,8 +354,10 @@ namespace AlliantTower
                 }
             }
 
+            int basePropCount = props.Length;
+            int flavorCount = GeneratePack1FlavorProps();
             dataLoaded = trees.Length > 0 || props.Length > 0;
-            Debug.Log($"[CityLife] Loaded {trees.Length} real-life Cedar Rapids trees & {props.Length} GIS street props across {allCells.Count} spatial cells.");
+            Debug.Log($"[CityLife] Loaded {trees.Length} real-life Cedar Rapids trees & {basePropCount} GIS street props + {flavorCount} Pack 1 flavor props ({props.Length} total) across {allCells.Count} spatial cells.");
         }
 
         static Vector4 ComputeTreeTint(byte arch, byte seed)
@@ -371,6 +384,10 @@ namespace AlliantTower
                 case 3: return 10 + Mathf.Clamp(sub, 0, 11);         // 10..21 MUTCD Signs
                 case 4: return 22;                                   // Fire Hydrant
                 case 5: return 23;                                   // Bench
+                case 7: return 25 + Mathf.Clamp(sub, 0, 2);          // 25..27 Trash Can / Planters
+                case 8: return 28;                                   // 28 Veo E-Scooter
+                case 9: return 29 + Mathf.Clamp(sub, 0, 2);          // 29..31 Construction Kit
+                case 10: return 32 + Mathf.Clamp(sub, 0, 2);         // 32..34 GARBY / CURBY / YARDBY
                 default: return 24;                                  // Bollard
             }
         }
@@ -472,11 +489,13 @@ namespace AlliantTower
                 foreach (var list in treeBuckets[pass]) list.Clear();
                 foreach (var list in propBuckets[pass]) list.Clear();
                 foreach (var list in glowBuckets[pass]) list.Clear();
+                foreach (var list in bannerBuckets[pass]) list.Clear();
             }
 
             float treeSq = TreeDrawDist * TreeDrawDist;
             float tallSq = TallPropDrawDist * TallPropDrawDist;
             float smallSq = SmallPropDrawDist * SmallPropDrawDist;
+            float bannerSq = BannerDrawDist * BannerDrawDist;
             var sun = RenderSettings.sun;
             float shadowReach = sun && sun.shadows != LightShadows.None && QualitySettings.shadows != ShadowQuality.Disable ? QualitySettings.shadowDistance : 0;
             Vector3 light = sun ? sun.transform.forward : Vector3.down;
@@ -505,6 +524,7 @@ namespace AlliantTower
                 if (dSq <= tallSq)
                 {
                     bool drawSmall = dSq <= smallSq;
+                    bool drawBanner = dSq <= bannerSq;
                     var cProps = cell.Props;
                     for (int i = 0; i < cProps.Count; i++)
                     {
@@ -514,11 +534,12 @@ namespace AlliantTower
                         if (!p.Tall && !drawSmall) continue;
                         propBuckets[pass][p.MeshKey].Add(idx);
                         if (p.GlowKey >= 0) glowBuckets[pass][p.GlowKey].Add(idx);
+                        if (p.BannerKey >= 0 && drawBanner) bannerBuckets[pass][p.BannerKey].Add(idx);
                     }
                 }
             }
 
-            for (int pass = 0; pass < Passes; pass++) DrawCity(treeBuckets[pass], propBuckets[pass], glowBuckets[pass], PassShadows[pass]);
+            for (int pass = 0; pass < Passes; pass++) DrawCity(treeBuckets[pass], propBuckets[pass], glowBuckets[pass], bannerBuckets[pass], PassShadows[pass]);
         }
 
         // The box and the ground its shadow can fall on
@@ -531,7 +552,7 @@ namespace AlliantTower
             return b;
         }
 
-        void DrawCity(List<int>[] treeSets, List<int>[] propSets, List<int>[] glowSets, ShadowCastingMode shadows)
+        void DrawCity(List<int>[] treeSets, List<int>[] propSets, List<int>[] glowSets, List<int>[] bannerSets, ShadowCastingMode shadows)
         {
             // Draw instanced trees (trunk + vertex-AO tinted foliage)
             for (int a = 0; a < 4; a++)
@@ -596,6 +617,85 @@ namespace AlliantTower
                     Graphics.DrawMeshInstanced(mesh, 0, gm, matBuf, batch, null, shadows);
                 }
             }
+
+            // Draw district light-pole banners
+            if (bannerMat)
+            {
+                for (int b = 0; b < bannerSets.Length; b++)
+                {
+                    var list = bannerSets[b];
+                    int n = list.Count;
+                    if (n == 0) continue;
+                    Mesh bm = bannerMeshes[b];
+                    if (!bm) continue;
+                    for (int start = 0; start < n; start += 1023)
+                    {
+                        int batch = Mathf.Min(1023, n - start);
+                        for (int j = 0; j < batch; j++) matBuf[j] = props[list[start + j]].Matrix;
+                        Graphics.DrawMeshInstanced(bm, 0, bannerMat, matBuf, batch, null, shadows);
+                    }
+                }
+            }
+        }
+
+        readonly Dictionary<Mesh, Vector3[]> edges = new Dictionary<Mesh, Vector3[]>();
+
+        // The edges of a street light or signal, two points each
+        Vector3[] Edges(Mesh mesh)
+        {
+            if (edges.TryGetValue(mesh, out var found)) return found;
+            var v = mesh.vertices;
+            var t = mesh.triangles;
+            var list = new List<Vector3>();
+            for (int i = 0; i < t.Length; i += 3)
+                for (int k = 0; k < 3; k++) { list.Add(v[t[i + k]]); list.Add(v[t[i + (k + 1) % 3]]); }
+            return edges[mesh] = list.ToArray();
+        }
+
+        /// <summary>Whether a standing street light or signal, its arm included, reaches into this box.</summary>
+        public bool Touches(Vector3 middle, Quaternion turn, Vector3 half, out Vector3 at)
+        {
+            at = default;
+            if (!dataLoaded) return false;
+            const float reach = 9;                                                // m: the longest arm
+            var toBox = Matrix4x4.TRS(middle, turn, Vector3.one).inverse;
+            for (int cx = Mathf.FloorToInt((middle.x - reach) / CellSize); cx <= Mathf.FloorToInt((middle.x + reach) / CellSize); cx++)
+                for (int cz = Mathf.FloorToInt((middle.z - reach) / CellSize); cz <= Mathf.FloorToInt((middle.z + reach) / CellSize); cz++)
+                {
+                    if (!cells.TryGetValue(CellKey(cx, cz), out var cell)) continue;
+                    foreach (int idx in cell.Props)
+                    {
+                        ref var p = ref props[idx];
+                        if (p.Broken || !p.Tall) continue;
+                        float dx = p.Pos.x - middle.x, dz = p.Pos.z - middle.z;
+                        if (dx * dx + dz * dz > reach * reach) continue;
+                        var m = toBox * p.Matrix;
+                        var e = Edges(propMeshes[p.MeshKey]);
+                        for (int i = 0; i < e.Length; i += 2)
+                        {
+                            Vector3 a = m.MultiplyPoint3x4(e[i]), b = m.MultiplyPoint3x4(e[i + 1]);
+                            if (!Crosses(a, b, half)) continue;
+                            at = p.Matrix.MultiplyPoint3x4((e[i] + e[i + 1]) / 2);
+                            return true;
+                        }
+                    }
+                }
+            return false;
+        }
+
+        static bool Crosses(Vector3 a, Vector3 b, Vector3 half)
+        {
+            float from = 0, to = 1;
+            for (int k = 0; k < 3; k++)
+            {
+                float d = b[k] - a[k];
+                if (Mathf.Abs(d) < 1e-6f) { if (Mathf.Abs(a[k]) > half[k]) return false; continue; }
+                float s = (-half[k] - a[k]) / d, t = (half[k] - a[k]) / d;
+                from = Mathf.Max(from, Mathf.Min(s, t));
+                to = Mathf.Min(to, Mathf.Max(s, t));
+                if (from > to) return false;
+            }
+            return true;
         }
 
         // =========================================================================
@@ -639,6 +739,7 @@ namespace AlliantTower
                         if (dx * dx + dz * dz > hitR * hitR) continue;
 
                         BreakProp(idx, vel * 1.15f + Vector3.up * Mathf.Clamp(speed * 0.22f, 2f, 6.5f));
+                        if (p.Tall && Campaign.Load && Campaign.Load.gameObject == car.gameObject) Campaign.Load.Knock(p.Pos);
                         Vector3 dir = new Vector3(vel.x, 0f, vel.z).normalized;
                         rb.linearVelocity -= dir * Mathf.Min(p.SpeedCost, speed * 0.45f);
                         if (CameraShake.Instance) CameraShake.Instance.Shake(Mathf.Clamp(p.SpeedCost * 0.08f, 0.06f, 0.28f), p.Pos);
@@ -683,6 +784,9 @@ namespace AlliantTower
         public void Blast(Vector3 center, float radius, float pushSpeed, bool summit = false)
         {
             if (SessionManager.IsReplica) return;
+            if (ParkedCarManager.Instance) ParkedCarManager.Instance.Blast(center, radius, pushSpeed);
+            if (Pack3FlavorManager.Instance) Pack3FlavorManager.Instance.Blast(center, radius, pushSpeed);
+            CedarRally.YardProps.Blast(center, radius, pushSpeed);
             if (!dataLoaded) return;
             float reach = radius * 1.45f;
             float reachSq = reach * reach;
@@ -802,6 +906,10 @@ namespace AlliantTower
 
             // Fire Hydrant broken -> erupt a real 12 m pressurized water geyser!
             if (!summit && p.Kind == 4) SpawnHydrantGeyser(p.Pos);
+            else if (p.Kind == 7 && p.SubType >= 1)
+                EmitLeaves(p.Pos + Vector3.up * 0.72f, 0.55f, new Vector4(0.95f, 1.05f, 0.85f, 1f), 14);
+            else if ((p.Kind == 7 && p.SubType == 0) || p.Kind == 10)
+                EmitPack1CartBurst(p.Pos, p.Kind, p.SubType);
 
             var go = new GameObject("BrokenProp");
             go.transform.SetPositionAndRotation(p.Pos, Quaternion.Euler(0f, p.YawRad * Mathf.Rad2Deg, 0f));
@@ -815,15 +923,52 @@ namespace AlliantTower
                 face.AddComponent<MeshFilter>().sharedMesh = signFaceMeshes[Mathf.Clamp(p.SubType, 0, 11)];
                 face.AddComponent<MeshRenderer>().sharedMaterial = signFaceMat;
             }
+            if (p.BannerKey >= 0 && bannerMat != null && bannerMeshes != null && p.BannerKey < bannerMeshes.Length)
+            {
+                var ban = new GameObject("Banner");
+                ban.transform.SetParent(go.transform, false);
+                ban.AddComponent<MeshFilter>().sharedMesh = bannerMeshes[p.BannerKey];
+                ban.AddComponent<MeshRenderer>().sharedMaterial = bannerMat;
+            }
 
             var col = go.AddComponent<BoxCollider>();
             col.center = new Vector3(0f, p.HitHeight * 0.5f, 0f);
             col.size = new Vector3(p.HitRadius * 0.9f, p.HitHeight, p.HitRadius * 0.9f);
 
             var rb = go.AddComponent<Rigidbody>();
-            rb.mass = p.Tall ? 180f : 35f;
-            rb.linearVelocity = launchVel;
-            rb.angularVelocity = Vector3.Cross(Vector3.up, launchVel.normalized) * 5.5f + UnityEngine.Random.insideUnitSphere * 3.5f;
+            float mass = p.Tall ? 180f : 35f;
+            float tumble = 5.5f;
+            float randSpin = 3.5f;
+            Vector3 vel = launchVel;
+            if (p.Kind == 8)
+            {
+                mass = 14f;
+                vel = launchVel * 1.25f + Vector3.up * 1.8f;
+                tumble = 8.5f;
+                randSpin = 5.2f;
+            }
+            else if (p.Kind == 9)
+            {
+                mass = p.SubType == 0 ? 8f : p.SubType == 2 ? 12f : 18f;
+                if (p.SubType == 0 || p.SubType == 2) vel = launchVel * 1.3f + Vector3.up * 2.2f;
+                tumble = 9.0f;
+                randSpin = 5.5f;
+            }
+            else if (p.Kind == 10)
+            {
+                mass = 15f;
+                vel = launchVel * 1.15f;
+                tumble = 7.0f;
+                randSpin = 4.5f;
+            }
+            else if (p.Kind == 7)
+            {
+                mass = p.SubType == 0 ? 28f : 58f;
+            }
+            rb.mass = mass;
+            rb.linearVelocity = vel;
+            Vector3 axisDir = vel.sqrMagnitude > 1e-4f ? vel.normalized : Vector3.forward;
+            rb.angularVelocity = Vector3.Cross(Vector3.up, axisDir) * tumble + UnityEngine.Random.insideUnitSphere * randSpin;
 
             EnqueueBroken(go, 24f);
             StructuralReplication.City(idx, false, go);
@@ -1003,15 +1148,18 @@ namespace AlliantTower
             treeCanopyMeshes = new Mesh[4];
             BuildTreeArchetypes();
 
-            // Build 25 street prop meshes + 12 MUTCD sign face meshes + 8 glow meshes
-            propMeshes = new Mesh[25];
+            // Build 35 street prop meshes (25 GIS + 10 Pack 1 flavor) + 12 MUTCD sign face meshes + 8 glow meshes + 10 banner meshes
+            propMeshes = new Mesh[35];
             signFaceMeshes = new Mesh[12];
             glowMeshes = new Mesh[8];
+            bannerMeshes = new Mesh[10];
             BuildPropMeshes();
+            InitFlavorMaterialsAndMeshes(instShader);
 
             treeBuckets = NewSets(4);
             propBuckets = NewSets(propMeshes.Length);
             glowBuckets = NewSets(7);
+            bannerBuckets = NewSets(bannerMeshes.Length);
         }
 
         static List<int>[][] NewSets(int kinds)
@@ -1510,13 +1658,13 @@ namespace AlliantTower
                 signFaceMeshes[sub] = BuildSignPlateMesh(sub);
             }
 
-            // ---- 22: Cedar Rapids Fire Hydrant (red cast-iron barrel + silver bonnet & nozzle caps)
+            // ---- 22: Cedar Rapids Fire Hydrant (forest-green cast-iron barrel + silver bonnet & nozzle caps)
             {
                 var mb = new MB();
-                Color hydRed = new Color(0.78f, 0.12f, 0.10f);
-                Color hydDark = new Color(0.58f, 0.08f, 0.07f);
-                mb.AddCyl(new Vector3(0, -0.10f, 0), new Vector3(0, 0.10f, 0), 0.21f, 0.19f, 8, hydDark, hydRed);
-                mb.AddCyl(new Vector3(0, 0.10f, 0), new Vector3(0, 0.68f, 0), 0.145f, 0.135f, 8, hydRed, hydRed);
+                Color hydGreen = new Color(0.14f, 0.42f, 0.22f);
+                Color hydDark  = new Color(0.09f, 0.28f, 0.14f);
+                mb.AddCyl(new Vector3(0, -0.10f, 0), new Vector3(0, 0.10f, 0), 0.21f, 0.19f, 8, hydDark, hydGreen);
+                mb.AddCyl(new Vector3(0, 0.10f, 0), new Vector3(0, 0.68f, 0), 0.145f, 0.135f, 8, hydGreen, hydGreen);
                 mb.AddCyl(new Vector3(0, 0.68f, 0), new Vector3(0, 0.82f, 0), 0.165f, 0.08f, 8, galvSteel, galvSteel); // silver bonnet
                 mb.AddCyl(new Vector3(0, 0.82f, 0), new Vector3(0, 0.90f, 0), 0.045f, 0.04f, 5, galvSteel, galvDark);   // pentagon nut
                 // Side hose nozzles + front steamer nozzle

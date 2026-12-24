@@ -17,6 +17,12 @@ Every clip in the first table is a real recording released under [CC0](https://c
 | metal-2.wav, metal-3.wav, metal-4.wav | [Metal foley for car crash](https://freesound.org/s/675475/) | craigsmith |
 | step-1.wav to step-6.wav | [Footsteps stone + sneaker](https://freesound.org/s/677069/) | xkeril |
 | rocket-launch.ogg, rocket-flight.wav | [M142 HIMARS Rocket Launch 8](https://freesound.org/s/854476/), recorded at a training range, pitched up | qubodup |
+| campaign-ambulance-siren.wav | [SS2000_wail_seamless](https://freesound.org/people/ThePeasantJoe/sounds/800708/), looped | ThePeasantJoe |
+| campaign-package-creak.wav | [hamp rope creaks](https://freesound.org/people/6polnic/sounds/231438/), made louder | 6polnic |
+| campaign-jeep-idle.wav | [G15-10-Jeep Rumbling Idle](https://freesound.org/people/craigsmith/sounds/438105/), looped | craigsmith |
+| campaign-radio-click.wav | [Walkie-talkie end of transmission](https://freesound.org/people/LukaCafuka/sounds/760245/) | LukaCafuka |
+| campaign-radio-static.wav | [Radio Static](https://freesound.org/people/JovianSounds/sounds/524204/), looped | JovianSounds |
+| campaign-launcher-click.wav | [Empty Weapon Dry Fire](https://freesound.org/people/Qvantor/sounds/881271/) | Qvantor |
 
 knocked-over.ogg is Hillary Clinton's "I'm just chilling in Cedar Rapids" Vine (2015), cut from [this upload](https://www.youtube.com/watch?v=Kf-Wo58yawQ). It is not from Freesound and not covered by the CC0 statement above.
 

@@ -56,7 +56,7 @@ namespace CedarRally
         readonly HashSet<Piece> queued = new HashSet<Piece>();
         readonly Dictionary<BreakableBuilding, float> nextHit = new Dictionary<BreakableBuilding, float>();
         readonly List<Ahead> ahead = new List<Ahead>();
-        readonly List<Vector4> footfalls = new List<Vector4>(8); // where, and radius in w
+        readonly List<Vector4> footfalls = new List<Vector4>(8), strikes = new List<Vector4>(8); // where, and radius in w
         readonly BreakableBuilding[] preparing = new BreakableBuilding[MostPreparing];
         readonly float[] since = new float[MostPreparing];
         CamBotRig rig;
@@ -70,11 +70,12 @@ namespace CedarRally
             rig = GetComponent<CamBotRig>();
         }
 
-        void OnEnable() { rig.Footfall += OnFootfall; }
+        void OnEnable() { rig.Footfall += OnFootfall; rig.Struck += OnStruck; }
 
         void OnDisable()
         {
             rig.Footfall -= OnFootfall;
+            rig.Struck -= OnStruck;
             Forget();
         }
 
@@ -86,10 +87,12 @@ namespace CedarRally
             queued.Clear();
             nextHit.Clear();
             footfalls.Clear();
+            strikes.Clear();
         }
 
         // Only noted here: the work waits for the physics step
         void OnFootfall(Vector3 at, float radius) => footfalls.Add(new Vector4(at.x, at.y, at.z, radius));
+        void OnStruck(Vector3 at, float radius) => strikes.Add(new Vector4(at.x, at.y, at.z, radius));
 
         void FixedUpdate()
         {
@@ -104,7 +107,9 @@ namespace CedarRally
             if (list != null)
                 for (int i = 0; i < list.Count; i++) Sweep(list[i]);
             for (int i = 0; i < footfalls.Count; i++) Step(footfalls[i], footfalls[i].w);
+            for (int i = 0; i < strikes.Count; i++) Smashed(strikes[i], strikes[i].w);
             footfalls.Clear();
+            strikes.Clear();
             BreakQueued();
         }
 
@@ -194,6 +199,14 @@ namespace CedarRally
                 Broken++; done++; Broke?.Invoke(middle);
                 if (of) took[of] = Took(of) + 1;
             }
+        }
+
+        // His hands come down
+        void Smashed(Vector3 at, float radius)
+        {
+            int count = Physics.OverlapSphereNonAlloc(at, radius, near, Player.World, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++) Meet(near[i], at, radius, Vector3.zero);
+            Step(at, radius);
         }
 
         void Step(Vector3 at, float radius)

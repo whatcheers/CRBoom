@@ -13,7 +13,7 @@ namespace AlliantTower
     ///   - Top-right live Cedar Rapids GIS minimap (M toggles full map + click-to-teleport fast travel)
     ///   - Bottom-right contextual weapon loadout (RPG-7 / C4) OR Rally Car speedometer/tachometer/gear cluster
     ///   - Center dynamic reticle (RPG zoom-responsive reticle + C4 bracket reticle) & sleek keycap prompts
-    ///   - Bottom-left compact control hints (H expands full keybind sheet, F1 toggles HUD visibility)
+    ///   - Bottom-left compact control hints (H expands full keybind sheet, F9 toggles HUD visibility)
     /// Auto-creates itself on scene load via RuntimeInitializeOnLoadMethod.
     /// </summary>
     public partial class GameHUD : MonoBehaviour
@@ -23,7 +23,7 @@ namespace AlliantTower
         public static bool UseMph { get; set; } = true;
         public static bool MapOpen { get; set; }
         public static bool HelpOpen { get; set; }
-        public static bool BlocksGameplay => MapOpen || DevWheel.Open || MatchOverview.Active;
+        public static bool BlocksGameplay => MapOpen || DevWheel.Open || MatchOverview.Active || Campaign.Watching;
 
         // Bounds of the source GIS texture, including the area beyond the reduced scene.
         const float TileH = 804.672f;
@@ -53,14 +53,14 @@ namespace AlliantTower
         {
             new Landmark("Alliant Tower",            "Downtown",      -20f,   -25f, 320f),
             new Landmark("Mays Island / Vets Mem.",  "Downtown",     -175f,  -145f, 195f),
-            new Landmark("Quaker Oats Plant",        "Downtown N",    195f,   420f, 330f),
-            new Landmark("Mercy Medical Center",     "MedQuarter",    952f,  -390f, 310f),
-            new Landmark("St. Luke's Hospital",      "MedQuarter",   1059f,   740f, 225f),
+            new Landmark("Quaker Oats Plant",        "Downtown N",    -225f,   402f, 139f),
+            new Landmark("Mercy Medical Center",     "MedQuarter",    1120f,   177f, 141f),
+            new Landmark("St. Luke's Hospital",      "MedQuarter",   676f,   760f, 305f),
             new Landmark("Wellington Heights",       "East Side",    1580f,   120f,  45f),
             new Landmark("I-380 South Overpass",     "I-380",        -218f, -1300f,   0f),
-            new Landmark("African American Museum",  "Czech Village", 635f, -1195f, 315f),
+            new Landmark("African American Museum",  "NewBo", 652f,  -888f,  46f),
             new Landmark("Czech & Slovak Museum",    "Czech Village", 615f, -1210f, 225f),
-            new Landmark("St. Ludmila Church",       "SW Side",      -515f, -1875f,  35f),
+            new Landmark("St. Ludmila Church",       "SW Side",      288f, -2186f,   0f),
             new Landmark("Kernels Vets Stadium",     "Southwest",   -1567f,  -992f, 320f),
             new Landmark("ImOn Ice / Kingston",      "Southwest",   -1715f, -1225f, 350f),
             new Landmark("Roosevelt School",         "West Side",   -1820f,  -175f, 350f),
@@ -120,7 +120,7 @@ namespace AlliantTower
 
         void Update()
         {
-            if (Input.GetKeyDown(KeyCode.F1) && !DevWheel.Open) HudVisible = !HudVisible;
+            if (Input.GetKeyDown(KeyCode.F9) && !DevWheel.Open) HudVisible = !HudVisible;
             if (Input.GetKeyDown(KeyCode.H) && !GameMenu.Open && !DevWheel.Open) HelpOpen = !HelpOpen;
             if (Input.GetKeyDown(KeyCode.M) && !GameMenu.Open && !DevWheel.Open)
             {
@@ -226,12 +226,16 @@ namespace AlliantTower
             if (player && player.Now == Player.State.Artillery)
             {
                 DrawGun(sw, sh, player.Gun, cam);
+                if (Campaign.Active) DrawCampaign(sw, sh, player, cam);
                 if (HelpOpen) DrawHelpModal(sw, sh);
                 return;
             }
             DrawLaunchCard(player);
             DrawRun();
-            if (CamBotRaid.Active) DrawCamBot(sw, sh, cam); else DrawMatch(sw, sh, player, cam);
+            if (CamBotRaid.Active && !Campaign.Watching) DrawCamBot(sw, sh, cam);
+            if (Campaign.Active) DrawCampaign(sw, sh, player, cam);
+            else if (!CamBotRaid.Active) DrawMatch(sw, sh, player, cam);
+            if (Campaign.Loading || Campaign.Watching || Campaign.Result != null) return;
             DrawMinimap(sw, refPos, refYaw, player);
 
             if (driving) DrawDrivingCluster(sw, sh, player.Car, placer);
@@ -473,6 +477,7 @@ namespace AlliantTower
                     if (sp.HasValue) DrawTinted(new Rect(sp.Value.x - 4f, sp.Value.y - 4f, 8f, 8f), circleTex, ColRed);
                 }
 
+                DrawRoute(toScreen, 3f);
                 MultiplayerHUD.Map(mapRect, view, false);
                 // Player rotated arrow
                 var pSp = toScreen(pos.x, pos.z);
@@ -505,7 +510,7 @@ namespace AlliantTower
             {
                 var status = new Rect(x0, y0, totalW, cardH);
                 DrawPanel(status, ColGlassDark, ColAmber);
-                GUI.Label(status, climbing ? "CLIMBING" : "WEAPON HOLSTERED", sCenterBold);
+                GUI.Label(status, climbing ? "CLIMBING" : Campaign.Active ? "CROWBAR" : "WEAPON HOLSTERED", sCenterBold);
                 return;
             }
 
@@ -525,6 +530,20 @@ namespace AlliantTower
             if (usingRockets) DrawRect(new Rect(r1.x, r1.y, r1.width, 3f), ColAmber);
             DrawKeycap(new Rect(r1.x + 8f, r1.y + 9f, 18f, 18f), "1", usingRockets);
             GUI.Label(new Rect(r1.x + 32f, r1.y + 8f, r1.width - 38f, 20f), "RPG-7", sBold);
+            if (Campaign.Active && Campaign.Endless) GUI.Label(new Rect(r1.x + 32f, r1.y + 7f, r1.width - 42f, 22f), "<size=22>\u221E</size>", sBoldRight);
+            else if (Campaign.Active && Campaign.HasLauncher)
+            {
+                // Three slots, and a number for what does not fit
+                int spare = Campaign.Rockets - Campaign.FullRockets;
+                float left = r1.xMax - 10f - Campaign.FullRockets * 10f;
+                for (int i = 0; i < Campaign.FullRockets; i++)
+                {
+                    var slot = new Rect(left + i * 10f, r1.y + 10f, 7f, 15f);
+                    DrawRect(slot, i < Campaign.Rockets ? ColAmber : new Color(1, 1, 1, .3f));
+                    if (i >= Campaign.Rockets) DrawRect(new Rect(slot.x + 1f, slot.y + 1f, slot.width - 2f, slot.height - 2f), new Color(0.11f, 0.13f, 0.18f, 1f));
+                }
+                if (spare > 0) GUI.Label(new Rect(r1.x + 32f, r1.y + 7f, left - r1.x - 36f, 22f), $"+{spare}", sBoldRight);
+            }
 
             if (weapons && !weapons.Loaded)
             {
@@ -536,7 +555,7 @@ namespace AlliantTower
             else
             {
                 GUI.Label(new Rect(r1.x + 8f, r1.y + 36f, r1.width - 16f, 18f),
-                    usingRockets ? "<color=#52DB75>● READY</color>" : "<color=#9FB0C7>STANDBY</color>", sSmall);
+                    Campaign.Active && !Campaign.HasLauncher ? "<color=#9FB0C7>NONE</color>" : Campaign.Active && !Campaign.Endless && Campaign.Rockets == 0 ? "<color=#F25C54>EMPTY</color>" : usingRockets ? "<color=#52DB75>● READY</color>" : "<color=#9FB0C7>STANDBY</color>", sSmall);
             }
 
             // Card 2: C4 Charges
@@ -544,7 +563,7 @@ namespace AlliantTower
             DrawPanel(r2, !usingRockets ? new Color(0.11f, 0.13f, 0.18f, 0.92f) : ColGlass, !usingRockets ? ColAmber : ColBorder);
             if (!usingRockets) DrawRect(new Rect(r2.x, r2.y, r2.width, 3f), ColAmber);
             DrawKeycap(new Rect(r2.x + 8f, r2.y + 9f, 18f, 18f), "2", !usingRockets);
-            GUI.Label(new Rect(r2.x + 32f, r2.y + 8f, r2.width - 38f, 20f), "C4 CHARGES", sBold);
+            GUI.Label(new Rect(r2.x + 32f, r2.y + 8f, r2.width - 38f, 20f), Campaign.Active && Campaign.C5 ? "C5 CHARGES" : "C4 CHARGES", sBold);
             GUI.Label(new Rect(r2.x + 8f, r2.y + 36f, r2.width - 16f, 18f),
                 armed > 0 ? $"<color=#FF6B2B>● {armed} ARMED</color>" : "<color=#9FB0C7>0 ARMED</color>", sSmall);
         }
@@ -567,7 +586,7 @@ namespace AlliantTower
             }
 
             // Car title + drivetrain
-            string carTitle = car.physics != null && !string.IsNullOrEmpty(car.physics.carName) ? car.physics.carName : car.name;
+            string carTitle = car.label != null ? car.label : car.physics != null && !string.IsNullOrEmpty(car.physics.carName) ? car.physics.carName : car.name;
             if (carTitle.Length > 28) carTitle = carTitle.Substring(0, 27) + "…";
             GUI.Label(new Rect(r.x + 12f, r.y + 8f, r.width - 66f, 16f), carTitle, sSmall);
             var shifting = car.controls != null ? car.controls.shiftMode : RbrControlsConfig.ShiftMode.Auto;
@@ -668,6 +687,11 @@ namespace AlliantTower
                 return;
             }
 
+            if (player.Now == Player.State.InCar && Campaign.Owns(Weapon.Charges))
+            {
+                DrawRect(new Rect(cx - 2f, cy - 2f, 4f, 4f), new Color(0, 0, 0, 0.5f));   // where a click plants a charge
+                DrawRect(new Rect(cx - 1f, cy - 1f, 2f, 2f), new Color(1f, 1f, 1f, 0.8f));
+            }
             if (!player.Aiming) return;
 
             if (player.Gun && player.Gun.InReach)
@@ -678,55 +702,58 @@ namespace AlliantTower
                 return;
             }
 
-            if (Weapons.Holstered || player.Climbing) return;
-            bool targetHit = weapons && weapons.AimedDestructible;
-            Color retCol = targetHit ? ColAmber : new Color(1f, 1f, 1f, 0.88f);
-
-            // Subtle dark shadow + crisp center dot
-            DrawRect(new Rect(cx - 2f, cy - 2f, 4f, 4f), new Color(0, 0, 0, 0.65f));
-            DrawRect(new Rect(cx - 1f, cy - 1f, 2f, 2f), retCol);
-
-            if (weapons && weapons.Now == Weapon.Rockets)
+            if (player.Climbing) return;
+            if (!Weapons.Holstered)
             {
-                float g = reticleSpread;
-                float len = weapons.IsZoomed ? 14f : 10f;
-                // Shadow
-                Color shCol = new Color(0, 0, 0, 0.5f);
-                foreach (int side in new[] { -1, 1 })
-                {
-                    DrawRect(new Rect(cx + side * g - (side > 0 ? 0 : len) - 1, cy - 1.5f, len + 2, 3f), shCol);
-                    DrawRect(new Rect(cx - 1.5f, cy + side * g - (side > 0 ? 0 : len) - 1, 3f, len + 2), shCol);
-                }
-                // Bright ticks
-                foreach (int side in new[] { -1, 1 })
-                {
-                    DrawRect(new Rect(cx + side * g - (side > 0 ? 0 : len), cy - 0.75f, len, 1.5f), retCol);
-                    DrawRect(new Rect(cx - 0.75f, cy + side * g - (side > 0 ? 0 : len), 1.5f, len), retCol);
-                }
+                bool targetHit = weapons && weapons.AimedDestructible;
+                Color retCol = targetHit ? ColAmber : new Color(1f, 1f, 1f, 0.88f);
 
-                // Reload progress bar under reticle
-                if (!weapons.Loaded)
+                // Subtle dark shadow + crisp center dot
+                DrawRect(new Rect(cx - 2f, cy - 2f, 4f, 4f), new Color(0, 0, 0, 0.65f));
+                DrawRect(new Rect(cx - 1f, cy - 1f, 2f, 2f), retCol);
+
+                if (weapons && weapons.Now == Weapon.Rockets)
                 {
-                    var rb = new Rect(cx - 32f, cy + 32f, 64f, 5f);
-                    DrawRect(rb, new Color(0, 0, 0, 0.65f));
-                    DrawRect(new Rect(rb.x + 1f, rb.y + 1f, (rb.width - 2f) * weapons.ReloadProgress, rb.height - 2f), ColAmber);
+                    float g = reticleSpread;
+                    float len = weapons.IsZoomed ? 14f : 10f;
+                    // Shadow
+                    Color shCol = new Color(0, 0, 0, 0.5f);
+                    foreach (int side in new[] { -1, 1 })
+                    {
+                        DrawRect(new Rect(cx + side * g - (side > 0 ? 0 : len) - 1, cy - 1.5f, len + 2, 3f), shCol);
+                        DrawRect(new Rect(cx - 1.5f, cy + side * g - (side > 0 ? 0 : len) - 1, 3f, len + 2), shCol);
+                    }
+                    // Bright ticks
+                    foreach (int side in new[] { -1, 1 })
+                    {
+                        DrawRect(new Rect(cx + side * g - (side > 0 ? 0 : len), cy - 0.75f, len, 1.5f), retCol);
+                        DrawRect(new Rect(cx - 0.75f, cy + side * g - (side > 0 ? 0 : len), 1.5f, len), retCol);
+                    }
+
+                    // Reload progress bar under reticle
+                    if (!weapons.Loaded)
+                    {
+                        var rb = new Rect(cx - 32f, cy + 32f, 64f, 5f);
+                        DrawRect(rb, new Color(0, 0, 0, 0.65f));
+                        DrawRect(new Rect(rb.x + 1f, rb.y + 1f, (rb.width - 2f) * weapons.ReloadProgress, rb.height - 2f), ColAmber);
+                    }
+                }
+                else
+                {
+                    // C4 corner brackets
+                    float b = 12f, arm = 5f;
+                    DrawRect(new Rect(cx - b, cy - b, arm, 1.5f), retCol);
+                    DrawRect(new Rect(cx - b, cy - b, 1.5f, arm), retCol);
+                    DrawRect(new Rect(cx + b - arm, cy - b, arm, 1.5f), retCol);
+                    DrawRect(new Rect(cx + b - 1.5f, cy - b, 1.5f, arm), retCol);
+                    DrawRect(new Rect(cx - b, cy + b - 1.5f, arm, 1.5f), retCol);
+                    DrawRect(new Rect(cx - b, cy + b - arm, 1.5f, arm), retCol);
+                    DrawRect(new Rect(cx + b - arm, cy + b - 1.5f, arm, 1.5f), retCol);
+                    DrawRect(new Rect(cx + b - 1.5f, cy + b - arm, 1.5f, arm), retCol);
                 }
             }
-            else
-            {
-                // C4 corner brackets
-                float b = 12f, arm = 5f;
-                DrawRect(new Rect(cx - b, cy - b, arm, 1.5f), retCol);
-                DrawRect(new Rect(cx - b, cy - b, 1.5f, arm), retCol);
-                DrawRect(new Rect(cx + b - arm, cy - b, arm, 1.5f), retCol);
-                DrawRect(new Rect(cx + b - 1.5f, cy - b, 1.5f, arm), retCol);
-                DrawRect(new Rect(cx - b, cy + b - 1.5f, arm, 1.5f), retCol);
-                DrawRect(new Rect(cx - b, cy + b - arm, 1.5f, arm), retCol);
-                DrawRect(new Rect(cx + b - arm, cy + b - 1.5f, arm, 1.5f), retCol);
-                DrawRect(new Rect(cx + b - 1.5f, cy + b - arm, 1.5f, arm), retCol);
-            }
 
-            // Contextual interaction prompt (enter car)
+            // Contextual interaction prompt (enter rally car or locked parked car)
             if (player.NearCar)
             {
                 string cname = player.NearCar.name;
@@ -734,13 +761,31 @@ namespace AlliantTower
                 DrawPanel(pill, ColGlassDark, ColTeal);
                 GUI.Label(pill, $"<color=#38D9C0>[E]</color>  DRIVE {cname.ToUpperInvariant()}", sCenterBold);
             }
+            else if (ParkedCarManager.Instance && ParkedCarManager.Instance.LockedNoticeRemaining > 0f)
+            {
+                float alpha = Mathf.Clamp01(ParkedCarManager.Instance.LockedNoticeRemaining / 0.4f);
+                Color prev = GUI.color;
+                GUI.color = new Color(1f, 1f, 1f, alpha);
+                var pill = new Rect(cx - 215f, cy + 78f, 430f, 32f);
+                DrawPanel(pill, ColGlassDark, new Color(ColRed.r, ColRed.g, ColRed.b, 0.9f));
+                GUI.Label(pill, $"<color=#FF6B57>{ParkedCarManager.Instance.LockedNoticeText}</color>", sCenterBold);
+                GUI.color = prev;
+            }
+            else if (player.Now == Player.State.OnFoot && !player.Flying && ParkedCarManager.Instance &&
+                     ParkedCarManager.Instance.TryGetNearestParkedCar(player.Position, 2.2f, out string parkedName, out _))
+            {
+                var pill = new Rect(cx - 125f, cy + 78f, 250f, 30f);
+                DrawPanel(pill, ColGlassDark, ColAmber);
+                GUI.Label(pill, $"<color=#F5A623>[E]</color>  {parkedName.ToUpperInvariant()}", sCenterBold);
+            }
         }
 
         // ------------------------------------------------------------------ Bottom-Left Minimal Controls Bar
         void DrawControlsFooter(float sh, Player player, bool driving, bool flying, Weapons weapons, ChargePlacer placer)
         {
+            var car = driving ? player.Car : null;
             string hints = driving
-                ? "<color=#38D9C0>[WASD]</color> Drive   <color=#38D9C0>[SPACE]</color> Brake   <color=#38D9C0>[SHIFT]</color> Handbrake   <color=#38D9C0>[E]</color> Exit   <color=#F5A623>[M]</color> Map   <color=#A3B5CC>[H]</color> Help"
+                ? "<color=#38D9C0>[WASD]</color> Drive   <color=#38D9C0>[SPACE]</color> Brake   <color=#38D9C0>[SHIFT]</color> Handbrake   <color=#38D9C0>[E]</color> Exit   <color=#F5A623>[MOUSE]</color> Look   <color=#F5A623>[WHEEL]</color> Zoom   <color=#F5A623>[M]</color> Map   <color=#A3B5CC>[H]</color> Help"
                 : flying
                 ? "<color=#F5A623>[RMB+WASD/QE]</color> Fly   <color=#F5A623>[LMB]</color> Fire/Plant   <color=#F5A623>[TAB]</color> Drop   <color=#F5A623>[M]</color> Map   <color=#A3B5CC>[H]</color> Help"
                 : player && player.Latched
@@ -761,8 +806,10 @@ namespace AlliantTower
                 ? "<color=#F5A623>[W + SPACE]</color> Hold against a wall to climb   <color=#F5A623>[3]</color> Draw   <color=#A3B5CC>[H]</color> Help"
                 : "<color=#F5A623>[LMB]</color> Fire/Plant   <color=#F5A623>[RMB]</color> Aim   <color=#F5A623>[1/2]</color> Weapon   <color=#F5A623>[3]</color> Holster   <color=#38D9C0>[SHIFT]</color> Boost   <color=#F5A623>[TAB]</color> Fly   <color=#A3B5CC>[H]</color> Help";
 
-            if (Match.Active) hints = hints.Replace("<color=#F5A623>[TAB]</color> Fly   ", "");
-            var r = new Rect(14f, sh - 34f, 520f, 24f);
+            if (Campaign.Active && Weapons.Holstered) hints = "<color=#F5A623>[LMB]</color> Swing   " + hints;
+            if (car && car.GetComponent<BombJeep>()) hints = "<color=#FF6B2B>[F]</color> Detonate   " + hints;
+            if (!SessionManager.AllowFlight) hints = hints.Replace("<color=#F5A623>[TAB]</color> Fly   ", "");
+            var r = new Rect(14f, sh - 34f, Mathf.Max(520f, sSmall.CalcSize(new GUIContent(hints)).x + 22f), 24f);
             DrawPanel(r, new Color(0.05f, 0.07f, 0.10f, 0.72f), new Color(1, 1, 1, 0.10f));
             GUI.Label(new Rect(r.x + 10f, r.y, r.width - 16f, r.height), hints, sSmall);
         }
@@ -781,7 +828,7 @@ namespace AlliantTower
             // Top bar
             GUI.Label(new Rect(modal.x + 18f, modal.y + 12f, 400f, 24f), "CEDAR RAPIDS  ·  GIS MAP & FAST TRAVEL", sTitle);
             GUI.Label(new Rect(modal.x + modal.width - 280f, modal.y + 14f, 220f, 20f),
-                SessionManager.AllowTravel ? "<color=#A3B5CC>Click map or landmark to travel</color>" : "Fast travel disabled by host", sBoldRight);
+                SessionManager.AllowTravel ? "<color=#A3B5CC>Click map or landmark to travel</color>" : Campaign.Active ? "No fast travel in the campaign" : "Fast travel disabled by host", sBoldRight);
             if (DrawStyledButton(new Rect(modal.xMax - 46f, modal.y + 10f, 34f, 26f), "✕", false, true))
                 MapOpen = false;
 
@@ -879,6 +926,7 @@ namespace AlliantTower
                         DrawTinted(new Rect(sp.x - 6f, sp.y - 6f, 12f, 12f), diamondTex, Boosts.Gold);
                     }
 
+                DrawRoute((wx, wz) => w2s(wx, wz), 3f);
                 MultiplayerHUD.Map(mapRect, world, true);
                 // Player
                 if (player)
@@ -923,7 +971,7 @@ namespace AlliantTower
         // ------------------------------------------------------------------ Controls Cheat Sheet (H)
         void DrawHelpModal(float sw, float sh)
         {
-            float w = 380f, h = 536f;
+            float w = 380f, h = 558f;
             var r = new Rect(14f, sh - h - 44f, w, h);
             DrawPanel(r, ColGlassDark, ColAmber);
             float x = r.x + 14f, y = r.y + 10f;
@@ -946,11 +994,12 @@ namespace AlliantTower
                 "<color=#F5A623>F</color>                      Detonate Armed C4 Charges",
                 "<color=#38D9C0>E</color>                      Enter / Exit Rally Car",
                 "<color=#38D9C0>WASD / Space / Shift</color>   Drive, Brake, Handbrake",
+                "<color=#38D9C0>Mouse / Scroll</color>         In a vehicle: look around, zoom. Click plants C4",
                 "<color=#38D9C0>C / Q / V / B</color>          Cycle View, Look Left / Right / Back",
                 "<color=#F5A623>Tab</color>                    Free-Fly Camera / Drop Here",
                 "<color=#F5A623>.</color>                      Next song",
                 "<color=#F5A623>F6</color>                     Cycle Time of Day (Midday / Dusk)",
-                "<color=#F5A623>M / F1 / Esc</color>           Map & Fast Travel / Hide HUD / Menu",
+                "<color=#F5A623>M / F9 / Esc</color>           Map & Fast Travel / Hide HUD / Menu",
                 "<color=#F25C54>Middle Click (Hold/Tap)</color> Dev Scenery Wheel & Note",
                 "<color=#F25C54>F8</color>                     Show / Hide Dev Tools (wheel, pins)",
             };

@@ -18,6 +18,7 @@ namespace AlliantTower
         public static void Detonate(Vector3 point)
         {
             CedarRally.NetworkWeapons.Blast(point, Radius, true);
+            CedarRally.Campaign.Shell(point);
             Debug.Log($"Summit detonation {point}");
             var go = new GameObject("Summit shell impact");
             go.transform.position = point;

@@ -21,11 +21,12 @@ namespace CedarRally
         /// <summary>The weapon in use. Someone in a car can only use charges.</summary>
         public Weapon Now => player.Now == Player.State.InCar && !player.Flying ? Weapon.Charges : selected;
         bool holstered;
-        public bool IsHolstered => holstered && !player.Flying && player.Now != Player.State.InCar;
+        public bool IsHolstered => (holstered && !player.Flying || !Campaign.Owns(selected)) && (player.Flying || player.Now != Player.State.InCar);
         public static bool Holstered => Instance && Instance.IsHolstered;
         public static bool UsingCharges => !Holstered && (!Instance || Instance.Now == Weapon.Charges);
         public static string Label => Holstered ? "Holstered" : Instance ? Names[(int)Instance.Now] : Names[1];
-        public bool Loaded => Time.time >= ready;
+        public bool Loaded => Time.time >= ready || Campaign.Endless;
+        const float EndlessReload = .25f;                                         // s between rockets that never run out
         public float ReloadProgress => Loaded ? 1f : Mathf.Clamp01(1f - (ready - Time.time) / Mathf.Max(reloadSeconds, 0.01f));
         public bool IsZoomed => view && view.Zoomed;
         public bool AimedDestructible { get; private set; }
@@ -67,7 +68,7 @@ namespace CedarRally
 
         public void Select(Weapon weapon)
         {
-            if (player.Climbing) return;
+            if (player.Climbing || player.IsLocal && !Campaign.Owns(weapon)) return;
             selected = weapon;
             holstered = false;
         }
@@ -83,7 +84,7 @@ namespace CedarRally
             else if (command.Charges) Select(Weapon.Charges);
             else if (command.Cycle) Select((Weapon)(1 - (int)selected));
             if (IsHolstered || player.Climbing || Now != Weapon.Rockets) return;
-            fire = command.Fire;
+            fire = command.Fire || command.FireHeld && Campaign.Endless && player.IsLocal;
             view.Zoomed = player.Aiming && command.Zoom;
         }
 
@@ -91,7 +92,7 @@ namespace CedarRally
         {
             bool onFoot = !player.Flying && player.Now == Player.State.OnFoot;
             launcher.Held = !IsHolstered && !player.Climbing && selected == Weapon.Rockets && player.Now != Player.State.InCar && player.Now != Player.State.Splatted;
-            launcher.RocketIn = Loaded;
+            launcher.RocketIn = Loaded && !(Campaign.Active && player.IsLocal && !Campaign.Endless && Campaign.Rockets == 0);
             if (IsHolstered)
             {
                 watched = solid = null;
@@ -111,7 +112,7 @@ namespace CedarRally
             Ray ray = requested.HasValue ? requested.Value : onFoot ? new Ray(view.Eye + view.Look * view.Reach, view.Look)   // where the view points, shaking aside
                              : cam ? cam.ScreenPointToRay(player.Command.Pointer) : new Ray(view.Eye, view.Look);
             sight = ray;
-            bool found = Physics.Raycast(ray, out var hit, 1500f, Player.World, QueryTriggerInteraction.Ignore);
+            bool found = Physics.Raycast(ray, out var hit, 1500f, CamBotArmour.Shootable, QueryTriggerInteraction.Ignore);
             Target = found ? hit.point : ray.GetPoint(1500);
             solid = null;
             AimedDestructible = false;
@@ -151,7 +152,8 @@ namespace CedarRally
         {
             bool remote = requested.HasValue, onFoot = player.Aiming && (remote || launcher.Ready);
             if (IsHolstered || player.Climbing || Time.time < ready - (remote ? NetworkGrace : 0) || Now != Weapon.Rockets || !onFoot && !player.Flying) return null;
-            ready = (remote ? Mathf.Max(Time.time, ready) : Time.time) + reloadSeconds;
+            if (!Campaign.Spend(player)) { ready = Time.time + .3f; return null; }
+            ready = (remote ? Mathf.Max(Time.time, ready) : Time.time) + (Campaign.Endless && player.IsLocal ? EndlessReload : reloadSeconds);
             bool found = Aim(onFoot, requested);
             bool predicted = NetworkWeapons.Request(true, sight);
             if (!predicted && found)
@@ -179,7 +181,7 @@ namespace CedarRally
             if (onFoot) shot.Owner = GetComponent<PlayerWalk>();
             if (fused) shot.Fuse = Vector3.Distance(from, Target);
             Vector3 chest = onFoot ? transform.position + Vector3.up * 1.4f : view.Eye;
-            if (Physics.Linecast(chest, from, out var wall, Player.World, QueryTriggerInteraction.Ignore)) shot.Explode(wall.point + wall.normal * Rocket.StandOff);
+            if (Physics.Linecast(chest, from, out var wall, CamBotArmour.Shootable, QueryTriggerInteraction.Ignore)) shot.Explode(wall.point + wall.normal * Rocket.StandOff);
             else if (Vector3.Dot(target - from, ray) < .1f) shot.Explode(target - ray * Rocket.StandOff);
             else return shot;
             return null;
