@@ -58,10 +58,15 @@ namespace AlliantTower
             else if (now < Campaign.NoteUntil && Campaign.Note != null)
             {
                 float wide = Mathf.Min(sw - 40, sBigNum.fontSize > 0 ? Campaign.Note.Length * 11 + 70 : 700);
-                var box = new Rect(sw / 2 - wide / 2, sh * .66f, wide, Campaign.Radio ? 58 : 40);
+                wide = Mathf.Min(wide, 820);                                      // a long message runs to more lines
+                sRun.fontSize = 19;
+                sRun.wordWrap = true;
+                float high = Mathf.Max(34, sRun.CalcHeight(new GUIContent(Campaign.Note), wide - 24) + 6);
+                var box = new Rect(sw / 2 - wide / 2, sh * .66f, wide, high + (Campaign.Radio ? 24 : 6));
                 DrawPanel(box, ColGlassDark, Campaign.Radio ? ColTeal : ColGreen);
                 if (Campaign.Radio) GUI.Label(new Rect(box.x, box.y + 5, box.width, 16), "<color=#38D9C0>RADIO</color>", sCenter);
-                Centre(new Rect(box.x, box.yMax - 38, box.width, 34), Campaign.Note, 19, ColText);
+                Centre(new Rect(box.x + 12, box.yMax - high - 3, box.width - 24, high), Campaign.Note, 19, ColText);
+                sRun.wordWrap = false;
             }
 
             DrawHealth(new Rect(14, sh - 110, 268, 42), self);

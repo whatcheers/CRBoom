@@ -6,22 +6,38 @@ namespace CedarRally
     /// <summary>Where the campaign happens. World metres, x east, z north. Found with downtown-walk/scripts/campaign_places.py and campaign_pairs.py.</summary>
     static class Places
     {
-        // The opening course: a flat 16 x 74 m strip beside the Penford plant
-        public static readonly Vector3 CourseMiddle = new(336, -2.4f, -1134);
-        public const float CourseYaw = 120, WalkHeight = 2.2f, JeepAlong = 29;
+        // The opening course: a flat strip in the park on Mays Island, south of the 2nd Avenue bridge. The Jeep leaves by its north end
+        public static readonly Vector3 CourseMiddle = new(-198, 1.6f, -129);
+        public const float CourseYaw = 330, WalkHeight = 2.2f, JeepAlong = 29;
         public static Vector3 OnCourse(float right, float along) => CourseMiddle + Quaternion.Euler(0, CourseYaw, 0) * new Vector3(right, 0, along);
+
+        // The Jeep's way off the island: past the shelter, through the strip of parking and onto 2nd Avenue
+        public static Vector3[] CourseExit => new[] { OnCourse(4, JeepAlong), OnCourse(9, 37), new Vector3(-208, 0, -81), new Vector3(-203, 0, -69) };
+
+        // Where mission 1 begins when it is loaded or started again: beside the Penford plant
+        public static readonly Vector3 PenfordStart = new(336, -2.4f, -1134);
+        public const float StartYaw = 120;
+        public static Vector3 OnStart(float right, float along) => PenfordStart + Quaternion.Euler(0, StartYaw, 0) * new Vector3(right, 0, along);
 
         // The yard on the south side of the Quaker Oats plant and the museum's drop-off, from downtown-walk/campaign_places/quaker_mercy.py
         public static readonly Vector3 Pickup = new(-205.21f, .58f, 428.19f), Dropoff = new(598.2f, -1.22f, -1244.6f);
         public const float PickupYaw = 232.1f, Lowest = -11.4f;                   // below that a car is in the river
 
-        // Mission 3 begins in the lot across from the building in the way
-        public static readonly Vector3 Site = new(151.7f, 2.57f, 323.3f);
-        public const float SiteYaw = 322.6f;
+        // Where the museum makes room for its new wing: the turning circle, well clear of the museum
+        public static readonly Vector3 NewWing = new(575, -2.2f, -1212);
 
-        // Mission 3: the building in the way, the data center beside it, and the way through for the emergency vehicle
-        public static readonly Vector3 Blocker = new(183, 3, 332), Centre = new(212, 3, 357);
-        public static readonly Vector3[] Lane = { new(163, 0, 357), new(174, 0, 343), new(197, 0, 315), new(204, 0, 314), new(222, 0, 328), new(247, 0, 347), new(264, 0, 360) };
+        // Mission 3: the ambulance waits on 12th Avenue SE by the African American Museum (the third point of its route), he and his Jeep beside it
+        public const int AmbulanceStart = 2;
+        public const float AmbulanceYaw = 51.9f;
+        public static readonly Vector3 AmbulanceJeep = new(666.8f, -.5f, -881.1f), AmbulanceBomb = new(660.5f, -.4f, -886);
+        // The museum's debris lies across the road here: 12th Avenue SE, then the street north of it, then 10th Street SE
+        public static readonly Vector3[] Debris = { new(1012.1f, -1.4f, -602), new(1404.3f, 4.7f, -239.7f), new(1272.2f, 2.2f, -24.8f) };
+
+        // The data center stands on the open ground behind the casino (the far side from its entrances), its door to the west
+        public static readonly Vector3 DataCentre = new(-657, -.05f, 376), DataDoor = new(-679.6f, 0, 384.4f), RallySpot = new(-680.8f, 0, 377.5f), DataJeep = new(-676, 0, 353);
+        public const float DataYaw = 0;                                           // the cars by the door face north
+        // The Flock camera on its pole, beside the way down from the course
+        public static Vector3 CameraPole => OnCourse(-3.6f, 21);
 
         public static readonly Vector3 HillPin = new(1390, 0, -1380), Clarion = new(-601, 5.1788f, -3925);
         public const float ClarionReach = 450;
@@ -29,7 +45,8 @@ namespace CedarRally
         public static readonly Vector3[] Crates =
         {
             new(320, 0, -1115), new(210, 0, -980), new(110, 0, -860), new(160, 0, -730),   // the plant
-            new(130, 0, 300), new(163, 0, 300), new(250, 0, 325), new(-214, 0, 414), new(585, 0, -1230),     // the data center, Quaker, the museum
+            new(-214, 0, 414), new(585, 0, -1230), new(-672, 0, 360),                      // Quaker, the Czech museum, the data center
+            new(672, 0, -882), new(1003, 0, -619), new(1412, 0, -258), new(1289, 0, -34), // the ambulance and the three blockages
         };
 
         public static readonly Vector2[] Penford =

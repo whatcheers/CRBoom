@@ -250,7 +250,7 @@ namespace AlliantTower
                 }
                 else
                 {
-                    if (MenuButton(left, $"CAMPAIGN  0{(int)CedarRally.Campaign.Saved}", false)) CedarRally.Campaign.Begin(CedarRally.Campaign.Saved);
+                    if (MenuButton(left, $"CAMPAIGN  {CedarRally.Campaign.Number(CedarRally.Campaign.Saved)}", false)) CedarRally.Campaign.Begin(CedarRally.Campaign.Saved);
                     if (MenuButton(right, "FROM THE START", false)) CedarRally.Campaign.Begin(0);
                 }
             }

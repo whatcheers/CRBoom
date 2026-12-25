@@ -249,7 +249,9 @@ namespace CedarRally
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void Reset() { all.Clear(); supply = false; }
 
-        public static Vector3 Stand => Places.Beside(Places.Pickup, Places.PickupYaw, 0) + Quaternion.Euler(0, Places.PickupYaw, 0) * Vector3.back * 8;
+        public static Vector3 Stand => Campaign.Now == Campaign.Mission.Renewal ? Places.AmbulanceBomb
+            : Places.Beside(Places.Pickup, Places.PickupYaw, 0) + Quaternion.Euler(0, Places.PickupYaw, 0) * Vector3.back * 8;
+        static float StandYaw => Campaign.Now == Campaign.Mission.Renewal ? Places.AmbulanceYaw : Places.PickupYaw;
 
         public static void Supply(bool on) { supply = on; nextAt = 0; }
 
@@ -262,7 +264,7 @@ namespace CedarRally
                 if ((b.transform.position - Stand).sqrMagnitude < Away * Away) { nextAt = Time.time + Every; return; }
             foreach (var hit in Physics.OverlapSphere(Places.Floor(Stand) + Vector3.up * 1.4f, 1.1f, Player.World, QueryTriggerInteraction.Ignore))
                 if (hit.GetComponentInParent<RallyCar>()) return;
-            Spawn(Stand, Places.PickupYaw);
+            Spawn(Stand, StandYaw);
             nextAt = Time.time + Every;
         }
 

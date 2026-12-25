@@ -27,7 +27,8 @@ namespace AlliantTower.EditorTools
     }
 
     /// <summary>Puts the Penford plant and the data center into the built city: each model takes the place of the plain building on the same outline.
-    /// Lists: Assets/Campaign/buildings.txt (map id, x, ground, z, file) and conveyors.txt. The scene file itself is not changed.</summary>
+    /// Lists: Assets/Campaign/buildings.txt (map id, x, ground, z, file, turn) and conveyors.txt. The scene file itself is not changed.
+    /// The id "new" stands on open ground: a plain building is copied to carry the model.</summary>
     public sealed class CampaignSite : IProcessSceneWithReport
     {
         const string Folder = "Assets/Campaign/";
@@ -50,9 +51,18 @@ namespace AlliantTower.EditorTools
                 var model = AssetDatabase.LoadAssetAtPath<GameObject>(Folder + p[4]);
                 float Off(BreakableBuilding b) { var c = b.GetComponent<MeshRenderer>().bounds.center; return new Vector2(c.x - at.x, c.z - at.z).magnitude; }
                 var old = all.FirstOrDefault(b => p[0].Length > 6 && b.name.Contains(p[0])) ?? all.Where(b => !taken.Contains(b) && !b.core).OrderBy(Off).FirstOrDefault();
-                if (!model || !old || Off(old) > Near) { Debug.LogWarning($"CAMPAIGN SITE no place for {p[4]}: model {(bool)model}, nearest {(old ? $"{old.name} {Off(old):0.0} m" : "none")}"); continue; }
+                float yaw = p.Length > 5 ? F(p[5]) : 0;
+                bool copy = model && p[0] == "new" && old && Off(old) > Near;
+                if (copy) old = Copy(all.Where(b => !taken.Contains(b) && !b.core).OrderBy(b => b.interior ? 1 : 0).ThenBy(Off).First(), at, model, yaw, scene);
+                if (!model || !old || !copy && Off(old) > Near) { Debug.LogWarning($"CAMPAIGN SITE no place for {p[4]}: model {(bool)model}, nearest {(old ? $"{old.name} {Off(old):0.0} m" : "none")}"); continue; }
                 taken.Add(old);
-                Replace(old, model, at);
+                Replace(old, model, at, yaw);
+                if (p[4].StartsWith("DataCenter"))
+                {
+                    var life = old.gameObject.AddComponent<DataCenter>();
+                    life.at = at;
+                    life.yaw = yaw;
+                }
                 done++;
             }
             int spans = 0;
@@ -75,9 +85,27 @@ namespace AlliantTower.EditorTools
             Debug.Log($"CAMPAIGN SITE {done} buildings replaced, {spans} conveyors");
         }
 
-        static void Replace(BreakableBuilding b, GameObject model, Vector3 at)
+        static BreakableBuilding Copy(BreakableBuilding like, Vector3 at, GameObject model, float yaw, Scene scene)
         {
-            var place = Matrix4x4.TRS(at, Quaternion.identity, Vector3.one);
+            var go = Object.Instantiate(like.gameObject, like.transform.parent);
+            if (!like.transform.parent) SceneManager.MoveGameObjectToScene(go, scene);
+            go.name = "Data center";
+            go.transform.SetPositionAndRotation(at, Quaternion.identity);
+            var b = go.GetComponent<BreakableBuilding>();
+            b.streetY = at.y;
+            // What is not part of the copy still belongs to the one it was copied from
+            if (b.details && !b.details.transform.IsChildOf(go.transform)) b.details = null;
+            if (b.interior && !b.interior.transform.IsChildOf(go.transform)) b.interior = null;
+            // The ground round the walls, from the model's outline
+            var body = model.GetComponentsInChildren<MeshFilter>(true).First(f => !f.name.StartsWith("Detail"));
+            var place = Matrix4x4.TRS(at, Quaternion.Euler(0, yaw, 0), Vector3.one) * body.transform.localToWorldMatrix;
+            b.ground = body.sharedMesh.vertices.Select(v => place.MultiplyPoint3x4(v)).Where(v => v.y < at.y).Select(v => new Vector3(v.x, at.y, v.z)).Distinct().ToArray();
+            return b;
+        }
+
+        static void Replace(BreakableBuilding b, GameObject model, Vector3 at, float yaw)
+        {
+            var place = Matrix4x4.TRS(at, Quaternion.Euler(0, yaw, 0), Vector3.one);
             var parts = model.GetComponentsInChildren<MeshFilter>(true);
             var detail = parts.FirstOrDefault(f => f.name.StartsWith("Detail"));
             var body = parts.First(f => f != detail);

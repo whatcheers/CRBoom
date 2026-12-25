@@ -10,22 +10,13 @@ namespace CedarRally
     {
         // ---------------------------------------------------------------- Buildings
         readonly List<BreakableBuilding> penford = new();
-        BreakableBuilding blocker, centre;
 
         void FindBuildings()
         {
             penford.Clear();
-            blocker = centre = null;
-            float a = 15, b = 15;
             foreach (var x in FindObjectsByType<BreakableBuilding>())
-            {
-                Vector3 middle = x.GetComponent<MeshRenderer>().bounds.center;
-                if (Places.InPenford(middle)) penford.Add(x);
-                float da = Flat(middle - Places.Blocker).magnitude, db = Flat(middle - Places.Centre).magnitude;
-                if (da < a) { a = da; blocker = x; }
-                if (db < b) { b = db; centre = x; }
-            }
-            Debug.Log($"CAMPAIGN Penford {penford.Count} buildings, obstruction {(blocker ? blocker.name : "none")}, data center {(centre ? centre.name : "none")}");
+                if (Places.InPenford(x.GetComponent<MeshRenderer>().bounds.center)) penford.Add(x);
+            Debug.Log($"CAMPAIGN Penford {penford.Count} buildings");
         }
 
         static Vector3 Top(BreakableBuilding b) { var x = b.GetComponent<MeshRenderer>().bounds; return new Vector3(x.center.x, x.max.y, x.center.z); }
@@ -41,6 +32,8 @@ namespace CedarRally
             var ground = Places.Floor(Places.CourseMiddle).y;
             float top = ground + Places.WalkHeight;
             Vector3 On(float right, float along, float y) { var p = Places.OnCourse(right, along); p.y = y; return p; }
+            if (ParkedCarManager.Instance) ParkedCarManager.Instance.Clear(Places.CourseExit, 6);
+            if (Pack3FlavorManager.Instance) Pack3FlavorManager.Instance.Clear(Places.CourseExit, 2);
             var root = (course = new GameObject("Opening course")).transform;
             var concrete = blockMaterial(new Color(.52f, .51f, .49f));
             for (int i = 0; i < Slabs.Length; i++)
@@ -74,7 +67,10 @@ namespace CedarRally
 
             home = On(0, Slabs[0], top + .1f);
             homeYaw = Places.CourseYaw;
-            Brief("CAMBOT V3", "A Flock camera got an AI chip. It will flatten the Tree of Five Seasons.");
+            Brief(CampaignText.T("opening_title"), CampaignText.T("opening_brief"));
+            var lens = FlockCamera(root.parent);
+            float install = 0;
+            bool installed = false, installing = false;
             int last = 0;
             while (true)
             {
@@ -91,7 +87,25 @@ namespace CedarRally
                 if (!over)
                 {
                     float near = Slabs[last];
-                    Aim("Get to the other side.", near < -26 ? "SPACE  Jump the gap" : near < -1 ? "SHIFT + SPACE  Running jump" : "W + SPACE  Climb the fence");
+                    Aim(CampaignText.T("opening_cross"), CampaignText.T(near < -26 ? "opening_jump" : near < -1 ? "opening_runjump" : "opening_climb"));
+                    continue;
+                }
+                if (!installed)
+                {
+                    // The camera first
+                    bool near = you.Now == Player.State.OnFoot && Off(Places.CameraPole) < InstallReach;
+                    if (near && you.Command.Use) installing = true;
+                    if (!near) { installing = false; install = 0; }
+                    if (installing) install += Time.deltaTime;
+                    if (install >= InstallFor)
+                    {
+                        installed = true;
+                        lens.color = new Color(1, .35f, .1f);
+                        Pick();
+                        SayAll("opening_call");
+                    }
+                    Point(Places.Floor(Places.CameraPole) + Vector3.up * 4.2f, "CAMERA", true);
+                    Aim(CampaignText.T("opening_install"), near ? CampaignText.T(installing ? "opening_installing" : "opening_install_hint") : null);
                     continue;
                 }
                 if (!HasCharges && Off(pile.transform.position) < 1.9f && you.Now == Player.State.OnFoot)
@@ -114,11 +128,30 @@ namespace CedarRally
                 if (HasCharges && HasLauncher)
                 {
                     Point(jeep.transform.position + Vector3.up * 2, "JEEP");
-                    Aim("Get behind the wheel.", "E  Get in");
+                    Aim(CampaignText.T("opening_getin"), CampaignText.T("opening_getin_hint"));
                     if (Driving(jeep)) yield break;
                 }
-                else Aim(!HasCharges ? "Pick up the explosives." : "Find the launcher.");
+                else Aim(CampaignText.T(!HasCharges ? "opening_explosives" : "opening_launcher"));
             }
+        }
+
+        const float InstallReach = 2.5f, InstallFor = 2;                          // m, s
+
+        // A Flock camera: a black box on a pole under its own solar panel. Returns the light on its face
+        Material FlockCamera(Transform parent)
+        {
+            var at = Places.Floor(Places.CameraPole);
+            var turn = Quaternion.Euler(0, Places.CourseYaw + 90, 0);             // it looks across the way down
+            cameraPole = new GameObject("Flock camera");
+            var root = cameraPole.transform;
+            var steel = blockMaterial(new Color(.36f, .38f, .4f));
+            var black = blockMaterial(new Color(.04f, .04f, .05f));
+            var lens = blockMaterial(new Color(.15f, .2f, .3f));
+            Block(root, "Pole", at + Vector3.up * 1.8f, turn, new Vector3(.14f, 3.6f, .14f), steel);
+            Block(root, "Box", at + Vector3.up * 2.75f + turn * new Vector3(0, 0, .22f), turn * Quaternion.Euler(12, 0, 0), new Vector3(.36f, .28f, .5f), black);
+            Block(root, "Lens", at + Vector3.up * 2.69f + turn * new Vector3(0, 0, .48f), turn * Quaternion.Euler(12, 0, 0), new Vector3(.14f, .14f, .05f), lens);
+            Block(root, "Solar panel", at + Vector3.up * 3.7f, turn * Quaternion.Euler(28, 0, 0), new Vector3(.95f, .05f, .7f), blockMaterial(new Color(.05f, .09f, .2f)));
+            return lens;
         }
 
         static Material blockMaterial(Color ink) { var m = new Material(Shader.Find("Standard")) { color = ink }; m.SetFloat("_Glossiness", .1f); return m; }
@@ -141,14 +174,16 @@ namespace CedarRally
         // ---------------------------------------------------------------- 01
         IEnumerator Demolition()
         {
-            Brief("01  CONTROLLED DEMOLITION", "\"It's free real estate.\"");
-            home = Places.Floor(Places.OnCourse(1, Places.JeepAlong)) + Vector3.up * .1f;
+            Brief(CampaignText.T("01_title"), CampaignText.T("01_brief"));
+            Chatter("01_radio");
+            home = Places.Floor(Places.OnStart(1, Places.JeepAlong)) + Vector3.up * .1f;
+            homeYaw = Places.StartYaw;
             BreakableBuilding last = null;
             float next = 0;
             while (true)
             {
                 yield return null;
-                if (you.Dead) { yield return Restarting("Back to Penford."); yield break; }
+                if (you.Dead) { yield return Restarting("01_retry"); yield break; }
                 if (Time.time < next) continue;
                 next = Time.time + .25f;
                 Settle();
@@ -157,34 +192,84 @@ namespace CedarRally
                 if (up.Count == 0) break;
                 last = up[0];
                 foreach (var b in up.Take(up.Count <= 6 ? 6 : 3)) Point(Top(b), "STILL STANDING");
-                Aim("Level the Penford complex with C4.", $"{penford.Count - up.Count} of {penford.Count} down.   2  C4    LMB  Place    F  Detonate");
+                Aim(CampaignText.T("01_objective"), CampaignText.T("01_progress", penford.Count - up.Count, penford.Count));
             }
-            Aim("Penford is down.");
+            penfordDown = true;
+            chatter.Clear();
+            Aim(CampaignText.T("01_down"));
             float until = Time.time + 5;                                          // the last of it is still landing
             while (Time.time < until)
             {
-                if (you.Dead) { yield return Restarting("Back to Penford."); yield break; }
+                if (you.Dead) { yield return Restarting("01_retry"); yield break; }
                 if (Time.time > next) { next = Time.time + .5f; Settle(); }
                 yield return null;
             }
-            // On the player's side of the last one, on top of the debris
-            Vector3 middle = last ? last.GetComponent<MeshRenderer>().bounds.center : you.Position;
-            Vector3 at = middle + Vector3.ClampMagnitude(Flat(you.Position - middle), last ? last.GetComponent<MeshRenderer>().bounds.extents.magnitude * .7f : 0);
-            var chip = Chip.Drop(at);
-            Aim("There is something in the debris.", "Pick up the chip.");
-            while (!chip.Taken)
-            {
-                if (you.Dead) { yield return Restarting("Back to Penford."); yield break; }
-                Marks.Clear();
-                Point(chip.transform.position + Vector3.up * .6f, "AI CHIP", true);
-                yield return null;
-            }
-            C5 = true;
             Done();
             Settle();
             Marks.Clear();
-            Say("C5 now recognizes its owner.");
-            yield return new WaitForSeconds(3);
+        }
+
+        // ---------------------------------------------------------------- The data center
+        const float Spin = 60, NoSpin = 180, Arrived = 25;                        // s of driving; s after the chip; m from the loading spot
+
+        RallyCar Rally() => you.AllCars.FirstOrDefault(c => c && c.name == "Rally Car Blue");
+
+        // The rally car waits by the door, beside the chip
+        void ParkRally()
+        {
+            if (ParkedCarManager.Instance) ParkedCarManager.Instance.Clear(new List<Vector3> { Places.DataJeep, Places.DataDoor }, 5);
+            var rally = Rally();
+            if (rally && you.Car != rally) CampaignCars.Put(rally, Places.RallySpot, Places.DataYaw);
+        }
+
+        IEnumerator DataCentreStage()
+        {
+            Brief(CampaignText.T("dc_title"), CampaignText.T("dc_brief"));
+            SayAll("dc_call");
+            ParkRally();
+            var rally = Rally();
+            var chip = Chip.Drop(Places.DataDoor);
+            home = Places.Floor(Places.Beside(Places.DataJeep, Places.DataYaw, -2.6f)) + Vector3.up * .1f;
+            homeYaw = Places.DataYaw;
+            while (!chip.Taken)
+            {
+                yield return null;
+                Marks.Clear();
+                Point(chip.transform.position + Vector3.up * .6f, "AI CHIP", true);
+                Aim(CampaignText.T(Off(Places.DataDoor) > 40 ? "dc_drive" : "dc_chip"));
+            }
+            C5 = true;
+            Marks.Clear();
+            Say("dc_c5");
+            // A spin in the rally car, then the radio. It comes anyway if he would rather not
+            var body = rally ? rally.GetComponent<Rigidbody>() : null;
+            float driven = 0, since = Time.time;
+            while (driven < Spin && Time.time - since < NoSpin)
+            {
+                yield return null;
+                Marks.Clear();
+                if (you.Dead) continue;
+                bool inIt = Driving(rally);
+                if (inIt && body.linearVelocity.magnitude > 2) driven += Time.deltaTime;
+                if (inIt) Aim(CampaignText.T("dc_driving"));
+                else
+                {
+                    Aim(CampaignText.T("dc_spin"), CampaignText.T("dc_spin_hint"));
+                    if (rally) Point(rally.transform.position + Vector3.up * 2, "RALLY CAR", true);
+                }
+            }
+            SayAll("dc_broadcast");
+            // The old Jeep is already at the plant when he gets there
+            if (!Driving(jeep) && Off(Places.Pickup) > 60) CampaignCars.Put(jeep, Places.Pickup, Places.PickupYaw);
+            while (you.Dead || Off(Places.Pickup) > Arrived)
+            {
+                Marks.Clear();
+                Aim(CampaignText.T("dc_quaker"), CampaignText.T("dc_quaker_hint"));
+                Point(Places.Pickup + Vector3.up * 2, "QUAKER OATS", true);
+                yield return null;
+            }
+            Done();
+            Marks.Clear();
         }
 
         // A whole floor that came to rest on its edge would stand there like a wall
@@ -213,20 +298,28 @@ namespace CedarRally
 
         // ---------------------------------------------------------------- 02
         const int Tries = 3;
-        const string Dispatcher = "Quaker here. We've got another one. Dust yourself off and get back here.";
         /// <summary>Packages lost since the briefing.</summary>
         public static int Failures { get; private set; }
 
         IEnumerator Delivery()
         {
-            Brief("02  WORLD'S WORST DELIVERY DRIVER", "\"Pick up at Quaker. Deliver to the Czech Museum. Keep upright.\"");
-            Failures = 0;
+            Brief(CampaignText.T("02_title"), CampaignText.T("02_brief"));
+            Chatter("02_radio");
+            // The old Jeep waits at the loading spot, whatever he came in
+            if (!Driving(jeep))
+            {
+                var rally = Rally();
+                if (rally && you.Car != rally && Flat(rally.transform.position - Places.Pickup).magnitude < 5) CampaignCars.Put(rally, Places.Beside(Places.Pickup, Places.PickupYaw, -6), Places.PickupYaw);
+                if (Flat(jeep.transform.position - Places.Pickup).magnitude > 3) CampaignCars.Put(jeep, Places.Pickup, Places.PickupYaw);
+            }
+            Failures = PlayerPrefs.GetInt(LossKey, 0);
+            bool told = Failures > 0;
             var route = Way("delivery_route");
             if (ParkedCarManager.Instance) ParkedCarManager.Instance.Clear(route, 4.2f);
             if (Pack3FlavorManager.Instance) Pack3FlavorManager.Instance.Clear(route, 2);
             while (true)
             {
-                // To the plant, in the Jeep
+                // Into the Jeep at the plant
                 Load = null;
                 Route = null;
                 while (true)
@@ -234,9 +327,9 @@ namespace CedarRally
                     yield return null;
                     Marks.Clear();
                     if (you.Dead) continue;
-                    if (!Driving(jeep)) { Aim("Take the old Jeep to Quaker Oats.", "E  Get in"); Point(jeep.transform.position + Vector3.up * 2, "JEEP"); continue; }
+                    if (!Driving(jeep)) { Aim(CampaignText.T("02_getin"), CampaignText.T("02_getin_hint", Package)); Point(jeep.transform.position + Vector3.up * 2, "JEEP"); continue; }
                     bool there = Flat(jeep.transform.position - Places.Pickup).magnitude < 7;
-                    Aim("Pick up at Quaker Oats.", there ? "Stop here." : "Stop at the loading spot.");
+                    Aim(CampaignText.T("02_pickup"), $"{CampaignText.T(there ? "02_stop_here" : "02_stop_spot")}      {Package}");
                     Point(Places.Pickup + Vector3.up * 2, "QUAKER OATS", true);
                     if (there && jeep.GetComponent<Rigidbody>().linearVelocity.magnitude < .8f) break;
                 }
@@ -245,7 +338,13 @@ namespace CedarRally
                 CampaignCars.Put(jeep, Places.Pickup, Places.PickupYaw);
                 Load = TallLoad.On(jeep);
                 Route = route;
-                Say("Loaded. It leans before it goes. It just fits under I-380. Keep it clear of signals, street lights and skywalks.");
+                Hush();
+                if (!told)
+                {
+                    SayAll("02_call");
+                    told = true;
+                }
+                Say("02_lean");
                 bool lost = false;
                 float still = 0;
                 while (true)
@@ -255,10 +354,10 @@ namespace CedarRally
                     if (!Load || Load.Lost) { lost = true; break; }
                     Point(Places.Dropoff + Vector3.up * 2, "CZECH MUSEUM", true);
                     if (!Driving(jeep)) Point(jeep.transform.position + Vector3.up * 2, "JEEP");
-                    Aim("Deliver to the Czech Museum. Keep upright.", Driving(jeep) ? null : "E  Get in");
+                    Aim(CampaignText.T("02_deliver"), Driving(jeep) ? Package : CampaignText.T("02_getin_hint", Package));
                     bool there = Flat(jeep.transform.position - Places.Dropoff).magnitude < 9;
                     still = there && !Load.Tipped && jeep.GetComponent<Rigidbody>().linearVelocity.magnitude < .8f ? still + Time.deltaTime : 0;
-                    if (there) Aim("Stop here.");
+                    if (there) Aim(CampaignText.T("02_stop_here"), Package);
                     if (still > 1) break;
                 }
                 Route = null;
@@ -266,16 +365,55 @@ namespace CedarRally
 
                 Failures++;
                 Debug.Log($"CAMPAIGN package lost, failure {Failures}");
+                bool over = Failures >= Tries;
+                // Saved before the bang: quitting now does not give him a fourth
+                if (over) { PlayerPrefs.SetInt(SavedKey, (int)Mission.Course); Forget(); }
+                else PlayerPrefs.SetInt(LossKey, Failures);
+                PlayerPrefs.Save();
+                Hush();
                 yield return Launch();
-                if (Failures > Tries) { Say(Dispatcher, true, 7); yield return new WaitForSeconds(4); Restart(Mission.Delivery); yield return null; yield break; }
+                if (over) { yield return Fired(); yield break; }
             }
             Load.Deliver(Places.Floor(Places.Beside(jeep.transform.position, jeep.transform.eulerAngles.y, 2.6f)));
             Load = null;
+            PlayerPrefs.DeleteKey(LossKey);
             Done();
-            Aim("Delivered.");
-            Say("A Bomb Jeep is waiting at Quaker.");
-            BombJeep.Supply(true);
-            yield return new WaitForSeconds(6);
+            chatter.Clear();
+            Aim(CampaignText.T("02_delivered"));
+            yield return Opening();
+        }
+
+        static string Package => CampaignText.T("02_package", Mathf.Min(Failures + 1, Tries), Tries);
+        const float Away = 60, NoLater = 6;                                       // m from the drop-off; s
+
+        IEnumerator Fired()
+        {
+            Say("02_fired");
+            while (Talking) yield return null;
+            Brief(CampaignText.T("02_over_title"), CampaignText.T("02_over_brief"));
+            yield return new WaitForSecondsRealtime(BriefFor);
+            Forget();                                                             // the Jeep that went with it too
+            Restart(Mission.Course);
+            yield return null;
+        }
+
+        // The museum makes room for its new wing
+        IEnumerator Opening()
+        {
+            for (float until = Time.time + NoLater; Time.time < until && Off(Places.Dropoff) < Away;) yield return null;
+            Immune = true;
+            for (int i = 0; i < 5; i++)
+            {
+                Vector3 at = Places.Floor(Places.NewWing + Quaternion.Euler(0, i * 77, 0) * Vector3.forward * (i == 0 ? 0 : 7)) + Vector3.up * 1.5f;
+                CampaignCars.Explode(at, 18, 2400, null);
+                Blockage.Throw(at, i);
+                if (i == 1) StoryProps.Aftermath(true);
+                yield return new WaitForSeconds(.35f);
+            }
+            yield return new WaitForSeconds(3);
+            Immune = false;
+            SayAll("02_boom");
+            while (Talking) yield return null;
         }
 
         static List<Vector3> Way(string file)
@@ -313,8 +451,8 @@ namespace CedarRally
                 yield return null;
                 rest = you.Now == Player.State.Down && !you.Tumbling || you.Now != Player.State.Down ? rest + Time.deltaTime : 0;
             }
-            if (Failures > Tries) yield break;                                    // still immune: the block is still coming down
-            Say(Dispatcher, true, 7);
+            if (Failures >= Tries) yield break;                                   // still immune: the block is still coming down
+            Say("02_again", 7);
             yield return new WaitForSeconds(4.5f);
             SweepPickup();
             CampaignCars.Put(jeep, Places.Beside(Places.Pickup, Places.PickupYaw, 0) + Quaternion.Euler(0, Places.PickupYaw, 0) * Vector3.back * 12, Places.PickupYaw);
@@ -378,175 +516,146 @@ namespace CedarRally
         }
 
         // ---------------------------------------------------------------- 03
-        const float LaneStep = 2.5f, LaneSweep = 9;
+        const float LaneSweep = 9, AmbulanceRear = 4.6f;                          // m
         static readonly float[] Offsets = { 0, 1, -1, 2, -2, 3, -3 };
-        readonly List<Vector3> lane = new();                                      // the middle, every LaneStep
-        readonly List<Vector3> open = new();                                      // the way through, once there is one
-        readonly Collider[] inTheWay = new Collider[256];
+        readonly List<Blockage> blockages = new();
+        static readonly Collider[] inTheWay = new Collider[256];
 
-        void MakeLane()
+        void ClearBlockages()
         {
-            lane.Clear();
-            for (int i = 1; i < Places.Lane.Length; i++)
-            {
-                Vector3 a = Places.Lane[i - 1], b = Places.Lane[i];
-                float length = (b - a).magnitude;
-                for (float s = 0; s < length; s += LaneStep) lane.Add(Vector3.Lerp(a, b, s / length));
-            }
-            lane.Add(Places.Lane[^1]);
+            foreach (var x in blockages) if (x) Destroy(x.gameObject);
+            blockages.Clear();
         }
 
-        Vector3 Side(int i)
+        static bool Clear(List<Vector3> lane, int i, float offset, out Vector3 at)
         {
-            Vector3 way = lane[Mathf.Min(i + 1, lane.Count - 1)] - lane[Mathf.Max(i - 1, 0)];
-            return Vector3.Cross(Vector3.up, way).normalized;
-        }
-
-        bool Clear(int i, float offset, out Vector3 at)
-        {
-            at = Places.Floor(lane[i] + Side(i) * offset);
-            int n = Physics.OverlapBoxNonAlloc(at + Vector3.up * 1.55f, new Vector3(1.25f, .95f, 1.2f), inTheWay, Quaternion.LookRotation(Vector3.Cross(Side(i), Vector3.up)), Player.World, QueryTriggerInteraction.Ignore);
+            Vector3 side = Blockage.Side(lane, i);
+            at = Places.Floor(lane[i] + side * offset);
+            int n = Physics.OverlapBoxNonAlloc(at + Vector3.up * 1.55f, new Vector3(1.25f, .95f, 1.2f), inTheWay, Quaternion.LookRotation(Vector3.Cross(side, Vector3.up)), Player.World, QueryTriggerInteraction.Ignore);
             for (int k = 0; k < n; k++)
                 if (inTheWay[k].GetComponent<Piece>() || inTheWay[k].GetComponent<BreakableBuilding>()) return false;
             return true;
         }
 
-        // How many of the stations are clear. All of them, each next to the last: open holds the way
-        int Survey()
+        // Is there a way through: every station of the lane clear somewhere, each next to the last. open holds the way
+        static bool Survey(List<Vector3> lane, List<Vector3> open)
         {
-            int clear = 0;
             var from = new int[lane.Count, Offsets.Length];
             var spots = new Vector3[lane.Count, Offsets.Length];
-            bool through = true;
+            open.Clear();
             for (int i = 0; i < lane.Count; i++)
             {
-                bool any = false, joined = false;
+                bool joined = false;
                 for (int k = 0; k < Offsets.Length; k++)
                 {
                     from[i, k] = -1;
-                    if (!Clear(i, Offsets[k], out spots[i, k])) continue;
-                    any = true;
+                    if (!Clear(lane, i, Offsets[k], out spots[i, k])) continue;
                     if (i == 0) { from[0, k] = k; joined = true; continue; }
                     for (int j = 0; j < Offsets.Length; j++)
                         if (from[i - 1, j] >= 0 && Mathf.Abs(Offsets[j] - Offsets[k]) <= 1.01f) { from[i, k] = j; joined = true; break; }
                 }
-                if (any) clear++;
-                through &= joined;
+                if (!joined) return false;
             }
-            open.Clear();
-            if (!through) return Mathf.Min(clear, lane.Count - 1);
             int at = 0;
             while (from[lane.Count - 1, at] < 0) at++;
             for (int i = lane.Count - 1; i >= 0; i--) { open.Insert(0, spots[i, at]); at = from[i, at]; }
-            return lane.Count;
+            return true;
         }
 
-        // A blast in the lane turns the loose rubble round it to dust, so that it can be cleared
+        // A blast in a lane turns the loose rubble round it to dust, so that it can be cleared
         void Sweep(Vector3 at, float radius)
         {
-            if (lane.Count == 0 || !Rubble.Fallen(blocker)) return;
+            if (blockages.Count == 0) return;
             foreach (var hit in Physics.OverlapSphere(at, radius, Player.World, QueryTriggerInteraction.Ignore))
             {
                 if (hit is MeshCollider || !hit.TryGetComponent(out Piece p) || !p.IsBroken || p.IsLatched) continue;
                 Vector3 where = Flat(hit.bounds.center);
-                foreach (var s in lane) if ((where - s).sqrMagnitude < LaneSweep * LaneSweep) { Explosive.Crumble(p); break; }
+                if (blockages.Any(x => x && x.lane.Any(s => (where - Flat(s)).sqrMagnitude < LaneSweep * LaneSweep))) Explosive.Crumble(p);
             }
-        }
-
-        const float Over = 2;                                                     // m its pieces must travel towards the data center, on average
-
-        // The building in the way takes the data center with it if it goes over that way. Any other way and he has to finish the job himself
-        IEnumerator Topple()
-        {
-            while (blocker && !blocker.Ready && !blocker.Collapsed) yield return null;
-            if (!blocker || !blocker.Graph || !centre) yield break;
-            var pieces = blocker.Graph.pieces.Where(p => p).ToArray();
-            var stood = pieces.Select(p => p.Box.bounds.center).ToArray();
-            Vector3 to = Flat(centre.GetComponent<MeshRenderer>().bounds.center - blocker.GetComponent<MeshRenderer>().bounds.center).normalized;
-            while (!Rubble.Fallen(blocker)) yield return null;
-            float gone = 0;
-            for (float until = Time.time + 5; Time.time < until && gone < Over;)
-            {
-                yield return new WaitForSeconds(.2f);
-                float sum = 0;
-                int n = 0;
-                for (int i = 0; i < pieces.Length; i++)
-                    if (pieces[i]) { sum += Vector3.Dot(pieces[i].Box.bounds.center - stood[i], to); n++; }
-                if (n > pieces.Length / 5) gone = Mathf.Max(gone, sum / n);
-            }
-            Debug.Log($"CAMPAIGN the building went {gone:0.0} m towards the data center");
-            if (gone < Over || Rubble.Fallen(centre)) yield break;
-            centre.Prepare();
-            while (centre && !centre.Ready) yield return null;
-            for (int i = 0; i < 12 && !Rubble.Fallen(centre); i++)
-            {
-                var hit = centre.Graph.pieces.Where(p => p && !p.IsBroken).OrderBy(p => p.kind == PieceKind.Column ? 0 : 1).ThenBy(p => p.floor)
-                    .ThenBy(p => Vector3.Dot(p.Box.bounds.center, to)).FirstOrDefault();
-                if (!hit) yield break;
-                Explosive.Damage(hit.Box.bounds.center, 14, 1200, 4, centre.Graph, to);
-                yield return new WaitForSeconds(.45f);
-            }
-        }
-
-        static IEnumerator Arrival(Ambulance a)
-        {
-            while (a && !a.There) yield return null;
-            if (a) Say("The ambulance has reached Mercy hospital.");
         }
 
         IEnumerator Renewal()
         {
-            Brief("03  URBAN RENEWAL", "\"Clear a route for emergency vehicles. Take out a data center.\"");
-            home = Places.Floor(Places.Beside(Places.Site, Places.SiteYaw, -2.6f)) + Vector3.up * .1f;
-            homeYaw = Places.SiteYaw;
-            MakeLane();
-            // On from the blocked block, by the streets, to the doors of Mercy
-            var onward = Way("ambulance_route");
-            Route = lane.TakeWhile(p => Flat(p - onward[0]).magnitude > 4).Concat(onward).ToList();
-            StartCoroutine(Topple());
-            var ambulance = Ambulance.Wait(Places.Floor(lane[0]), Quaternion.LookRotation(lane[1] - lane[0]));
-            Vector3 debris = Places.Centre;
-            float extent = centre ? Flat(centre.GetComponent<MeshRenderer>().bounds.extents).magnitude * .6f : 0;
+            Brief(CampaignText.T("03_title"), CampaignText.T("03_brief"));
+            Chatter("03_radio");
+            StoryProps.Aftermath(true);
+            var way = Way("ambulance_route");
+            if (ParkedCarManager.Instance) ParkedCarManager.Instance.Clear(way, 4.2f);
+            if (Pack3FlavorManager.Instance) Pack3FlavorManager.Instance.Clear(way, 2);
+            ClearBlockages();
+            for (int i = 0; i < Places.Debris.Length; i++) blockages.Add(Blockage.Make(way, Places.Debris[i], i));
+            Physics.SyncTransforms();
+            var ambulance = Ambulance.Wait(Places.Floor(way[Places.AmbulanceStart]), Quaternion.Euler(0, Places.AmbulanceYaw, 0));
+            home = Places.Floor(Places.Beside(Places.AmbulanceJeep, Places.AmbulanceYaw, -2.6f)) + Vector3.up * .1f;
+            homeYaw = Places.AmbulanceYaw;
+            // Straight on from the delivery: he and the Jeep are brought over to it
+            if (Off(home) > 25)
+            {
+                if (Driving(jeep)) you.Eject(Vector3.zero);
+                CampaignCars.Put(jeep, Places.AmbulanceJeep, Places.AmbulanceYaw);
+                you.Respawn(home, homeYaw);
+            }
+            BombJeep.Supply(true);
+            Say("03_bomb");
+            Route = way.Skip(Places.AmbulanceStart).ToList();
             while (true)
             {
                 yield return new WaitForSeconds(.5f);
                 Marks.Clear();
-                bool a = Rubble.Fallen(blocker), b = Rubble.Fallen(centre);
-                if (!a) Point(Top(blocker), "IN THE WAY");
-                if (!b) Point(Top(centre), "DATA CENTER");
-                if (!a) { Aim(b ? "Bring down the building in the way." : "Drop the building in the way onto the data center.", "It falls towards the side you blow out."); continue; }
-                int clear = Survey();
-                bool way = clear == lane.Count;
-                if (way && b) break;
-                if (!way) Point(ambulance.transform.position + Vector3.up * 3, "AMBULANCE", true);
-                Aim(b ? "Clear the street. The ambulance has to get to Mercy hospital." : way ? "The route is clear. Finish the data center." : "Finish the data center and clear the street.",
-                    $"Route {clear * 100 / lane.Count}% clear.   Blast the loose rubble with C5 or a Bomb Jeep to clear it.");
+                int done = 0;
+                foreach (var x in blockages)
+                {
+                    if (!x.Cleared && Survey(x.lane, x.open)) x.Cleared = true;
+                    if (x.Cleared) done++;
+                    else Point(x.At + Vector3.up * 3, "DEBRIS");
+                }
+                if (done == blockages.Count) break;
+                Point(ambulance.transform.position + Vector3.up * 3, "AMBULANCE", true);
+                Aim(CampaignText.T("03_objective"), CampaignText.T("03_progress", done, blockages.Count));
             }
-            Marks.Clear();
             Route = null;
-            Aim("The route is clear.", "The ambulance is on its way to Mercy hospital.");
-            ambulance.Go(open, onward);
-            StartCoroutine(Arrival(ambulance));
-            yield return new WaitForSeconds(6);
-            var chips = new List<Chip>();
-            Vector3 near = debris + Vector3.ClampMagnitude(Flat(you.Position - debris), extent);
-            for (int i = 0; i < 5; i++) chips.Add(Chip.Drop(near + Quaternion.Euler(0, i * 72, 0) * Vector3.forward * (1.2f + i * .5f)));
-            while (!chips.Any(c => c.Taken))
+            chatter.Clear();
+            Say("03_clear");
+            ambulance.Go(Through(way), blockages.Select(x => x.At).ToArray());
+            while (!ambulance.There)
             {
-                yield return null;
                 Marks.Clear();
-                if (you.Dead) continue;
-                Aim("Search the data center wreckage.", "Pick up the chips.");
-                Point(near + Vector3.up * 2, "AI CHIPS", true);
+                Aim(CampaignText.T("03_follow"));
+                Point(ambulance.transform.position + Vector3.up * 3, "AMBULANCE", true);
+                yield return null;
             }
-            foreach (var c in chips) if (c && !c.Taken) Destroy(c.gameObject);      // a handful
+            Say("03_arrived");
+            Transform back = ambulance.transform;
+            var chip = Chip.Spill(back.position - back.forward * 2.8f + Vector3.up * 1.3f, back.position - back.forward * AmbulanceRear);
+            while (!chip.Taken)
+            {
+                Marks.Clear();
+                Aim(CampaignText.T("03_fell"), CampaignText.T("03_pickup"));
+                Point(chip.transform.position + Vector3.up * .8f, "AI CHIP", true);
+                yield return null;
+            }
             endless = HasLauncher = true;
             Done();
             Marks.Clear();
             you.Loadout.Select(Weapon.Rockets);
-            Aim("Hold the mouse button.");
-            Say("AI has determined that you still have rockets.");
+            Aim(CampaignText.T("03_hold"));
+            Say("03_rockets");
+            Say("03_voucher");
             yield return new WaitForSeconds(8);
+            while (Talking) yield return null;
+        }
+
+        // The route, but through the gaps he has made
+        List<Vector3> Through(List<Vector3> way)
+        {
+            var path = new List<Vector3>();
+            foreach (var p in way.Skip(Places.AmbulanceStart))
+            {
+                var x = blockages.FirstOrDefault(b => (Flat(p) - Flat(b.At)).magnitude < Blockage.Half);
+                if (!x) path.Add(p);
+                else if (!x.passed) { path.AddRange(x.open); x.passed = true; }
+            }
+            return path;
         }
 
         // ---------------------------------------------------------------- 04
@@ -578,7 +687,8 @@ namespace CedarRally
         {
             if (prepared == null)
             {
-                Brief("04  A SMALL DEMONSTRATION", "\"Find the nuke cannon on Mount Trashmore.\"");
+                Brief(CampaignText.T("04_title"), CampaignText.T("04_brief"));
+                Chatter("04_radio");
                 yield return ClarionSite.Build();
                 shellAt = null;
                 while (shellAt == null)
@@ -588,16 +698,17 @@ namespace CedarRally
                     if (you.Dead) continue;
                     if (you.Now == Player.State.Artillery)
                     {
-                        Aim("Fire at the area around the old Clarion.", "It is far to the left, past the end of the map.");
+                        Aim(CampaignText.T("04_fire"), CampaignText.T("04_fire_hint"));
                         Point(Places.Clarion + Vector3.up * 40, "OLD CLARION");
                         continue;
                     }
                     bool close = Off(Places.HillPin) < 170;
-                    Aim("Find the nuke cannon on Mount Trashmore.", close ? "It is somewhere near the top." : null);
+                    Aim(CampaignText.T("04_find"), close ? CampaignText.T("04_find_hint") : null);
                     if (!close) Point(Places.Floor(Places.HillPin) + Vector3.up * 20, "MOUNT TRASHMORE");
                 }
                 Aim(null);
                 Marks.Clear();
+                chatter.Clear();
                 ClarionSite.Fall(shellAt.Value);
                 Immune = true;
                 yield return new WaitForSeconds(11);                              // the flash, the fall and the cloud
@@ -622,11 +733,11 @@ namespace CedarRally
             if (prepared == null)
             {
                 // He walks in from the horizon. What is ready by the time he is downtown is what a new try starts with.
-                Say("He walks to the Tree of Five Seasons.", false, 9);
+                Say("04_walks", 9);
                 while (!CamBotRaid.Arrived && !CamBotRaid.Won && CamBotRaid.Bot)
                 {
                     yield return null;
-                    Aim("Get ready: a Bomb Jeep, a rigged building or a rooftop.", $"He is {CamBotRaid.ToTree:0} m from the tree.");
+                    Aim(CampaignText.T("04_ready"), CampaignText.T("04_ready_hint", CamBotRaid.ToTree.ToString("0")));
                     Marks.Clear();
                     Point(FiveSeasonsTree.Position + Vector3.up * 14, "TREE OF FIVE SEASONS", true);
                     if (BombJeep.All.Count > 0 && BombJeep.All[0]) Point(BombJeep.All[0].transform.position + Vector3.up * 3, "BOMB JEEP", true);
@@ -635,18 +746,24 @@ namespace CedarRally
                 prepared = Save();
             }
             Marks.Clear();
-            Aim("Break his eye three times before he reaches the tree.", "Drop a building on him, or strip his armor and hit a bare knee. When the eye opens, hold the mouse.");
+            Aim(CampaignText.T("04_eye"), CampaignText.T("04_eye_hint"));
             while (!CamBotRaid.Won && !CamBotRaid.TreeDown && CamBotRaid.Bot) yield return null;
             if (!CamBotRaid.Won)
             {
-                Aim("The tree is down.");
+                Aim(CampaignText.T("04_tree_down"));
                 yield return new WaitForSeconds(6);
                 Restart(Mission.Demonstration);
                 yield return null;
                 yield break;
             }
             Aim(null);
+            chatter.Clear();
+            Hush();
             yield return new WaitForSeconds(6);
+            SayAll("ending");
+            while (Talking) yield return null;
+            ended = true;                                                          // the data center goes dark
+            yield return new WaitForSeconds(2);
             var tally = Count();
             Result = tally;
             PlayerPrefs.SetInt(SavedKey, 0);

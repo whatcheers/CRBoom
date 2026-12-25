@@ -51,6 +51,22 @@ namespace CedarRally
             return c;
         }
 
+        const float Falls = .8f;                                                  // s from the doors to the road
+        Vector3 from, to;
+        float fell = Falls;
+        /// <summary>It is still in the air.</summary>
+        public bool Falling => fell < Falls;
+
+        /// <summary>Out of the back of something, and down onto the road.</summary>
+        public static Chip Spill(Vector3 from, Vector3 behind)
+        {
+            var c = Make(from);
+            c.from = from;
+            c.to = Places.Floor(behind) + Vector3.up * .75f;
+            c.fell = 0;
+            return c;
+        }
+
         /// <summary>On top of whatever lies here, loose or not, but not up on something that stands.</summary>
         public static Chip Drop(Vector3 at)
         {
@@ -85,6 +101,15 @@ namespace CedarRally
             if (shown) return;
             spin += Time.deltaTime * 70;
             transform.rotation = Quaternion.Euler(28, spin, 0);
+            if (Falling)
+            {
+                fell += Time.deltaTime;
+                float t = Mathf.Clamp01(fell / Falls);
+                Vector3 at = Vector3.Lerp(from, to, t);
+                at.y = Mathf.Lerp(from.y, to.y, t * t) + Mathf.Sin(t * Mathf.PI) * .5f;
+                transform.position = at;
+                return;
+            }
             var you = Player.Instance;
             if (Taken || !you || you.Dead || you.Now != Player.State.OnFoot || (you.Position + Vector3.up - transform.position).sqrMagnitude > Reach * Reach) return;
             Taken = true;
@@ -95,12 +120,13 @@ namespace CedarRally
         }
     }
 
-    /// <summary>Waits at the end of the blocked route and drives it once it is clear.</summary>
+    /// <summary>Waits by the museum and drives to Mercy once the road is clear.</summary>
     public sealed class Ambulance : MonoBehaviour
     {
-        const float Pace = 8, StreetPace = 17;                                    // m/s
+        const float Pace = 8, StreetPace = 11, Near = 20;                         // m/s; m/s; m round a blockage it goes slowly
         List<Vector3> way;
-        float along, slow;
+        Vector3[] slow;
+        float along;
         /// <summary>It has reached the hospital.</summary>
         public bool There { get; private set; }
         AudioSource siren;
@@ -130,14 +156,12 @@ namespace CedarRally
             return a;
         }
 
-        /// <summary>Slowly through the rubble, then on by the streets. It stays where the way ends.</summary>
-        public void Go(IReadOnlyList<Vector3> rubble, IReadOnlyList<Vector3> streets)
+        /// <summary>Along this way, slowly past the places where the rubble was. It stays where the way ends.</summary>
+        public void Go(IReadOnlyList<Vector3> path, Vector3[] rubble)
         {
-            way = new List<Vector3>();
-            foreach (var p in rubble) { if (new Vector2(p.x - streets[0].x, p.z - streets[0].z).sqrMagnitude < 25) break; way.Add(p); }
-            slow = 0;
-            for (int i = 1; i < way.Count; i++) slow += Vector3.Distance(way[i - 1], way[i]);
-            way.AddRange(streets);
+            way = new List<Vector3> { transform.position };
+            way.AddRange(path);
+            slow = rubble;
             along = 0;
             siren = GameAudio.Source(gameObject);
             siren.clip = GameAudio.Clip("campaign-ambulance-siren");
@@ -151,7 +175,9 @@ namespace CedarRally
         {
             lamp.color = Time.time * 2.5f % 1 < .5f ? Color.red : new Color(.2f, .4f, 1);
             if (way == null || There) return;
-            along += (along < slow ? Pace : StreetPace) * Time.deltaTime;
+            bool near = false;
+            foreach (var p in slow) near |= new Vector2(p.x - transform.position.x, p.z - transform.position.z).sqrMagnitude < Near * Near;
+            along += (near ? Pace : StreetPace) * Time.deltaTime;
             float left = along;
             for (int i = 1; i < way.Count; i++)
             {

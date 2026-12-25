@@ -101,6 +101,9 @@ namespace AlliantTower
             if (damage >= maxHealth) Break(push);
         }
 
+        /// <summary>Rubble that was laid where it lies, without a body: blasts do not move it, they can only take it away.</summary>
+        internal void Dumped() => IsBroken = true;
+
         /// <summary>Turns the piece into loose debris moving at roughly the given velocity.</summary>
         public void Break(Vector3 push)
         {
