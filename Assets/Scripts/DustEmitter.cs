@@ -170,6 +170,12 @@ namespace AlliantTower
                 Emit(Vector3.Lerp(from, to, 1 - i * .12f), Vector3.zero, Random.Range(.7f, 1.1f), .06f, new Color(1f, Random.Range(.6f, .85f), .35f, 1f));
         }
 
+        public void TyreSmoke(Vector3 at)
+        {
+            float g = Random.Range(.8f, .92f);
+            Emit(at + Vector3.up * .25f, Random.insideUnitSphere * .7f + Vector3.up * .8f, Random.Range(.9f, 1.9f), Random.Range(.7f, 1.6f), new Color(g, g, g, .28f));
+        }
+
         /// <summary>What comes out of the back of a launcher. Short-lived, since the camera is right behind it.</summary>
         public void Backblast(Vector3 at, Vector3 back)
         {

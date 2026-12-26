@@ -49,6 +49,7 @@ namespace CedarRally
         float fellAt, downSince, stillSince, gettingUp = -1;
         float ragdollPeakY, recentDownSpeed, recentDownHold;
         bool ragdollFallTracked;
+        float limitLiftUntil;
 
         void Awake()
         {
@@ -234,6 +235,7 @@ namespace CedarRally
         /// <param name="sweptLegs">Hit low, as by a car: he goes over backwards onto it. Otherwise his head goes first.</param>
         public void Fall(Vector3 velocity, bool sweptLegs)
         {
+            limitLiftUntil = 0;
             ReleaseLatch(false);
             gettingUp = -1;
             fellAt = downSince = stillSince = Time.time;
@@ -250,13 +252,31 @@ namespace CedarRally
             Vector3 spin = Vector3.ClampMagnitude(Vector3.Cross(Vector3.up, velocity) * (sweptLegs ? -.5f : .5f), 6) + Random.insideUnitSphere;
             foreach (var r in parts)
             {
-                r.linearVelocity = velocity + Vector3.Cross(spin, r.position - Pelvis.position) + Random.insideUnitSphere * Mathf.Min(1.5f, velocity.magnitude * .2f);
+                r.linearVelocity = velocity + Vector3.Cross(spin, r.transform.position - Pelvis.position) + Random.insideUnitSphere * Mathf.Min(1.5f, velocity.magnitude * .2f);
                 r.angularVelocity = spin + Random.insideUnitSphere * 1.5f;
             }
         }
 
+        internal void LimitExitLift() => limitLiftUntil = Time.time + .85f;
+
+        // A curb or a swinging car can redirect the entire body's speed upwards.
+        // Subtract only the shared lift so the limbs can still roll at road speed.
+        void TrimLift()
+        {
+            float momentum = 0, mass = 0;
+            foreach (var part in parts)
+            {
+                momentum += part.linearVelocity.y * part.mass;
+                mass += part.mass;
+            }
+            float excess = momentum / mass - 1f;
+            if (excess > 0)
+                foreach (var part in parts) part.linearVelocity -= Vector3.up * excess;
+        }
+
         public void Push(Vector3 velocity)
         {
+            limitLiftUntil = 0;
             if (Latched && RidingDebris) velocity *= 0.25f;
             foreach (var r in parts) r.AddForce(velocity, ForceMode.VelocityChange);
             stillSince = Time.time;
@@ -293,6 +313,7 @@ namespace CedarRally
             bool hosted = SessionManager.IsReplica;                               // the host says when he is hit and when he gets up
             if (player.Now == Player.State.OnFoot && !hosted) LookForHits();
             if (player.Now != Player.State.Down) { ReleaseLatch(false); canLatch = false; return; }
+            if (Time.time < limitLiftUntil && !Latched) TrimLift();
             if (!hosted && (walk.FellOutOfWorld(Pelvis.position) || walk.InRiver(Pelvis.position))) { if (!player.Dead) GetUp(walk.Safe); return; }
             if (UpdateLatch(!player.Flying && player.Command.Climb))
             {

@@ -18,6 +18,7 @@ namespace CedarRally
         public const float SmashReach = 30f, SmashRadius = 14f, SmashSlow = 3f;   // m, m, times slower than the clip
         const float TurnPerStep = 20f, TurnInPlace = 45f, FaceTarget = 8f;        // degrees
         const float Arrive = 1f;                                                  // m; a last step goes this far past
+        const float StompLift = 15f;                                              // m, when the story has him step on something
         const float LiftHeight = 5f;                                              // m the moving foot comes up
         const float Surge = .7f, Settle = .8f, AlertSeconds = 1f;                 // body speed swing between air and plant; m; s
         const float StrikeHeight = 12f, HandSpread = 4f, Crouch = 10f, MaxLean = 55f;   // m, m, m, degrees
@@ -275,7 +276,8 @@ namespace CedarRally
             swing = 0;
             from = to = legs[0].at;
             bodyFrom = bodyTo = new Vector3(ground.x, 0, ground.z);
-            clock = alertTime = smashTime = 0;
+            clock = alertTime = smashTime = sunk = 0;
+            lift = LiftHeight;
             walkTime = WalkPlant;
             for (int i = 0; i < 4; i++) weights[i] = i == 0 ? 1 : 0;
             FootSlide = 0;
@@ -302,6 +304,34 @@ namespace CedarRally
             alertTime = 0;
             if (mode == Mode.Rest) mode = Mode.Alerting;
             Woke?.Invoke();
+        }
+
+        float sunk, lift = LiftHeight;
+        /// <summary>Metres he is under the ground, all of him: the story has him rise. 0 is as usual.</summary>
+        public float Sunk
+        {
+            get => sunk;
+            set { transform.position += Vector3.down * (value - sunk); sunk = value; }
+        }
+
+        /// <summary>From standing: one foot goes up high and comes down with its middle here. side is 1 for the right one. False if he is on the move.</summary>
+        public bool Stomp(float side, Vector3 onto)
+        {
+            if (mode != Mode.Rest || kneelWanted) return false;
+            hasTarget = smashWanted = false;
+            swing = Mathf.Sign(legs[0].side) == Mathf.Sign(side) ? 0 : 1;
+            headingFrom = headingTo = heading;
+            from = legs[swing].at;
+            yawFrom = legs[swing].yaw;
+            to = OnGround(onto - Quaternion.Euler(0, heading, 0) * footCentre, legs[1 - swing].at.y);
+            bodyFrom = Flat((legs[0].at + legs[1].at) / 2);
+            bodyTo = Flat((legs[1 - swing].at + to) / 2);
+            starting = closing = landed = false;
+            lift = StompLift;
+            clock = 0;
+            mode = Mode.Stepping;
+            Lifted?.Invoke(from);
+            return true;
         }
 
         public void Stand()
@@ -392,6 +422,7 @@ namespace CedarRally
             haulWeight = Mathf.MoveTowards(haulWeight, haulWeightGoal, HaulRate * dt);
             haulStoop = Mathf.MoveTowards(haulStoop, haulStoopGoal, HaulRate * .5f * dt);
             Pose(dt);
+            if (sunk != 0) transform.position += Vector3.down * sunk;            // Pose has just put him back on the ground
             if (strikeDue)                                                        // after posing, so it is where the hands are
             {
                 strikeDue = false;
@@ -449,6 +480,7 @@ namespace CedarRally
                     }
                     if (clock < length - 1e-4f) continue;
                     legs[swing].at = to;
+                    lift = LiftHeight;
                     legs[swing].yaw = heading = headingTo;
                     swing = 1 - swing;
                     mode = Mode.Rest;
@@ -588,7 +620,7 @@ namespace CedarRally
             float movingYaw = legs[swing].yaw;
             if (stepping)
             {
-                moving = Vector3.Lerp(from, to, u) + Vector3.up * (LiftHeight * Mathf.Sin(Mathf.PI * air));
+                moving = Vector3.Lerp(from, to, u) + Vector3.up * (lift * Mathf.Sin(Mathf.PI * air));
                 movingYaw = Mathf.LerpAngle(yawFrom, headingTo, u);
                 heading = Mathf.LerpAngle(headingFrom, headingTo, u);
             }

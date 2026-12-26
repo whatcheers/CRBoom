@@ -26,6 +26,7 @@ namespace AlliantTower
         int shatters, shatterFrame, supportCursor;
 
         public int RestingCount => resting.Count;
+        internal int Moving => ActiveBodies + BallisticCount;
         public int ActiveBodies => ActiveStructural + ActiveFragments + SummitActive;
         public int ActiveStructural => debris.Count;
         public int ActiveFragments => fragments.Count;
@@ -52,11 +53,24 @@ namespace AlliantTower
         readonly Queue<Piece> retire = new();
         readonly List<(Piece piece, float score)> candidates = new List<(Piece, float)>();
 
-        void Awake() { Instance = this; }
+        void Awake() { Instance = this; easyUntil = 0; }
 
-        static bool Giant => CedarRally.CamBotRaid.Active;
-        int StructuralBudget => Giant ? Mathf.Min(activeStructuralBudget, CedarRally.CamBotLoad.Structural) : activeStructuralBudget;
-        int FragmentBudget => Giant ? Mathf.Min(activeFragmentBudget, CedarRally.CamBotLoad.Fragments) : activeFragmentBudget;
+        static float easyUntil;
+        /// <summary>Whole blocks are about to come down: for this long fewer pieces move at once, and what is far off comes to rest sooner.</summary>
+        internal static void Ease(float seconds) => easyUntil = Mathf.Max(easyUntil, Time.time + seconds);
+        static bool Giant => CedarRally.CamBotRaid.Active || CedarRally.PlantBlast.Going || Time.time < easyUntil;   // so much comes down that less of it may move at once
+        // The whole plant at once: 14000 pieces, and many more if every wall broke up again where it landed
+        const int PlantStructural = 140, PlantFragments = 80, PlantShatters = 110;
+        const int SmallGroup = 32, PlantGroup = 128, PlantEnough = 24;            // pieces merged into one mesh; how many must lie in a cell before they are
+        const double MergeMilliseconds = 2.5;
+        static bool Plant => CedarRally.PlantBlast.Going;
+        static int Enough => Plant ? PlantEnough : 2;
+        int plantShatters;
+        bool leftovers, plantFell;                                                // it lies there, for as long as this city is loaded
+        float nextLeftovers;
+
+        int StructuralBudget => Plant ? Mathf.Min(activeStructuralBudget, PlantStructural) : Giant ? Mathf.Min(activeStructuralBudget, CedarRally.CamBotLoad.Structural) : activeStructuralBudget;
+        int FragmentBudget => Plant ? Mathf.Min(activeFragmentBudget, PlantFragments) : Giant ? Mathf.Min(activeFragmentBudget, CedarRally.CamBotLoad.Fragments) : activeFragmentBudget;
 
         const float SettleSpeed = 1.5f;                                           // m/s
         int settleCursor;
@@ -88,13 +102,14 @@ namespace AlliantTower
         // Nor do small loose fragments. Their shadows are given back when he has gone.
         void ShadeFragments()
         {
-            float far = Giant ? CedarRally.CamBotLoad.PieceShadow : 0;
+            float far = Giant || plantFell ? CedarRally.CamBotLoad.PieceShadow : 0;
             var eye = Camera.main;
             if (!eye) return;
             if (far <= 0)
             {
                 if (!shaded) return;
                 shaded = false;
+                foreach (var p in debris) Shade(p, false);
                 foreach (var p in fragments) Shade(p, false);
                 foreach (var p in resting) Shade(p, false);
                 return;
@@ -107,7 +122,7 @@ namespace AlliantTower
             }
         }
 
-        static void Shade(Piece p, bool off)
+        internal static void Shade(Piece p, bool off)
         {
             if (!p || !p.TryGetComponent(out MeshRenderer r)) return;
             var mode = off ? UnityEngine.Rendering.ShadowCastingMode.Off : UnityEngine.Rendering.ShadowCastingMode.On;
@@ -117,7 +132,7 @@ namespace AlliantTower
         // Merged rubble far off casts no shadow. A few cells a frame are looked at.
         void ShadeRubble()
         {
-            float far = Giant ? CedarRally.CamBotLoad.RubbleShadow : 0;
+            float far = Giant || plantFell ? CedarRally.CamBotLoad.RubbleShadow : 0;
             var eye = Camera.main;
             if (!eye) return;
             for (int n = 0; n < 24 && rubble.Count > 0; n++)
@@ -137,6 +152,7 @@ namespace AlliantTower
 
         void Update()
         {
+            if (Plant) { plantFell = true; AdvanceFlights(Time.deltaTime, true); }
             if (Input.GetKeyDown(KeyCode.F3)) diagnostics = !diagnostics;
             if (!diagnostics) return;
             worstMs = Mathf.Max(worstMs, Time.unscaledDeltaTime * 1000);
@@ -158,6 +174,7 @@ namespace AlliantTower
         {
             if (p.SummitDebris) summit.Add(p);
             else (p.IsFragment ? fragments : debris).Add(p);
+            if (Plant) { shaded = true; Shade(p, true); }                         // ShadeFragments gives it back to those close by
         }
 
         public void RegisterSummitLaunch(Piece p)
@@ -172,16 +189,20 @@ namespace AlliantTower
         static bool Mounted => CedarRally.Player.Instance &&
             CedarRally.Player.Instance.Now == CedarRally.Player.State.Artillery;
 
-        public bool TakeShatter()
+        public bool TakeShatter(Piece p)
         {
             if (Mounted) return false;
             if (Time.frameCount != shatterFrame) { shatterFrame = Time.frameCount; shatters = 0; }
-            return fragments.Count < FragmentBudget * .8f && shatters++ < shattersPerFrame;
+            bool plant = plantFell && CedarRally.Places.InPenford(p.transform.position);
+            if (plant && (plantShatters >= PlantShatters || shatters > 0)) return false;
+            if (fragments.Count >= FragmentBudget * .8f || shatters++ >= shattersPerFrame) return false;
+            if (plant) plantShatters++;
+            return true;
         }
 
         void FixedUpdate()
         {
-            AdvanceFlights();
+            if (!Plant) AdvanceFlights(Time.fixedDeltaTime, false);
             if (Giant && CedarRally.CamBotLoad.FarSettle > 0)
             {
                 SettleFar(debris, CedarRally.CamBotLoad.FarSettle);
@@ -209,6 +230,7 @@ namespace AlliantTower
             if (hit.normal.y < .45f || IsSkin(hit.collider)) return false;
             var body = hit.rigidbody;
             if (body && CedarRally.CamBotCrush.Owns(body)) return false;    // rubble slides off the giant
+            if (Plant && (body && !body.isKinematic || hit.collider.TryGetComponent(out Piece p) && !p.IsBroken)) return false;   // that is about to go too
             return !body || body.isKinematic || body.IsSleeping();
         }
 
@@ -276,6 +298,12 @@ namespace AlliantTower
             retire.Enqueue(p);
         }
 
+        internal void Laid(Piece p)
+        {
+            if (Plant) { shaded = true; Shade(p, true); }
+            ReplicaRest(p, true);
+        }
+
         public void ReplicaRest(Piece p, bool settled)
         {
             if (!settled)
@@ -299,7 +327,7 @@ namespace AlliantTower
             if (!pending.TryGetValue(cell, out var bucket))
                 pending.Add(cell, bucket = new HashSet<Piece>());
             bucket.Add(p);
-            if (bucket.Count >= 2 && queued.Add(cell)) ready.Enqueue(cell);
+            if (bucket.Count >= Enough && queued.Add(cell)) ready.Enqueue(cell);
         }
 
         // Release kinematic components after all physics steps and gameplay updates.
@@ -311,9 +339,26 @@ namespace AlliantTower
                 var p = retire.Dequeue();
                 if (p) p.ReleaseBody();
             }
+            if (Plant ? Time.time >= nextLeftovers : leftovers) QueueLeftovers();
             if (ready.Count > 0) BatchResting();
+            if (Plant)                                                            // thousands come to rest within seconds, and each is a draw call until it is merged
+            {
+                merging.Restart();
+                while (ready.Count > 0 && merging.Elapsed.TotalMilliseconds < MergeMilliseconds) BatchResting();
+            }
             ShadeRubble();
             ShadeFragments();
+        }
+
+        readonly System.Diagnostics.Stopwatch merging = new();
+
+        // Cells where too few pieces came down to be worth a mesh of their own at once
+        void QueueLeftovers()
+        {
+            leftovers = Plant;
+            nextLeftovers = Time.time + 1;
+            foreach (var cell in pending)
+                if (cell.Value.Count >= (Plant ? 8 : 2) && queued.Add(cell.Key)) ready.Enqueue(cell.Key);
         }
 
         void BatchResting()
@@ -322,14 +367,15 @@ namespace AlliantTower
             queued.Remove(cell);
             if (!pending.TryGetValue(cell, out var bucket)) return;
             group.Clear();
+            int most = Plant ? PlantGroup : SmallGroup;
             foreach (var member in bucket)
             {
                 group.Add(member);
-                if (group.Count == 32) break;
+                if (group.Count == most) break;
             }
             foreach (var member in group) bucket.Remove(member);
             if (bucket.Count == 0) pending.Remove(cell);
-            else if (bucket.Count >= 2 && queued.Add(cell)) ready.Enqueue(cell);
+            else if (bucket.Count >= Enough && queued.Add(cell)) ready.Enqueue(cell);
             for (int i = group.Count - 1; i >= 0; --i)
             {
                 var p = group[i];
@@ -363,7 +409,12 @@ namespace AlliantTower
         void RemoveResting(int i)
         {
             var p = resting[i];
-            if (batches.TryGetValue(p, out var batch))
+            if (batches.TryGetValue(p, out var batch) && batch.members.Length > SmallGroup)
+            {
+                batch.mesh.Leave(System.Array.IndexOf(batch.members, p));
+                batches.Remove(p);
+            }
+            else if (batch.members != null)
             {
                 batch.mesh.Unmerge();
                 Destroy(batch.mesh.gameObject);
@@ -400,20 +451,42 @@ namespace AlliantTower
             return false;
         }
 
+        // One failed support can otherwise unmerge and wake a whole pile each
+        // physics step. Distant plant neighbours get their own turn in the sweep.
+        const float PlantNear = 120f;
+        const int PlantWakesPerFrame = 2;
+        int plantWakeFrame, plantWakes;
+
         void CheckSupports(int budget)
         {
             int checks = Mathf.Min(resting.Count, budget);
+            if (checks == 0) return;
+            var eye = Camera.main;
+            var player = CedarRally.Player.Instance;
+            bool limitPlant = eye && player && !CedarRally.SessionManager.Online;
+            Vector3 view = limitPlant ? eye.transform.position : default;
+            Vector3 here = limitPlant ? player.Position : default;
+            if (plantWakeFrame != Time.frameCount) { plantWakeFrame = Time.frameCount; plantWakes = 0; }
             while (checks-- > 0 && resting.Count > 0)
             {
                 supportCursor %= resting.Count;
                 var p = resting[supportCursor];
                 if (!p || !p.Box) { RemoveResting(supportCursor); continue; }
                 ++supportCursor;
+                bool distantPlant = false;
+                if (limitPlant && !p.SummitDebris)
+                {
+                    var bounds = p.Box.bounds;
+                    distantPlant = (plantFell || bounds.SqrDistance(view) > PlantNear * PlantNear &&
+                        bounds.SqrDistance(here) > PlantNear * PlantNear) && CedarRally.Places.InPenford(bounds.center);
+                    if (distantPlant && plantWakes >= PlantWakesPerFrame) continue;
+                }
                 // Summit chunks can rest at any angle. Other settled chunks recheck their
                 // own support after a supporting body is removed or blasted loose.
                 if (HasSupportBelow(p) && (p.SummitDebris || Touches(p))) continue;
                 p.Thaw();
-                if (!p.SummitDebris) ThawAround(p.Box.bounds);
+                if (distantPlant) plantWakes++;
+                else if (!p.SummitDebris) ThawAround(p.Box.bounds);
             }
         }
 
@@ -476,6 +549,7 @@ namespace AlliantTower
             if (p.SummitDebris) SummitBallistic++;
             p.Box.enabled = false;
             p.Freeze();
+            if (Plant) body.interpolation = RigidbodyInterpolation.None;
         }
 
         static bool SweepSummit(Flight flight, Vector3 start, Vector3 sweep, out RaycastHit nearest)
@@ -496,9 +570,9 @@ namespace AlliantTower
             return distance < float.PositiveInfinity;
         }
 
-        void AdvanceFlights()
+        // Thousands of flights cost too much to go through several times a frame, so while the plant comes down it is once a drawn frame
+        void AdvanceFlights(float dt, bool drawn)
         {
-            float dt = Time.fixedDeltaTime;
             for (int i = flights.Count - 1; i >= 0; --i)
             {
                 Flight f = flights[i];
@@ -507,10 +581,11 @@ namespace AlliantTower
                 {
                     var t = p.transform;
                     var offset = Vector3.Scale(p.Box.center, t.lossyScale);
-                    var start = p.Body.position + p.Body.rotation * offset;
+                    var turned = drawn ? t.rotation : p.Body.rotation;
+                    var start = (drawn ? t.position : p.Body.position) + turned * offset;
                     f.velocity += Physics.gravity * dt;
                     var center = start + f.velocity * dt;
-                    var rotation = Quaternion.AngleAxis(f.spin.magnitude * dt * Mathf.Rad2Deg, f.spin) * p.Body.rotation;
+                    var rotation = Quaternion.AngleAxis(f.spin.magnitude * dt * Mathf.Rad2Deg, f.spin) * turned;
                     var up = Quaternion.Inverse(rotation) * Vector3.up;
                     float height = Vector3.Dot(f.halfSize, new Vector3(Mathf.Abs(up.x), Mathf.Abs(up.y), Mathf.Abs(up.z)));
                     // Sweep to the new bottom. Ignore side faces so fragments cannot hang on facades.
@@ -535,6 +610,7 @@ namespace AlliantTower
                     var position = center - rotation * offset;
                     if (!landed && center.y > -500f)
                     {
+                        if (drawn) { t.SetPositionAndRotation(position, rotation); flights[i] = f; continue; }
                         // Kinematic Move interpolates each render frame using the same
                         // fixed-step samples as dynamic debris, without moving the sweep.
                         p.Body.Move(position, rotation);

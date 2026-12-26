@@ -16,22 +16,24 @@ namespace CedarRally
             b.Collapsed = true;
             var skin = b.GetComponent<MeshRenderer>();
             var box = skin.bounds;
-            var hull = Hull(b.GetComponent<MeshFilter>().sharedMesh, b.transform);
             skin.enabled = false;
             if (b.details) b.details.enabled = false;
             b.GetComponent<MeshCollider>().enabled = false;
             if (b.interior) b.interior.Swap();
-            if (hull.Count < 3) return;
-
-            var lot = Lot(b, hull, .03f, out Vector3 middle);
+            var lot = Floor(b);
+            var surface = lot.GetComponent<MeshFilter>().sharedMesh;
+            var vertices = surface.vertices;
+            var triangles = surface.triangles;
+            if (triangles.Length < 3) return;
 
             var random = new System.Random(b.name.GetHashCode());
             float R(float a, float c) => a + (float)random.NextDouble() * (c - a);
             int lumps = Mathf.Clamp((int)(box.size.x * box.size.z / 60), 3, 24);
             for (int i = 0; i < lumps; i++)
             {
-                Vector2 to = hull[random.Next(hull.Count)];
-                Vector3 at = Vector3.Lerp(middle, new Vector3(to.x, Ground(b, to, .03f), to.y), Mathf.Sqrt(R(0, .8f)));
+                int t = 3 * random.Next(triangles.Length / 3);
+                Vector3 edge = Vector3.Lerp(vertices[triangles[t]], vertices[triangles[t + 1]], R(.1f, .9f));
+                Vector3 at = Vector3.Lerp(edge, vertices[triangles[t + 2]], R(.1f, .8f));
                 var lump = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 lump.name = "Old rubble";
                 lump.transform.SetParent(lot.transform, true);
@@ -53,21 +55,49 @@ namespace CedarRally
             return y - under;
         }
 
-        /// <summary>A floor over the whole hole that the map leaves under a building, this far below the ground round it.</summary>
-        internal static GameObject Lot(BreakableBuilding b, List<Vector2> hull, float under, out Vector3 middle)
+        // Also used when the story hides a building without breaking it. Project the
+        // same footprint or roof faces as the live cutter, so open courtyards and
+        // concave street edges stay open. No physics scan when loading saved lots.
+        internal static GameObject Floor(BreakableBuilding b)
         {
-            var verts = new Vector3[hull.Count + 1];
-            var uvs = new Vector2[verts.Length];
-            var tris = new int[hull.Count * 3];
-            middle = Vector3.zero;
-            for (int i = 0; i < hull.Count; i++) { verts[i] = new Vector3(hull[i].x, Ground(b, hull[i], under), hull[i].y); middle += verts[i] / hull.Count; }
-            verts[hull.Count] = middle;
-            for (int i = 0; i < hull.Count; i++)
+            var source = b.footprint ? b.footprint : b.GetComponent<MeshFilter>().sharedMesh;
+            var verts = new List<Vector3>();
+            var tris = new List<int>();
+            var indices = new Dictionary<Vector2, int>();
+            int Vertex(Vector3 v)
             {
-                tris[i * 3] = hull.Count; tris[i * 3 + 1] = (i + 1) % hull.Count; tris[i * 3 + 2] = i;   // the hull runs anticlockwise from above
+                var p = new Vector2(v.x, v.z);
+                if (indices.TryGetValue(p, out int index)) return index;
+                index = verts.Count;
+                indices.Add(p, index);
+                verts.Add(new Vector3(p.x, Ground(b, p, .03f), p.y));
+                return index;
             }
-            for (int i = 0; i < verts.Length; i++) uvs[i] = new Vector2(verts[i].x, verts[i].z) * .1f;
-            var mesh = new Mesh { name = "Cleared lot", vertices = verts, uv = uvs, triangles = tris };
+            if (source.isReadable)
+            {
+                var points = source.vertices;
+                var faces = source.triangles;
+                if (!b.footprint)
+                    for (int i = 0; i < points.Length; i++) points[i] = b.transform.TransformPoint(points[i]);
+                for (int i = 0; i < faces.Length; i += 3)
+                {
+                    Vector3 a = points[faces[i]], c = points[faces[i + 1]], d = points[faces[i + 2]];
+                    Vector3 normal = Vector3.Cross(c - a, d - a);
+                    if (normal.y <= .00001f || normal.y < .1f * normal.magnitude) continue;
+                    tris.Add(Vertex(a)); tris.Add(Vertex(c)); tris.Add(Vertex(d));
+                }
+            }
+            if (tris.Count == 0)
+            {
+                var hull = Hull(b.GetComponent<MeshFilter>().sharedMesh, b.transform);
+                foreach (var p in hull) Vertex(new Vector3(p.x, 0, p.y));
+                for (int i = 2; i < verts.Count; i++) { tris.Add(0); tris.Add(i); tris.Add(i - 1); }
+            }
+            var mesh = new Mesh { name = "Cleared lot" };
+            if (verts.Count > 65000) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+            mesh.SetVertices(verts);
+            mesh.SetUVs(0, verts.ConvertAll(v => new Vector2(v.x, v.z) * .1f));
+            mesh.SetTriangles(tris, 0);
             mesh.RecalculateNormals();
             var lot = new GameObject("Cleared lot");
             lot.transform.SetParent(b.transform.parent, true);
@@ -78,11 +108,11 @@ namespace CedarRally
         }
 
         const float Cell = 1.5f, Beyond = 9;                                       // m
-        static readonly string[] Surfaces = { "Sidewalks", "Roads", "Parking lots", "Plazas", "Grass", "Kerbs", "Scrub", "Railway", "Riverbed", "Bridge decks", "Pad", "Cleared lot" };
+        static readonly string[] Surfaces = { "Sidewalks", "Roads", "Parking lots", "Plazas", "Grass", "Kerbs", "Scrub", "Railway", "Riverbed", "Bridge decks", "Ground base", "Pad", "Cleared lot" };
         static readonly RaycastHit[] hits = new RaycastHit[64];
 
         /// <summary>Penford's models do not cover all of the ground that the map leaves open for them: a floor in every hole round this one, joined to the ground at its rim.</summary>
-        internal static void Underlay(BreakableBuilding b)
+        internal static void Underlay(BreakableBuilding b, Material cover = null)
         {
             var box = b.GetComponent<MeshRenderer>().bounds;
             if (!Places.InPenford(box.center)) return;
@@ -138,8 +168,19 @@ namespace CedarRally
             var lot = new GameObject("Pad");
             lot.transform.SetParent(b.transform.parent, true);
             lot.AddComponent<MeshFilter>().sharedMesh = mesh;
-            lot.AddComponent<MeshRenderer>().sharedMaterial = b.padMaterial;
+            lot.AddComponent<MeshRenderer>().sharedMaterial = cover ? cover : b.padMaterial;
             lot.AddComponent<MeshCollider>().sharedMesh = mesh;
+        }
+
+        /// <summary>The same for all of the plant while it still stands: beside some of its buildings one fell through the ground.</summary>
+        internal static void FillPenford()
+        {
+            Material grass = null;
+            foreach (var hit in Physics.RaycastAll(new Vector3(156, 60, -1075), Vector3.down, 120, Player.World, QueryTriggerInteraction.Ignore))
+                if (hit.collider.name.StartsWith("Ground base") && hit.collider.TryGetComponent(out MeshRenderer r)) grass = r.sharedMaterial;
+            foreach (var b in Object.FindObjectsByType<BreakableBuilding>())
+                if (!b.Started && !b.Collapsed) Underlay(b, grass);
+            Physics.SyncTransforms();
         }
 
         // Around the outside of the mesh, seen from above
@@ -163,7 +204,7 @@ namespace CedarRally
                     while (hull.Count >= start + 2 && Cross(hull[^2], hull[^1], p) <= 0) hull.RemoveAt(hull.Count - 1);
                     hull.Add(p);
                 }
-                hull.RemoveAt(hull.Count - 1);
+                if (hull.Count > start) hull.RemoveAt(hull.Count - 1);
                 points.Reverse();
             }
             return hull;

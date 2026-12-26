@@ -16,29 +16,20 @@ namespace AlliantTower
             GUI.matrix = Matrix4x4.Scale(Vector3.one * Scale);
             return Scale;
         }
-        static float Scale => Mathf.Max(1f, Screen.height / 900f);
-
-        static readonly Color ColGlass  = new Color(0.045f, 0.060f, 0.088f, 0.94f);
-        static readonly Color ColBorder = new Color(0.45f,  0.54f,  0.66f,  0.30f);
-        static readonly Color ColAmber  = new Color(0.96f,  0.65f,  0.14f,  1.00f);
-        static readonly Color ColText   = new Color(0.95f,  0.96f,  0.98f,  1.00f);
-        static readonly Color ColMuted  = new Color(0.64f,  0.71f,  0.80f,  1.00f);
-
-        Font uiFont;
-        GUIStyle sBrand, sSub, sBtnText, sLabel, sValue, sResText;
-        bool stylesReady;
+        internal static float Scale => Mathf.Max(1f, Screen.height / 900f);
 
         // Display settings state
         bool displayPage;
         bool networkPage;
+        bool actsPage;                                                            // for whoever is making the game: F8 hides it with the other tools
         static CedarRally.SessionManager session;
         List<Vector2Int> resolutions = new List<Vector2Int>();
         int selResIdx;
-        int selModeIdx; // 0 = Fullscreen, 1 = Borderless, 2 = Windowed
+        int selModeIdx; // 0 = Fullscreen, 1 = Windowed
         bool selVsync;
         int selQuality;
-        static readonly FullScreenMode[] Modes = { FullScreenMode.ExclusiveFullScreen, FullScreenMode.FullScreenWindow, FullScreenMode.Windowed };
-        static readonly string[] ModeLabels = { "FULLSCREEN", "BORDERLESS", "WINDOWED" };
+        static readonly FullScreenMode[] Modes = { FullScreenMode.FullScreenWindow, FullScreenMode.Windowed };   // never exclusive: the game dies (swapchain 887a0001) when another window opens over it
+        static readonly string[] ModeLabels = { "Fullscreen", "Windowed" };
 
         const string PrefW = "CRBoom_ResW", PrefH = "CRBoom_ResH", PrefMode = "CRBoom_Mode", PrefVsync = "CRBoom_VSync";
 
@@ -54,7 +45,6 @@ namespace AlliantTower
         void Awake()
         {
             session = gameObject.AddComponent<CedarRally.SessionManager>();
-            uiFont = null; // use Unity built-in LegacyRuntime font (guaranteed crisp in standalone builds)
             BuildResolutionList();
             LoadSavedDisplay();
         }
@@ -91,10 +81,10 @@ namespace AlliantTower
             {
                 int w = Mathf.Max(800, PlayerPrefs.GetInt(PrefW, Screen.width));
                 int h = Mathf.Max(600, PlayerPrefs.GetInt(PrefH, Screen.height));
-                int m = Mathf.Clamp(PlayerPrefs.GetInt(PrefMode, 1), 0, Modes.Length - 1);
+                int m = PlayerPrefs.GetInt(PrefMode, 1) == 2 ? 1 : 0;                // saved as 0 exclusive, 1 borderless, 2 windowed
                 bool vs = PlayerPrefs.GetInt(PrefVsync, QualitySettings.vSyncCount > 0 ? 1 : 0) != 0;
                 QualitySettings.vSyncCount = vs ? 1 : 0;
-                if (!Application.isBatchMode) Screen.SetResolution(w, h, Modes[m]);   // a test run must not take over the screen
+                if (!Application.isBatchMode && System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-keepWindow") < 0) Screen.SetResolution(w, h, Modes[m]);   // a test run must not take over the screen
             }
             SyncDisplaySelection();
         }
@@ -109,8 +99,7 @@ namespace AlliantTower
                 int diff = Mathf.Abs(resolutions[i].x - Screen.width) + Mathf.Abs(resolutions[i].y - Screen.height);
                 if (diff < bestDiff) { bestDiff = diff; selResIdx = i; }
             }
-            selModeIdx = Screen.fullScreenMode == FullScreenMode.ExclusiveFullScreen ? 0
-                       : Screen.fullScreenMode == FullScreenMode.Windowed ? 2 : 1;
+            selModeIdx = Screen.fullScreenMode == FullScreenMode.Windowed ? 1 : 0;
             selVsync = QualitySettings.vSyncCount > 0;
             selQuality = GraphicsPreset.Current;
         }
@@ -124,7 +113,7 @@ namespace AlliantTower
             Screen.SetResolution(r.x, r.y, mode);
             PlayerPrefs.SetInt(PrefW, r.x);
             PlayerPrefs.SetInt(PrefH, r.y);
-            PlayerPrefs.SetInt(PrefMode, selModeIdx);
+            PlayerPrefs.SetInt(PrefMode, selModeIdx + 1);
             PlayerPrefs.SetInt(PrefVsync, selVsync ? 1 : 0);
             PlayerPrefs.Save();
         }
@@ -134,17 +123,25 @@ namespace AlliantTower
             if (Input.GetKeyDown(KeyCode.Return) && (Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt)))
             {
                 bool toWindowed = Screen.fullScreenMode != FullScreenMode.Windowed;
-                selModeIdx = toWindowed ? 2 : 1;
+                selModeIdx = toWindowed ? 1 : 0;
                 if (toWindowed)
                     Screen.SetResolution(Mathf.Min(Screen.width, 1600), Mathf.Min(Screen.height, 900), FullScreenMode.Windowed);
                 else
                     Screen.SetResolution(Display.main.systemWidth, Display.main.systemHeight, FullScreenMode.FullScreenWindow);
                 SyncDisplaySelection();
             }
+            if (Input.GetKeyDown(KeyCode.F7) && DevWheel.ToolsVisible && !DevWheel.Open && !session.Active)
+            {
+                bool leave = Open && actsPage;
+                Show(!leave);
+                displayPage = networkPage = false;
+                actsPage = !leave;
+            }
             if (Input.GetKeyDown(KeyCode.Escape))
             {
                 if (DevWheel.Open) { DevWheel.Cancel(); return; }
                 if (GameHUD.MapOpen) { GameHUD.MapOpen = false; return; }
+                if (Open && actsPage) { actsPage = false; return; }
                 if (Open && displayPage) { displayPage = false; return; }
                 if (Open && networkPage) { if (!session.Back()) networkPage = false; return; }
                 Show(!Open);
@@ -152,7 +149,7 @@ namespace AlliantTower
             }
         }
 
-        public void ShowNetwork() { displayPage = false; networkPage = true; Show(true); }
+        public void ShowNetwork() { displayPage = actsPage = false; networkPage = true; Show(true); }
 
         public static void Show(bool open)
         {
@@ -162,216 +159,170 @@ namespace AlliantTower
             AudioListener.pause = open && !(session && session.Active);
         }
 
-        void EnsureStyles()
-        {
-            if (stylesReady) return;
-            stylesReady = true;
-            Font f = uiFont ? uiFont : GUI.skin.font;
-
-            GUIStyle Make(int sz, FontStyle st, Color c, TextAnchor al) => new GUIStyle(GUI.skin.label)
-            {
-                font = f, fontSize = sz, fontStyle = st, alignment = al, richText = true,
-                padding = new RectOffset(0, 0, 0, 0), normal = { textColor = c }
-            };
-            sBrand   = Make(26, FontStyle.Bold,   ColText,  TextAnchor.MiddleCenter);
-            sSub     = Make(11, FontStyle.Normal, ColMuted, TextAnchor.MiddleCenter);
-            sBtnText = Make(14, FontStyle.Bold,   ColText,  TextAnchor.MiddleCenter);
-            sLabel   = Make(12, FontStyle.Bold,   ColMuted, TextAnchor.MiddleLeft);
-            sValue   = Make(12, FontStyle.Bold,   ColAmber, TextAnchor.MiddleRight);
-            sResText = Make(14, FontStyle.Bold,   ColText,  TextAnchor.MiddleCenter);
-        }
-
         void OnGUI()
         {
             if (!Open) return;
-            EnsureStyles();
             ScaleGUI();
             float sw = Screen.width / Scale, sh = Screen.height / Scale;
-
-            // Dimmed backdrop
-            GameHUD.DrawRect(new Rect(0, 0, sw, sh), new Color(0.02f, 0.03f, 0.05f, 0.72f));
+            GameHUD.DrawRect(new Rect(0, 0, sw, sh), Ui.Fade(Ui.Night, .66f));
 
             bool browser = networkPage && !displayPage && session.Browsing;
-            float mw = displayPage ? 380f : browser ? 760f : 330f, mh = displayPage ? 418f : networkPage || session.Active ? 620f : 758f;
+            bool acts = actsPage && !displayPage && !networkPage, dev = DevWheel.ToolsVisible && !session.Active;
+            float mw = acts ? 620f : displayPage ? 460f : browser ? 800f : networkPage ? 440f : 420f, foot = networkPage || acts ? 0 : mw * .2f;
+            float mh = acts ? 150f + (CedarRally.Campaign.Acts.Length + 1) / 2 * 46f : displayPage ? 512f : networkPage ? 590f : (session.Active ? 494f : 666f) + (CedarRally.Match.CanStart ? 46f : 0) + (dev ? 46f : 0);
             var modal = new Rect((sw - mw) * 0.5f, (sh - mh) * 0.5f, mw, mh);
-            GameHUD.DrawRect(modal, ColGlass);
-            GameHUD.DrawOutline(modal, ColBorder, 1f);
-            GameHUD.DrawRect(new Rect(modal.x, modal.y, modal.width, 3f), ColAmber);
+            Ui.Sign(modal);
+            // The skyline off the project's own billboard, along the bottom
+            if (!skyline) skyline = Resources.Load<Texture2D>("Billboards/urban-renewal");
+            if (skyline && foot > 0 && Event.current.type == EventType.Repaint)
+                GUI.DrawTextureWithTexCoords(new Rect(modal.x, modal.yMax - foot, mw, foot), skyline, new Rect(0, .085f, 1, .345f));
 
-            float x = modal.x + 24f, bw = mw - 48f, y = modal.y + 18f;
+            float x = modal.x + 28f, bw = mw - 56f, y = modal.y + 14f;
+            Ui.Text(new Rect(x, y, bw, 50f), acts ? "Skip to an act" : displayPage ? "Display" : browser ? "Servers" : networkPage ? "Multiplayer" : "CRBoom", 44, Ui.Navy, TextAnchor.MiddleCenter, true);
+            y += 60f;
 
-            // Header
-            GUI.Label(new Rect(x, y, bw, 32f), "CR<color=#F5A623>BOOM</color>", sBrand);
-            y += 30f;
-            GUI.Label(new Rect(modal.x + 4f, y, mw - 8f, 16f), displayPage ? "DISPLAY & VIDEO SETTINGS" : browser ? "SERVER BROWSER" : Tagline, sSub);
-            y += 28f;
-            GameHUD.DrawRect(new Rect(x, y, bw, 1f), ColBorder);
-            y += 14f;
-
-            if (displayPage)
-            {
-                DrawDisplaySettings(x, bw, y);
-                return;
-            }
-
+            if (displayPage) { DrawDisplaySettings(x, bw, y); return; }
+            if (acts) { DrawActs(x, bw, y); return; }
             if (networkPage)
             {
-                if (browser) session.DrawBrowser(this, new Rect(x, y, bw, 410));
-                else session.Draw(new Rect(x, y, bw, 410));
-                if (MenuButton(new Rect(x, y + 416, bw, 38), "BACK", false) && !session.Back()) networkPage = false;
+                var area = new Rect(x, y, bw, 440);
+                Ui.Round(new Rect(x - 12, y - 8, bw + 24, 456), Ui.Navy, 6);
+                if (browser) session.DrawBrowser(this, area);
+                else session.Draw(area);
+                if (MenuButton(new Rect(x, modal.yMax - 60, bw, 40), "Back", false) && !session.Back()) networkPage = false;
                 return;
             }
-            // Primary actions
-            if (MenuButton(new Rect(x, y, bw, 40f), "RESUME", true)) Show(false);
-            y += 48f;
-            if (MenuButton(new Rect(x, y, bw, 38f), session.Active ? "PLAYERS & SESSION" : "MULTIPLAYER", false)) networkPage = true;
-            y += 46f;
-            if (MenuButton(new Rect(x, y, bw, 38f), CedarRally.SessionManager.AllowTravel ? "FAST TRAVEL MAP  (M)" : "MAP  (M)", false)) { Show(false); GameHUD.MapOpen = true; }
-            y += 46f;
-            if (MenuButton(new Rect(x, y, bw, 38f), "DISPLAY SETTINGS", false)) { SyncDisplaySelection(); displayPage = true; }
-            y += 46f;
+
+            const float Step = 46f, Tall = 40f;
+            float half = (bw - 8f) * .5f;
+            Rect Left() => new Rect(x, y, half, Tall);
+            Rect Right() => new Rect(x + half + 8f, y, half, Tall);
+            Rect Whole() => new Rect(x, y, bw, Tall);
+
+            if (MenuButton(Whole(), "Resume", true)) Show(false);
+            y += Step;
+            if (CedarRally.Match.CanStart)
+            {
+                if (MenuButton(Whole(), "Start a match", false)) { Show(false); CedarRally.Match.Begin(); }
+                y += Step;
+            }
             if (!session.Active)
             {
-                if (MenuButton(new Rect(x, y, bw, 38f), "NEW GAME  (FRESH CITY)", false)) session.Solo();
-                y += 46f;
-                if (MenuButton(new Rect(x, y, bw, 38f), "CAMBOT", false)) { CedarRally.Campaign.Leave(); CedarRally.CamBotRaid.StartFresh(); }
-                y += 46f;
-                float half = (bw - 8f) * .5f;
-                var left = new Rect(x, y, half, 38f);
-                var right = new Rect(x + half + 8f, y, half, 38f);
                 if (CedarRally.Campaign.Active)
                 {
-                    if (MenuButton(left, "RESTART MISSION", false)) CedarRally.Campaign.Begin(CedarRally.Campaign.Now);
-                    if (MenuButton(right, "LEAVE CAMPAIGN", false)) { CedarRally.Campaign.Leave(); Show(false); }
+                    if (MenuButton(Left(), "Restart mission", false)) CedarRally.Campaign.Begin(CedarRally.Campaign.Now);
+                    if (MenuButton(Right(), "Leave campaign", false)) { CedarRally.Campaign.Leave(); Show(false); }
                 }
                 else if (CedarRally.Campaign.Saved == 0)
                 {
-                    if (MenuButton(new Rect(x, y, bw, 38f), "CAMPAIGN", false)) CedarRally.Campaign.Begin(0);
+                    if (MenuButton(Whole(), "Campaign", false)) CedarRally.Campaign.Begin(0);
                 }
                 else
                 {
-                    if (MenuButton(left, $"CAMPAIGN  {CedarRally.Campaign.Number(CedarRally.Campaign.Saved)}", false)) CedarRally.Campaign.Begin(CedarRally.Campaign.Saved);
-                    if (MenuButton(right, "FROM THE START", false)) CedarRally.Campaign.Begin(0);
+                    if (MenuButton(Left(), "Campaign  " + Ui.Calm(CedarRally.Campaign.Number(CedarRally.Campaign.Saved)), false)) CedarRally.Campaign.Begin(CedarRally.Campaign.Saved);
+                    if (MenuButton(Right(), "From the start", false)) CedarRally.Campaign.Begin(0);
                 }
+                y += Step;
+                if (MenuButton(Left(), "CamBot", false)) { CedarRally.Campaign.Leave(); CedarRally.CamBotRaid.StartFresh(); }
+                if (MenuButton(Right(), "New city", false)) session.Solo();
+                y += Step;
             }
-            y += 50f;
+            if (dev)
+            {
+                if (MenuButton(Whole(), "Skip to an act   F7", false)) actsPage = true;
+                y += Step;
+            }
+            if (MenuButton(Left(), session.Active ? "Players" : "Multiplayer", false)) networkPage = true;
+            if (MenuButton(Right(), "Map", false)) { Show(false); GameHUD.MapOpen = true; }
+            y += Step + 4;
+
             if (!session.Active)
             {
-                GUI.Label(new Rect(x, y - 2f, bw, 18f), "RIVAL DEVELOPER", sLabel);
+                Ui.Text(new Rect(x, y, bw, 28f), "Rival developer", 22, Ui.Teal);
+                y += 30;
                 float third = (bw - 12f) / 3f;
                 for (int i = 0; i < 3; i++)
-                    if (MenuButton(new Rect(x + i * (third + 6f), y + 20f, third, 30f), CedarRally.BotSkill.Names[i], CedarRally.BotSkill.Level == i))
+                    if (MenuButton(new Rect(x + i * (third + 6f), y, third, 36f), Ui.Calm(CedarRally.BotSkill.Names[i]), CedarRally.BotSkill.Level == i))
                         CedarRally.BotSkill.Level = i;
-                y += 62f;
+                y += 50f;
             }
 
-            // Settings divider
-            GameHUD.DrawRect(new Rect(x, y, bw, 1f), ColBorder);
-            y += 12f;
+            if (MenuButton(Left(), "Display", false)) { SyncDisplaySelection(); displayPage = true; }
+            if (MenuButton(Right(), "Time: " + AtmosphereController.CurrentPresetName.ToLowerInvariant(), false)) AtmosphereController.CyclePreset();
+            y += Step;
+            if (MenuButton(Left(), GameHUD.UseMph ? "Speed in mph" : "Speed in km/h", false)) GameHUD.UseMph = !GameHUD.UseMph;
+            if (MenuButton(Right(), GameHUD.HudVisible ? "HUD on" : "HUD off", false)) GameHUD.HudVisible = !GameHUD.HudVisible;
+            y += Step + 2;
 
-            // Speed units toggle + HUD toggle
-            float halfW = (bw - 8f) * 0.5f;
-            if (MenuButton(new Rect(x, y, halfW, 32f), GameHUD.UseMph ? "UNITS: MPH" : "UNITS: KM/H", false))
-                GameHUD.UseMph = !GameHUD.UseMph;
-            if (MenuButton(new Rect(x + halfW + 8f, y, halfW, 32f), GameHUD.HudVisible ? "HUD: ON" : "HUD: OFF", false))
-                GameHUD.HudVisible = !GameHUD.HudVisible;
+            GameAudio.Volume = VolumeSlider(x, bw, y, "Sound", GameAudio.Volume);
             y += 40f;
-
-            // Real Cedar Rapids Time-of-Day lighting preset selector
-            if (MenuButton(new Rect(x, y, bw, 32f), $"TIME OF DAY:  {AtmosphereController.CurrentPresetName}  (F6)", false))
-                AtmosphereController.CyclePreset();
-            y += 42f;
-
-            // Volume sliders
-            GameAudio.Volume = VolumeSlider(x, bw, y, "MASTER VOLUME", GameAudio.Volume);
-            y += 54f;
-            CedarRally.GameMusic.Volume = VolumeSlider(x, bw, y, "MUSIC", CedarRally.GameMusic.Volume);
-            y += 54f;
-
-            // Quit button
-            if (MenuButton(new Rect(x, y, bw, 38f), "QUIT TO DESKTOP", false, true)) Application.Quit();
+            CedarRally.GameMusic.Volume = VolumeSlider(x, bw, y, "Music", CedarRally.GameMusic.Volume);
+            y += 46f;
+            if (MenuButton(Whole(), "Quit", false, true)) Application.Quit();
         }
+        Texture2D skyline;
 
         float VolumeSlider(float x, float bw, float y, string label, float value)
         {
-            GUI.Label(new Rect(x, y, bw * 0.6f, 18f), label, sLabel);
-            GUI.Label(new Rect(x + bw * 0.6f, y, bw * 0.4f, 18f), $"{value * 100f:0}%", sValue);
-            y += 22f;
-            var track = new Rect(x, y + 6f, bw, 6f);
-            GameHUD.DrawRect(track, new Color(0.14f, 0.18f, 0.24f, 1f));
-            GameHUD.DrawRect(new Rect(track.x, track.y, track.width * value, track.height), ColAmber);
-            float knobX = track.x + track.width * value;
-            GameHUD.DrawRect(new Rect(knobX - 5f, y + 1f, 10f, 16f), Color.white);
-            return GUI.HorizontalSlider(new Rect(x, y, bw, 18f), value, 0f, 1f, GUIStyle.none, GUIStyle.none);
+            Ui.Text(new Rect(x, y, 80f, 30f), label, 22, Ui.Teal);
+            var track = new Rect(x + 84f, y, bw - 84f, 30f);
+            Ui.Round(new Rect(track.x, y + 11f, track.width, 8f), Ui.Fade(Ui.River, .25f), 4);
+            if (value > .01f) Ui.Round(new Rect(track.x, y + 11f, Mathf.Max(8, track.width * value), 8f), Ui.River, 4);
+            Ui.Dot(track.x + 9 + (track.width - 18) * value, y + 15f, Ui.Cream, 8, Ui.Navy);
+            return GUI.HorizontalSlider(track, value, 0f, 1f, GUIStyle.none, GUIStyle.none);
+        }
+
+        // Down the left side, then down the right
+        void DrawActs(float x, float bw, float y)
+        {
+            var list = CedarRally.Campaign.Acts;
+            int rows = (list.Length + 1) / 2;
+            float half = (bw - 8f) * .5f;
+            for (int i = 0; i < list.Length; i++)
+                if (MenuButton(new Rect(x + i / rows * (half + 8f), y + i % rows * 46f, half, 40f), $"{i + 1}   {list[i].name}", false))
+                {
+                    actsPage = false;
+                    CedarRally.Campaign.Jump(list[i].act);
+                }
+            if (MenuButton(new Rect(x, y + rows * 46f + 6f, bw, 40f), "Back", false)) actsPage = false;
         }
 
         void DrawDisplaySettings(float x, float bw, float y)
         {
-            // Window mode selector (3 buttons)
-            GUI.Label(new Rect(x, y, bw, 18f), "DISPLAY MODE  (ALT+ENTER)", sLabel);
-            y += 22f;
-            float mw3 = (bw - 12f) / 3f;
-            for (int i = 0; i < 3; i++)
-            {
-                if (MenuButton(new Rect(x + i * (mw3 + 6f), y, mw3, 34f), ModeLabels[i], selModeIdx == i))
-                    selModeIdx = i;
-            }
-            y += 46f;
+            float each = (bw - 6f) / 2f;
+            for (int i = 0; i < ModeLabels.Length; i++)
+                if (MenuButton(new Rect(x + i * (each + 6f), y, each, 40f), ModeLabels[i], selModeIdx == i)) selModeIdx = i;
+            y += 58f;
 
-            // Resolution selector (< 1920 x 1080 >)
-            GUI.Label(new Rect(x, y, bw * 0.55f, 18f), "RESOLUTION", sLabel);
-            GUI.Label(new Rect(x + bw * 0.55f, y, bw * 0.45f, 18f), $"NOW {Screen.width}×{Screen.height}", sValue);
-            y += 22f;
-            float arrowW = 40f;
-            if (MenuButton(new Rect(x, y, arrowW, 34f), "<", false))
-                selResIdx = (selResIdx - 1 + resolutions.Count) % resolutions.Count;
-            var resBox = new Rect(x + arrowW + 6f, y, bw - (arrowW + 6f) * 2f, 34f);
-            GameHUD.DrawRect(resBox, new Color(0.08f, 0.11f, 0.16f, 0.95f));
-            GameHUD.DrawOutline(resBox, ColBorder, 1f);
-            var curSel = resolutions[Mathf.Clamp(selResIdx, 0, resolutions.Count - 1)];
-            GUI.Label(resBox, $"{curSel.x} × {curSel.y}", sResText);
-            if (MenuButton(new Rect(x + bw - arrowW, y, arrowW, 34f), ">", false))
-                selResIdx = (selResIdx + 1) % resolutions.Count;
-            y += 46f;
+            Ui.Text(new Rect(x, y, bw, 26f), "Resolution", 22, Ui.Teal);
+            y += 30f;
+            const float Arrow = 44f;
+            if (MenuButton(new Rect(x, y, Arrow, 40f), "<", false)) selResIdx = (selResIdx - 1 + resolutions.Count) % resolutions.Count;
+            var pick = resolutions[Mathf.Clamp(selResIdx, 0, resolutions.Count - 1)];
+            Ui.Text(new Rect(x + Arrow, y, bw - Arrow * 2, 40f), $"{pick.x} × {pick.y}", 27, Ui.Navy, TextAnchor.MiddleCenter, true);
+            if (MenuButton(new Rect(x + bw - Arrow, y, Arrow, 40f), ">", false)) selResIdx = (selResIdx + 1) % resolutions.Count;
+            y += 54f;
 
-            // Graphics quality
-            GUI.Label(new Rect(x, y, bw, 18f), "GRAPHICS QUALITY", sLabel);
-            y += 22f;
+            Ui.Text(new Rect(x, y, bw, 26f), "Graphics", 22, Ui.Teal);
+            y += 30f;
             float qw = (bw - 18f) / 4f;
             for (int i = 0; i < GraphicsPreset.Labels.Length; i++)
-                if (MenuButton(new Rect(x + i * (qw + 6f), y, qw, 34f), GraphicsPreset.Labels[i], selQuality == i))
-                    selQuality = i;
-            y += 46f;
+                if (MenuButton(new Rect(x + i * (qw + 6f), y, qw, 40f), Ui.Calm(GraphicsPreset.Labels[i]), selQuality == i)) selQuality = i;
+            y += 54f;
 
-            // VSync toggle
-            if (MenuButton(new Rect(x, y, bw, 34f), selVsync ? "VSYNC:  ON" : "VSYNC:  OFF", false))
-                selVsync = !selVsync;
-            y += 48f;
+            if (MenuButton(new Rect(x, y, bw, 40f), selVsync ? "VSync on" : "VSync off", false)) selVsync = !selVsync;
+            y += 54f;
 
-            // Apply / Back buttons
-            float halfW = (bw - 8f) * 0.5f;
-            if (MenuButton(new Rect(x, y, halfW, 38f), "APPLY", true))
-                ApplyDisplay();
-            if (MenuButton(new Rect(x + halfW + 8f, y, halfW, 38f), "BACK", false))
-                displayPage = false;
+            float half = (bw - 8f) * 0.5f;
+            if (MenuButton(new Rect(x, y, half, 42f), "Apply", true)) ApplyDisplay();
+            if (MenuButton(new Rect(x + half + 8f, y, half, 42f), "Back", false)) displayPage = false;
         }
 
         internal bool MenuButton(Rect r, string text, bool primary, bool danger = false)
         {
-            bool hover = r.Contains(Event.current.mousePosition);
-            Color bg = primary
-                ? (hover ? new Color(0.98f, 0.70f, 0.22f, 1f) : ColAmber)
-                : danger
-                ? (hover ? new Color(0.55f, 0.14f, 0.14f, 0.95f) : new Color(0.24f, 0.08f, 0.09f, 0.90f))
-                : (hover ? new Color(0.16f, 0.21f, 0.29f, 0.95f) : new Color(0.09f, 0.12f, 0.18f, 0.92f));
-            Color border = primary ? ColAmber : (danger && hover ? new Color(0.95f, 0.3f, 0.3f, 1f) : (hover ? ColAmber : ColBorder));
-
-            GameHUD.DrawRect(r, bg);
-            GameHUD.DrawOutline(r, border, 1f);
-            var old = sBtnText.normal.textColor;
-            sBtnText.normal.textColor = primary ? new Color(0.05f, 0.06f, 0.08f, 1f) : ColText;
-            GUI.Label(r, text, sBtnText);
-            sBtnText.normal.textColor = old;
+            bool hover = GUI.enabled && r.Contains(Event.current.mousePosition);
+            Ui.Round(r, primary ? Color.Lerp(Ui.Sun, Color.white, hover ? .3f : 0) : hover ? danger ? Ui.Red : Ui.River : Color.Lerp(Ui.Cream, Ui.River, .16f), 5);
+            Ui.Text(r, text, 24, hover && !primary ? Ui.Cream : danger ? Ui.Red : Ui.Navy, TextAnchor.MiddleCenter, true);
             return GUI.Button(r, GUIContent.none, GUIStyle.none);
         }
     }

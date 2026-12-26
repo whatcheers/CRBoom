@@ -321,8 +321,9 @@ namespace AlliantTower
             var laid = new List<CutPolygon>();
             foreach (var p in tiers.SelectMany(t => t.polys))
             {
-                Vector3 middle = p.v.Aggregate(Vector3.zero, (sum, c) => sum + c.p) / p.v.Count;
-                if (laid.Any(q => Over(q, middle))) continue;
+                // A lower roof can cover the middle of a triangle but leave a whole
+                // corner of the lot exposed. Only discard fully covered triangles.
+                if (laid.Any(q => Over(q, p.v[0].p) && Over(q, p.v[1].p) && Over(q, p.v[2].p))) continue;
                 laid.Add(p);
                 Pad.Prism(new CutPolygon { normal = Vector3.up, v = p.v.Select(c => { c.p.y = GroundAt(c.p, ground); return c; }).ToList() }, Vector3.down * 2);
             }

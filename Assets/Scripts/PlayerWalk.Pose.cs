@@ -28,6 +28,8 @@ namespace CedarRally
         Vector3 splatNormal = Vector3.up;
         float splatAge, splatPop;
         Vector2 neckAngle, neckSpeed;
+        Vector3 hipScale;
+        float crown;
         float lastYaw, effort, sprint, flight, landing, duck, pivot, sway, adjustment;
 
         void BindPose()
@@ -39,6 +41,10 @@ namespace CedarRally
             spine = Joint(Bone.Spine);
             head = Joint(Bone.Head);
             origin = hips.localPosition;
+            hipScale = hips.localScale;
+            float top = head.position.y;                                          // hair and hat stand above the head bone
+            foreach (var skin in GetComponentsInChildren<SkinnedMeshRenderer>()) top = Mathf.Max(top, skin.bounds.max.y);
+            crown = top - head.position.y;
             if (hips && hips.parent && hips.parent != transform)
             {
                 armature = hips.parent;
@@ -125,6 +131,7 @@ namespace CedarRally
         void LateUpdate()
         {
             if (!hips) return;
+            if (player.Now != Player.State.InCar) hips.localScale = hipScale;     // full size again out of a low car
             if (player.Now == Player.State.Splatted)
             {
                 if (player.Boned) PoseBones();
@@ -134,6 +141,7 @@ namespace CedarRally
             if (player.Now == Player.State.Down || player.Now == Player.State.InCar)
             {
                 if (armature && splatPop > 0f) ResetSplatPose();
+                if (player.Now == Player.State.InCar && player.Car) PoseRider(player.Car, player.IsPassenger);
                 return;
             }
             float dt = Time.deltaTime;
@@ -187,6 +195,41 @@ namespace CedarRally
                     armature.localPosition = Vector3.Lerp(armatureRestPos + localNormal * 0.015f, armatureRestPos, Mathf.SmoothStep(0f, 1f, u));
                 }
             }
+        }
+
+        // Use the interpolated car transform after physics, without parenting the player's
+        // controller or ragdoll to a vehicle that may be destroyed under them.
+        void PoseRider(RallyCar vehicle, bool passenger)
+        {
+            var frame = vehicle.transform;
+            var seat = vehicle.DriverHip;
+            if (passenger) seat.x = -seat.x;
+            transform.SetPositionAndRotation(frame.TransformPoint(seat) - Vector3.up * .95f,
+                Quaternion.Euler(0, frame.eulerAngles.y, 0));
+            for (int i = 0; i < joints.Length; ++i) joints[i].localRotation = rest[i];
+            hips.localScale = hipScale;
+            hips.position = frame.TransformPoint(seat);
+            Rotate(spine, -8, 0, 0);
+            Rotate(head, 8, 0, 0);
+            // Under a low roof he slides down in the seat, then shrinks a little
+            float tall = head.position.y - hips.position.y + crown;
+            float over = Mathf.Max(0, seat.y + tall - vehicle.RoofOverSeat + .02f);
+            float drop = Mathf.Min(over, .14f), size = Mathf.Clamp(1 - (over - drop) / tall, .85f, 1);
+            drop = Mathf.Min(over - (1 - size) * tall, .2f);
+            hips.localScale = hipScale * size;
+            hips.position -= frame.up * drop;
+            for (int i = 0; i < limbs.Length; ++i)
+            {
+                var limb = limbs[i];
+                int side = i == 0 ? -1 : 1;
+                Rotate(limb.thigh, -94, 0, side * 6);
+                Rotate(limb.shin, 70 - 220 * drop, 0, 0);                  // legs out, the feet stay above the floor
+                limb.foot.rotation = transform.rotation * limb.neutralFoot;
+                Rotate(limb.arm, 0, 0, -side * 82);
+                Rotate(limb.arm, passenger ? -8 : -41 - 90 * drop, 0, 0);    // the hands stay up at the wheel
+                Rotate(limb.elbow, passenger ? -69 : -62, 0, 0);
+            }
+            hips.rotation = frame.rotation * Quaternion.Inverse(transform.rotation) * hips.rotation;
         }
 
         // Only bones, on her feet: stock-still but for a shiver

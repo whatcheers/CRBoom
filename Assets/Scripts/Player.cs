@@ -32,15 +32,13 @@ namespace CedarRally
         public const int Layer = 2;                                               // Ignore Raycast: charges and camera rays pass through him
         public const int World = ~(1 << Layer);                                   // everything but him
         const float CarReach = 2.5f, CarStopped = 3f;                             // m from the bodywork, m/s
+        const float ParkedDoorReach = 2.2f;
         const float ThrownOutAbove = 5.5f;                                        // m/s: getting out faster than this knocks him down
         const float BlastReach = 1.6f;                                            // a blast throws people farther away than it breaks walls
         public const float SplatHeight = 18f;                                     // m (~6 stories): above a single flat-ground rocket jump
         public const float SplatImpactSpeed = 16.5f;                              // m/s downward impact speed on foot
         public const float SplatRagdollImpactSpeed = 15.5f;                       // m/s downward impact speed while ragdolling
         public const float SplatDuration = 5f;                                    // seconds frozen flat as penalty
-
-        // Where he gets out, from the middle of the car: driver's door, passenger door, behind, in front
-        static readonly Vector3[] Doors = { new Vector3(-1.4f, 0, 0), new Vector3(1.4f, 0, 0), new Vector3(0, 0, -2.8f), new Vector3(0, 0, 2.8f) };
 
         public FlyCamera fly;
         public CarChaseCamera chase;
@@ -60,10 +58,38 @@ namespace CedarRally
             Flying = active;
         }
         public RallyCar Car { get; private set; }
+        /// <summary>In the car, but somebody else has the wheel.</summary>
+        public bool IsPassenger => passenger && Now == State.InCar;
+        /// <summary>He cannot get out by himself. Being thrown out, dying and LeavePassenger still work.</summary>
+        public bool PassengerLocked { get => IsPassenger && passengerLocked; set => passengerLocked = value && IsPassenger; }
+        bool passenger, passengerLocked;
+        Vector3 seatAt;                                                           // where the car last was, should it vanish under him
         public RallyCar NearCar => near;
+        public string NearParkedCarName { get; private set; }
+        public bool NearParkedCarDrivable { get; private set; }
+        public int NearParkedCarIndex { get; private set; } = -1;
         public RallyCar[] AllCars => cars;
         /// <summary>One that was not in the city when it loaded.</summary>
-        internal void AddCar(RallyCar car) { System.Array.Resize(ref cars, cars.Length + 1); cars[^1] = car; }
+        internal void AddCar(RallyCar car)
+        {
+            if (!car) return;
+            if (cars == null) { cars = new[] { car }; return; }
+            for (int i = 0; i < cars.Length; i++) if (cars[i] == car) return;
+            System.Array.Resize(ref cars, cars.Length + 1);
+            cars[^1] = car;
+        }
+        /// <summary>Removes a demoted or destroyed promoted car from the player's list.</summary>
+        internal void RemoveCar(RallyCar car)
+        {
+            if (!car || cars == null) return;
+            int idx = System.Array.IndexOf(cars, car);
+            if (idx < 0) return;
+            var next = new RallyCar[cars.Length - 1];
+            if (idx > 0) System.Array.Copy(cars, 0, next, 0, idx);
+            if (idx < cars.Length - 1) System.Array.Copy(cars, idx + 1, next, idx, cars.Length - idx - 1);
+            cars = next;
+            if (near == car) near = null;
+        }
         /// <summary>Killed, and waiting to come back.</summary>
         internal bool Dead => Match.Dead(PlayerId);
         float? outTime;
@@ -150,7 +176,7 @@ namespace CedarRally
         {
             foreach (var charge in Charges) if (charge) Destroy(charge.gameObject);
             Charges.Clear();
-            if (Car) Car.occupied = Car.playerControl = false;
+            if (Car) LeaveWheel();
             bool local = IsLocal;
             PlayerRegistry.Remove(this);
             if (!local) return;
@@ -162,8 +188,25 @@ namespace CedarRally
         {
             TickSplat(Time.deltaTime);
             if (Replica) return;
+            if (IsPassenger) KeepSeat();
             if (IsLocal && Flying && !SessionManager.AllowFlight) ToggleFly();
-            if (Now != State.GettingIn) near = Now == State.OnFoot ? NearestCar() : null;
+            if (Now != State.GettingIn)
+            {
+                near = Now == State.OnFoot ? NearestCar() : null;
+                if (Now == State.OnFoot && !near && ParkedCarManager.Instance &&
+                    ParkedCarManager.Instance.TryFindNearestIntactParkedCar(transform.position, ParkedDoorReach, out int pIdx, out string pName, out bool pDrivable, out _))
+                {
+                    NearParkedCarIndex = pIdx;
+                    NearParkedCarName = pName;
+                    NearParkedCarDrivable = pDrivable;
+                }
+                else
+                {
+                    NearParkedCarIndex = -1;
+                    NearParkedCarName = null;
+                    NearParkedCarDrivable = false;
+                }
+            }
             if (IsLocal)
             {
                 bool blocked = GameMenu.Open || GameHUD.BlocksGameplay;
@@ -226,7 +269,7 @@ namespace CedarRally
         public void ToggleFly()
         {
             if (!IsLocal || !Flying && !SessionManager.AllowFlight) return;
-            if (Now == State.Splatted) return;
+            if (Now == State.Splatted || !Flying && PassengerLocked) return;
             Flying = !Flying;
             if (!Flying) DropAtFly();
             Apply();
@@ -234,7 +277,7 @@ namespace CedarRally
 
         void DropAtFly()
         {
-            if (IsLocal && !fly) return;
+            if (IsLocal && !fly || PassengerLocked) return;                       // back in the seat
             Vector3 spot = FlightPosition;
             if (PlayableArea.Active) spot = PlayableArea.Clamp(spot, PlayerWalk.Radius + .2f);
             float yaw = IsLocal ? fly.transform.eulerAngles.y : shoulder.Yaw;
@@ -245,8 +288,9 @@ namespace CedarRally
 
             if (Now == State.InCar && Car)
             {
-                Car.occupied = Car.playerControl = false;
+                LeaveWheel();
                 Car = null;
+                passenger = passengerLocked = false;
                 Show(true);
             }
             if (Now == State.Down || ragdoll.Rising) ragdoll.ResetStanding();
@@ -263,7 +307,7 @@ namespace CedarRally
         public void UseCar()
         {
             if (Now == State.Artillery) { LeaveGun(); return; }
-            if (Now == State.InCar) { GetOut(); return; }
+            if (Now == State.InCar) { if (!PassengerLocked) GetOut(); return; }
             if (Now != State.OnFoot || ragdoll.Rising) return;
             if (NetworkWeapons.CanMount(this))
             {
@@ -276,10 +320,18 @@ namespace CedarRally
                 return;
             }
             near = NearestCar();
+            if (!near && ParkedCarManager.Instance &&
+                ParkedCarManager.Instance.TryFindNearestIntactParkedCar(transform.position, ParkedDoorReach, out int pIdx, out _, out bool pDrivable, out _) &&
+                pDrivable)
+            {
+                near = ParkedCarManager.Instance.PromoteToDrivable(pIdx);
+            }
             if (!near) return;
-            Now = State.GettingIn;
             float side = near.transform.InverseTransformPoint(transform.position).x < 0 ? -1 : 1;
-            walk.StepTo(near.transform, new Vector3(side * 1.15f, 0, 0), Sit);
+            if (near.Invites && side < 0) { BoardPassenger(near); return; }       // not on foot through the car to the other door
+            Now = State.GettingIn;
+            float stepX = near.vehicleBounds.x * 0.5f + 0.30f;
+            walk.StepTo(near.transform, new Vector3(side * stepX, 0, 0), Sit);
         }
 
         void LeaveGun()
@@ -298,10 +350,11 @@ namespace CedarRally
             if (Now == State.Down) ragdoll.ResetStanding();
             if (Now == State.Splatted) { walk.ResetSplatPose(); StopFallScream(); }
             if (Now == State.Artillery) LeaveGun();
-            if (Car) Car.playerControl = false;
+            if (Car && !passenger) Car.playerControl = false;
+            passenger = passengerLocked = false;
             Car = car;
             Now = car ? State.InCar : State.OnFoot;
-            Show(!car);
+            Show(true);
             if (car) walk.Stop();
             else walk.Place(transform.position, Vector3.zero);
             Apply();
@@ -324,34 +377,149 @@ namespace CedarRally
 
         void Sit()
         {
+            if (near && near.Story)                                               // it drives itself, and may no longer want him
+            {
+                Now = State.OnFoot;
+                if (!near.Invites || !BoardPassenger(near)) walk.Place(transform.position, Vector3.zero);
+                return;
+            }
             Car = near;
+            passenger = passengerLocked = false;
             Now = State.InCar;
-            Show(false);
+            Show(true);
             Apply();
+        }
+
+        // The one who drives leaves the car empty. A passenger leaves it to its driver
+        void LeaveWheel()
+        {
+            if (!passenger) Car.occupied = Car.playerControl = false;
+        }
+
+        /// <summary>Into the seat beside the driver, from wherever he is. False if he cannot just now.</summary>
+        public bool BoardPassenger(RallyCar car, bool locked = true)
+        {
+            if (!car || Dead || Replica || SessionManager.Online || Now == State.Splatted) return false;
+            if (!IsPassenger || Car != car)
+            {
+                if (Now == State.Artillery) LeaveGun();
+                if (Now == State.Down || ragdoll.Rising) ragdoll.ResetStanding();
+                if (Now == State.InCar && Car && Car != car) LeaveWheel();
+                walk.Stop();
+                Flying = false;
+                if (Car == car) car.playerControl = false;                        // he only moves over
+                Car = car;
+                near = null;
+                Now = State.InCar;
+                passenger = true;
+                Show(true);
+            }
+            passengerLocked = locked;
+            seatAt = car.transform.position;
+            Apply();
+            return true;
+        }
+
+        public void UnlockPassenger() => passengerLocked = false;
+
+        /// <summary>Out of the passenger seat, locked or not.</summary>
+        public void LeavePassenger()
+        {
+            if (!IsPassenger) return;
+            if (Car) GetOut(); else Stranded();
+        }
+
+        /// <summary>The wheel is his again: a StoryDrive let go of the car he sits in.</summary>
+        internal void Reseat() => Apply();
+
+        void KeepSeat()
+        {
+            if (!Car || !Car.gameObject.activeInHierarchy) Stranded();
+            else seatAt = Car.transform.position;
+        }
+
+        // The car is gone from under him
+        void Stranded()
+        {
+            Car = null;
+            passenger = passengerLocked = false;
+            Now = State.OnFoot;
+            Show(true);
+            Apply();
+            Vector3 at = ragdoll.StandingRoom(seatAt);
+            walk.Place(at, Vector3.zero, at);
+            shoulder.Face(shoulder.Yaw);
         }
 
         void GetOut()
         {
             Vector3 speed = Car.GetComponent<Rigidbody>().linearVelocity;
+            bool tumble = speed.magnitude > ThrownOutAbove;
+            if (tumble) Physics.SyncTransforms();
             var yaw = Quaternion.Euler(0, Car.transform.eulerAngles.y, 0);
-            Vector3 spot = Car.transform.position + Vector3.up * 1.8f;            // the roof, if nothing else is clear
-            foreach (var door in Doors)
+            Vector3 vb = Car.vehicleBounds;
+            float sideX = vb.x * 0.5f + (tumble ? 1.05f : .55f);
+            float endZ = vb.z * 0.5f + (tumble ? 1.05f : .65f);
+            Vector3[] doors = { new Vector3(-sideX, 0, 0), new Vector3(sideX, 0, 0), new Vector3(0, 0, -endZ), new Vector3(0, 0, endZ) };
+            if (passenger) (doors[0], doors[1]) = (doors[1], doors[0]);
+            if (tumble && Vector3.Dot(speed, yaw * Vector3.forward) < 0) (doors[2], doors[3]) = (doors[3], doors[2]);
+            Vector3? exit = null;
+            Vector3? airborne = null;
+            foreach (var door in doors)
             {
-                Vector3 middle = Car.transform.position + Vector3.up * .9f, side = middle + yaw * door;
-                if (!PlayableArea.Contains(side) || WallBetween(middle, side) || !Ground(side, 4, out Vector3 ground) || !Clear(ground)) continue;
-                spot = ground;
+                Vector3 middle = Car.transform.position + Vector3.up * .7f, side = middle + yaw * door;
+                if (!PlayableArea.Contains(side) || WallBetween(middle, side)) continue;
+                if (!tumble)
+                {
+                    if (!Ground(side, 4, out Vector3 ground) || !Clear(ground)) continue;
+                    exit = ground;
+                    break;
+                }
+                // Never drop onto another vehicle or into the path of the one we just left.
+                if (Vector3.Dot(speed.normalized, (side - middle).normalized) > .5f) continue;
+                if (!Physics.Raycast(side, Vector3.down, out var floor, 4, World, QueryTriggerInteraction.Ignore))
+                {
+                    Vector3 feet = side - Vector3.up * .7f;
+                    if (!airborne.HasValue && TumbleRoom(feet)) airborne = feet;
+                    continue;
+                }
+                if (floor.normal.y < .7f || floor.rigidbody || floor.collider.GetComponentInParent<ParkedCarManager>() ||
+                    !TumbleRoom(floor.point)) continue;
+                exit = floor.point;
                 break;
             }
-            Car.occupied = Car.playerControl = false;
+            Vector3 spot;
+            if (exit.HasValue || airborne.HasValue) spot = exit ?? airborne.Value;
+            else if (tumble)
+            {
+                // Boxed in. Allow forced dismounts, but don't ragdoll on the moving roof.
+                spot = ragdoll.StandingRoom(Car.transform.position);
+                speed = Vector3.zero;
+                tumble = false;
+            }
+            else spot = Car.transform.position + Vector3.up * (vb.y + .35f);
+            if (tumble) speed.y = Mathf.Min(0, speed.y);
+            LeaveWheel();
             Car = null;
+            passenger = passengerLocked = false;
             Now = State.OnFoot;
             transform.rotation = yaw;
             walk.Place(spot, speed);
             shoulder.Face(yaw.eulerAngles.y);
             Show(true);
             Apply();
-            if (speed.magnitude > ThrownOutAbove) Knock(speed + Vector3.up * 1.5f);
+            if (tumble)
+            {
+                walk.PoseStanding();
+                Physics.SyncTransforms();
+                Knock(speed);
+                ragdoll.LimitExitLift();
+            }
         }
+
+        // Include the arms and head, which can extend past the walking capsule.
+        static bool TumbleRoom(Vector3 feet) => !Physics.CheckBox(feet + Vector3.up * 1.1f,
+            new Vector3(.5f, .96f, .5f), Quaternion.identity, World, QueryTriggerInteraction.Ignore);
 
         bool WallBetween(Vector3 from, Vector3 to)
         {
@@ -452,7 +620,7 @@ namespace CedarRally
         {
             Boned = false;
             bones.Mend();
-            Show(Now != State.InCar && Now != State.Artillery);
+            Show(Now != State.Artillery);
         }
 
         void PlaySplatEffects(Vector3 groundPoint, Vector3 groundNormal)
@@ -544,9 +712,10 @@ namespace CedarRally
         /// <summary>Thrown out of the car, through where the roof would be.</summary>
         internal void Eject(Vector3 velocity)
         {
+            if (IsPassenger) KeepSeat();
             if (Now != State.InCar || !Car) return;
             Vector3 above = Car.transform.position + Vector3.up * 2.2f;
-            Car.occupied = Car.playerControl = false;
+            LeaveWheel();
             SetSeat(null);
             walk.Place(above, Vector3.zero);
             Physics.SyncTransforms();                         // his limbs come along before they go limp
@@ -556,11 +725,12 @@ namespace CedarRally
         /// <summary>Out of health: falls where he is, thrown out if he was driving. Match brings him back.</summary>
         internal void Die()
         {
+            if (IsPassenger) KeepSeat();
             if (Now == State.Artillery) LeaveGun();
             if (Now == State.InCar)
             {
                 Vector3 speed = Car.GetComponent<Rigidbody>().linearVelocity, above = Car.transform.position + Vector3.up * 1.8f;
-                Car.occupied = Car.playerControl = false;
+                LeaveWheel();
                 SetSeat(null);
                 walk.Place(above, Vector3.zero);
                 Physics.SyncTransforms();                         // his limbs come along before they go limp
@@ -572,13 +742,14 @@ namespace CedarRally
         /// <summary>On his feet at a fresh spot, whatever he was doing.</summary>
         internal void Respawn(Vector3 at, float yaw)
         {
+            if (IsPassenger) KeepSeat();
             if (Flying)
             {
                 if (IsLocal) ToggleFly();
                 else SetFlight(false, at);
             }
             if (Now == State.Artillery) LeaveGun();
-            if (Now == State.InCar) { Car.occupied = Car.playerControl = false; SetSeat(null); }
+            if (Now == State.InCar) { if (Car) LeaveWheel(); SetSeat(null); }
             if (Now == State.Down || ragdoll.Rising) ragdoll.ResetStanding();
             if (Now == State.Splatted) { walk.ResetSplatPose(); StopFallScream(); splatElapsed = 0; }
             if (Now == State.GettingIn) walk.Stop();
@@ -637,7 +808,7 @@ namespace CedarRally
             Vector3 waist = transform.position + Vector3.up * .8f;
             foreach (var c in cars)
             {
-                if (!c || c.occupied || (c.transform.position - waist).sqrMagnitude > 50) continue;
+                if (!c || c.occupied && !c.Invites || (c.transform.position - waist).sqrMagnitude > 50) continue;
                 float d = Vector3.Distance(c.GetComponent<BoxCollider>().ClosestPoint(waist), waist);
                 if (d < least && !PlayerRegistry.Reserved(c) && c.GetComponent<Rigidbody>().linearVelocity.magnitude < CarStopped) { best = c; least = d; }
             }
@@ -650,7 +821,7 @@ namespace CedarRally
         void Apply()
         {
             bool driving = Now == State.InCar && !Flying;
-            if (Car)
+            if (Car && !passenger)
             {
                 Car.occupied = true;
                 Car.playerControl = IsLocal && driving && keyboard;
@@ -658,6 +829,7 @@ namespace CedarRally
             }
             if (!IsLocal) return;
             chase.car = Car;
+            chase.passenger = IsPassenger;
             chase.enabled = driving;
             shoulder.enabled = !driving && !Flying;
             if (Flying && !fly.enabled) fly.SendMessage("Start");                 // re-read yaw and pitch from where the other camera left it
@@ -713,6 +885,7 @@ namespace CedarRally
                 fly.SendMessage("Start");
                 return true;
             }
+            if (IsPassenger) return false;                                        // it is not his car to move
             if (Now == State.InCar && Car)
             {
                 var rb = Car.GetComponent<Rigidbody>();

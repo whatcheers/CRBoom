@@ -6,7 +6,7 @@ using UnityEngine.SceneManagement;
 
 namespace CedarRally
 {
-    /// <summary>The story: an opening course and four missions, played alone. This part holds what the player owns, what the screen says,
+    /// <summary>The story: an opening talk and four missions, played alone. This part holds what the player owns, what the screen says,
     /// checkpoints and restarts. The missions themselves are in Campaign.Missions.cs, places in CampaignPlaces.cs.</summary>
     public sealed partial class Campaign : MonoBehaviour
     {
@@ -86,10 +86,10 @@ namespace CedarRally
         public static bool Radio { get; private set; }
         public static readonly List<Mark> Marks = new();
         public static TallLoad Load { get; private set; }
-        public static Tally Result { get; private set; }
+        /// <summary>The last words have been read: Return leads back to the city.</summary>
+        public static bool MayLeave { get; private set; }
         public static IReadOnlyList<Vector3> Route { get; private set; }
 
-        public sealed class Tally { public int buildings, vehicles; public double cost; }
 
         static void Brief(string title, string line)
         {
@@ -168,8 +168,9 @@ namespace CedarRally
             var session = FindAnyObjectByType<SessionManager>();
             if (!session || session.Active || Loading) return;
             // Starting the last mission over from inside it keeps the city he prepared
-            if (!(Active && from == Mission.Demonstration && me.mission == from)) Get().prepared = null;
+            if (!(Active && from == Mission.Demonstration && me.mission == from)) { Get().prepared = null; atCannon = ribbonCut = false; }
             if (from == Mission.Course) Forget();
+            atPlant = delivered = false;
             me.Restart(from);
         }
 
@@ -182,6 +183,7 @@ namespace CedarRally
 
         void Restart(Mission from)
         {
+            jump = Act.None;
             StopAllCoroutines();
             CleanUp();
             mission = from;
@@ -210,6 +212,8 @@ namespace CedarRally
 
         void CleanUp()
         {
+            StoryTalk.Hush();
+            StoryStage.Clear();
             CamBotRaid.Hold = CamBotRaid.FromAfar = false;
             CamBotRaid.End();
             CamBotFight.EyeHealth = usualEye;
@@ -219,10 +223,14 @@ namespace CedarRally
             chatter.Clear();
             penfordDown = ended = false;
             StoryProps.Aftermath(false);
-            if (cameraPole) Destroy(cameraPole);
+            seasons = volunteers = StoryTalk.Steady = false;
+            LeaveCityHall();
+            LeaveGreene();
+            LeaveOtto();
+            LeaveFinale();
             Title = Line = null;
             BriefUntil = 0;
-            Result = null;
+            MayLeave = false;
             Route = null;
             Load = null;
             Immune = false;
@@ -231,12 +239,10 @@ namespace CedarRally
             ClearAir();
             BombJeep.Supply(false);
             upright.Clear();
-            if (course) Destroy(course);
             ClearBlockages();
             for (int i = 0; i < GameHUD.Landmarks.Length; i++) if (usualPin is { } pin && GameHUD.Landmarks[i].Name == pin.Name) GameHUD.Landmarks[i] = pin;
         }
 
-        GameObject course, cameraPole;
         GameHUD.Landmark? usualPin;
         static readonly float usualEye = CamBotFight.EyeHealth;
 
@@ -298,16 +304,15 @@ namespace CedarRally
             if (mission > Mission.Demolition) foreach (var b in penford) Rubble.Flatten(b);
             if (prepared != null) foreach (var b in FindObjectsByType<BreakableBuilding>()) if (prepared.fallen.Contains(Key(b))) Rubble.Flatten(b);
             Physics.SyncTransforms();
-            StoryProps.Aftermath(mission >= Mission.Renewal);
             AmmoCrate.PlaceAll();
             var (jeepAt, jeepYaw) = JeepSpot;
             jeep = CampaignCars.Jeep(jeepAt, jeepYaw);
-            if (mission > Mission.Delivery) BombJeep.Supply(true);
-            Vector3 at = mission == Mission.Course ? Places.OnCourse(0, -33) + Vector3.up * Places.WalkHeight
-                : mission == Mission.Demolition ? Places.OnStart(1, Places.JeepAlong) : Places.Beside(jeepAt, jeepYaw, -2.6f);
-            if (mission == Mission.DataCenter) ParkRally();
-            home = at = Places.Floor(at, mission == Mission.Course ? Places.WalkHeight : 0) + Vector3.up * .1f;
-            homeYaw = jeepYaw;
+            if (mission > Mission.Renewal) BombJeep.Supply(true);
+            CityHall();
+            Vector3 at = mission == Mission.Course ? Places.CityStart
+                : AtMayor ? Places.MayorFront + Quaternion.Euler(0, Places.CityJeepYaw, 0) * Vector3.forward * 3 : Places.Beside(jeepAt, jeepYaw, -2.6f);
+            home = at = Places.Floor(at) + Vector3.up * .1f;
+            homeYaw = mission == Mission.Course || AtMayor ? Places.AlongYaw : jeepYaw;
             you.Respawn(at, homeYaw);
         }
 
@@ -326,9 +331,9 @@ namespace CedarRally
         float homeYaw;
 
         /// <summary>Where the old Jeep stands at the start of this mission.</summary>
-        (Vector3 at, float yaw) JeepSpot => mission == Mission.Course ? (Places.OnCourse(4, Places.JeepAlong), Places.CourseYaw)
+        (Vector3 at, float yaw) JeepSpot => mission == Mission.Course || AtMayor ? (Places.CityJeep, Places.CityJeepYaw)
             : mission == Mission.Demolition ? (Places.OnStart(4, Places.JeepAlong), Places.StartYaw)
-            : mission == Mission.DataCenter ? (Places.DataJeep, Places.DataYaw) : mission == Mission.Renewal ? (Places.AmbulanceJeep, Places.AmbulanceYaw) : (Places.Pickup, Places.PickupYaw);
+            : mission == Mission.Renewal ? (Places.AmbulanceJeep, Places.AmbulanceYaw) : (Places.Pickup, Places.PickupYaw);
 
         bool Driving(RallyCar car) => car && you.Now == Player.State.InCar && you.Car == car;
         static Vector3 Flat(Vector3 v) => new(v.x, 0, v.z);
@@ -350,8 +355,10 @@ namespace CedarRally
             if (loading) return;
             Speak();
             Chat();
+            WatchTree();
             if (!jeep || !you) return;
             BombJeep.Tick();
+            SwingDoor();
             // The Jeep is no use on the river bed
             if (jeep.transform.position.y < Places.Lowest && !Driving(jeep)) CampaignCars.Put(jeep, JeepSpot.at, JeepSpot.yaw);
         }
@@ -378,6 +385,7 @@ namespace CedarRally
         {
             if (!Active || me.loading) return;
             BombJeep.Near(at, radius);
+            me.FreeRally(at);
             if (me.mission == Mission.Renewal) me.Sweep(at, radius);
             if (Load && !Load.Lost && (Load.transform.position - at).sqrMagnitude < radius * radius * .5f) Load.Spill();
         }

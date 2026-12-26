@@ -1,10 +1,13 @@
 using System.Collections.Generic;
+using CedarRally;
 using UnityEngine;
 
 namespace AlliantTower
 {
     public partial class ParkedCarManager
     {
+        public enum DriveLayout : byte { Fwd, Rwd, Awd }
+
         public struct CarSpec
         {
             public string Name;
@@ -14,7 +17,28 @@ namespace AlliantTower
             public float Mass;
             public float SpeedCost;
             public Color[] Palette;
+
+            // Drivable vehicle parameters (matching build_parked_cars_blender.py)
+            public bool Drivable;
+            public float HalfTrack;
+            public float FrontAxleZ;
+            public float RearAxleZ;
+            public float WheelRadius;
+            public DriveLayout Layout;
+            public CarAudio.EngineVoice Voice;
+            public float MaxTorqueNm;
+            public float RpmLimit;
+            public float TopSpeedMs;
+            public float PowerScale;
+            public float RideFreqHz;
+            public float CogHeight;
+            public float DragCoeff;
+            public float CabinZCenter;
+            public float CabinZLength;
         }
+
+        public static int ModelCount => Specs.Length;
+        public static ref readonly CarSpec GetSpec(int modelId) => ref Specs[Mathf.Clamp(modelId, 0, Specs.Length - 1)];
 
         // Shared curated Midwest factory paint palettes
         static readonly Color PearlWhite  = new Color(0.91f, 0.91f, 0.89f);
@@ -81,24 +105,58 @@ namespace AlliantTower
             new Color(0.09f, 0.10f, 0.12f)
         };
 
-        // 15 real-world-inspired vehicle specs matching generate_parked_cars.py footprints
+        // 15 real-world-inspired vehicle specs matching generate_parked_cars.py & build_parked_cars_blender.py
         static readonly CarSpec[] Specs =
         {
-            new CarSpec { Name = "Midsize Sedan",         Width = 1.84f, Length = 4.86f, Height = 1.44f, Mass = 1520f, SpeedCost = 4.2f, Palette = ConsumerPalette },
-            new CarSpec { Name = "Compact Hatchback",     Width = 1.79f, Length = 4.28f, Height = 1.46f, Mass = 1340f, SpeedCost = 3.8f, Palette = ConsumerPalette },
-            new CarSpec { Name = "Full-Size Pickup",      Width = 2.03f, Length = 5.88f, Height = 1.92f, Mass = 2350f, SpeedCost = 6.0f, Palette = TruckPalette },
-            new CarSpec { Name = "Compact Crossover",     Width = 1.85f, Length = 4.60f, Height = 1.66f, Mass = 1680f, SpeedCost = 4.6f, Palette = ConsumerPalette },
-            new CarSpec { Name = "Midsize Family SUV",    Width = 2.02f, Length = 5.15f, Height = 1.86f, Mass = 2250f, SpeedCost = 5.8f, Palette = TruckPalette },
-            new CarSpec { Name = "Off-Road 4x4",          Width = 1.88f, Length = 4.78f, Height = 1.88f, Mass = 2050f, SpeedCost = 5.4f, Palette = OffRoadPalette },
-            new CarSpec { Name = "Minivan",               Width = 1.99f, Length = 5.18f, Height = 1.76f, Mass = 2080f, SpeedCost = 5.5f, Palette = ConsumerPalette },
-            new CarSpec { Name = "Muscle Coupe",          Width = 1.91f, Length = 4.78f, Height = 1.38f, Mass = 1690f, SpeedCost = 4.6f, Palette = MusclePalette },
-            new CarSpec { Name = "Sports Wagon",          Width = 1.86f, Length = 4.85f, Height = 1.62f, Mass = 1650f, SpeedCost = 4.5f, Palette = new[] { ForestGrn, SlateBlue, PearlWhite, SilverMet, Graphite, OliveKhaki, TealMet, Burgundy } },
-            new CarSpec { Name = "Cargo Work Van",        Width = 2.06f, Length = 5.55f, Height = 2.28f, Mass = 2650f, SpeedCost = 6.4f, Palette = FleetPalette },
-            new CarSpec { Name = "Utility Service Truck", Width = 2.12f, Length = 6.10f, Height = 2.15f, Mass = 3100f, SpeedCost = 7.0f, Palette = FleetPalette },
-            new CarSpec { Name = "Classic 80s Squarebody",Width = 1.98f, Length = 5.35f, Height = 1.80f, Mass = 2100f, SpeedCost = 5.6f, Palette = new[] { CardinalRed, DeepNavy, SandBeige, ForestGrn, BurntOrange, PearlWhite, TealMet, SilverMet } },
-            new CarSpec { Name = "CRPD Police Cruiser",   Width = 2.02f, Length = 5.05f, Height = 1.84f, Mass = 2280f, SpeedCost = 5.9f, Palette = PolicePalette },
-            new CarSpec { Name = "Box Delivery Truck",    Width = 2.38f, Length = 6.75f, Height = 3.15f, Mass = 4200f, SpeedCost = 7.5f, Palette = BoxTruckPalette },
-            new CarSpec { Name = "Compact EV Sedan",      Width = 1.85f, Length = 4.70f, Height = 1.44f, Mass = 1780f, SpeedCost = 4.8f, Palette = EvPalette },
+            new CarSpec { Name = "Midsize Sedan",         Width = 1.84f, Length = 4.86f, Height = 1.44f, Mass = 1520f, SpeedCost = 4.2f, Palette = ConsumerPalette,
+                Drivable = true,  HalfTrack = 0.80f, FrontAxleZ = 1.42f, RearAxleZ = -1.40f, WheelRadius = 0.33f, Layout = DriveLayout.Fwd, Voice = CarAudio.EngineVoice.StreetSedan,
+                MaxTorqueNm = 240f, RpmLimit = 6500f, TopSpeedMs = 51.5f, PowerScale = 1.0f, RideFreqHz = 1.55f, CogHeight = 0.08f, DragCoeff = 0.33f },
+            new CarSpec { Name = "Compact Hatchback",     Width = 1.79f, Length = 4.28f, Height = 1.46f, Mass = 1340f, SpeedCost = 3.8f, Palette = ConsumerPalette,
+                Drivable = true,  HalfTrack = 0.78f, FrontAxleZ = 1.30f, RearAxleZ = -1.30f, WheelRadius = 0.32f, Layout = DriveLayout.Fwd, Voice = CarAudio.EngineVoice.StreetSedan,
+                MaxTorqueNm = 210f, RpmLimit = 6800f, TopSpeedMs = 49.0f, PowerScale = 1.0f, RideFreqHz = 1.65f, CogHeight = 0.08f, DragCoeff = 0.34f },
+            new CarSpec { Name = "Full-Size Pickup",      Width = 2.03f, Length = 5.88f, Height = 1.92f, Mass = 2350f, SpeedCost = 6.0f, Palette = TruckPalette,
+                Drivable = true,  HalfTrack = 0.88f, FrontAxleZ = 1.92f, RearAxleZ = -1.86f, WheelRadius = 0.41f, Layout = DriveLayout.Rwd, Voice = CarAudio.EngineVoice.TruckDiesel,
+                MaxTorqueNm = 540f, RpmLimit = 5600f, TopSpeedMs = 46.0f, PowerScale = 1.0f, RideFreqHz = 1.35f, CogHeight = 0.14f, DragCoeff = 0.44f,
+                CabinZCenter = 0.45f, CabinZLength = 2.06f },
+            new CarSpec { Name = "Compact Crossover",     Width = 1.85f, Length = 4.60f, Height = 1.66f, Mass = 1680f, SpeedCost = 4.6f, Palette = ConsumerPalette,
+                Drivable = false, HalfTrack = 0.81f, FrontAxleZ = 1.38f, RearAxleZ = -1.36f, WheelRadius = 0.36f, Layout = DriveLayout.Awd, Voice = CarAudio.EngineVoice.StreetSedan,
+                MaxTorqueNm = 260f, RpmLimit = 6400f, TopSpeedMs = 48.0f, PowerScale = 1.0f, RideFreqHz = 1.48f, CogHeight = 0.11f, DragCoeff = 0.37f },
+            new CarSpec { Name = "Midsize Family SUV",    Width = 2.02f, Length = 5.15f, Height = 1.86f, Mass = 2250f, SpeedCost = 5.8f, Palette = TruckPalette,
+                Drivable = false, HalfTrack = 0.88f, FrontAxleZ = 1.62f, RearAxleZ = -1.58f, WheelRadius = 0.39f, Layout = DriveLayout.Awd, Voice = CarAudio.EngineVoice.StreetSedan,
+                MaxTorqueNm = 420f, RpmLimit = 6000f, TopSpeedMs = 47.0f, PowerScale = 1.0f, RideFreqHz = 1.38f, CogHeight = 0.13f, DragCoeff = 0.41f },
+            new CarSpec { Name = "Off-Road 4x4",          Width = 1.88f, Length = 4.78f, Height = 1.88f, Mass = 2050f, SpeedCost = 5.4f, Palette = OffRoadPalette,
+                Drivable = false, HalfTrack = 0.85f, FrontAxleZ = 1.46f, RearAxleZ = -1.44f, WheelRadius = 0.42f, Layout = DriveLayout.Awd, Voice = CarAudio.EngineVoice.TruckDiesel,
+                MaxTorqueNm = 380f, RpmLimit = 6000f, TopSpeedMs = 44.0f, PowerScale = 1.0f, RideFreqHz = 1.32f, CogHeight = 0.14f, DragCoeff = 0.48f },
+            new CarSpec { Name = "Minivan",               Width = 1.99f, Length = 5.18f, Height = 1.76f, Mass = 2080f, SpeedCost = 5.5f, Palette = ConsumerPalette,
+                Drivable = false, HalfTrack = 0.86f, FrontAxleZ = 1.66f, RearAxleZ = -1.52f, WheelRadius = 0.34f, Layout = DriveLayout.Fwd, Voice = CarAudio.EngineVoice.StreetSedan,
+                MaxTorqueNm = 330f, RpmLimit = 6200f, TopSpeedMs = 45.0f, PowerScale = 1.0f, RideFreqHz = 1.36f, CogHeight = 0.12f, DragCoeff = 0.36f },
+            new CarSpec { Name = "Muscle Coupe",          Width = 1.91f, Length = 4.78f, Height = 1.38f, Mass = 1690f, SpeedCost = 4.6f, Palette = MusclePalette,
+                Drivable = false, HalfTrack = 0.84f, FrontAxleZ = 1.40f, RearAxleZ = -1.36f, WheelRadius = 0.34f, Layout = DriveLayout.Rwd, Voice = CarAudio.EngineVoice.MuscleV8,
+                MaxTorqueNm = 580f, RpmLimit = 7000f, TopSpeedMs = 66.0f, PowerScale = 1.0f, RideFreqHz = 1.78f, CogHeight = 0.05f, DragCoeff = 0.35f },
+            new CarSpec { Name = "Sports Wagon",          Width = 1.86f, Length = 4.85f, Height = 1.62f, Mass = 1650f, SpeedCost = 4.5f, Palette = new[] { ForestGrn, SlateBlue, PearlWhite, SilverMet, Graphite, OliveKhaki, TealMet, Burgundy },
+                Drivable = false, HalfTrack = 0.81f, FrontAxleZ = 1.42f, RearAxleZ = -1.38f, WheelRadius = 0.34f, Layout = DriveLayout.Awd, Voice = CarAudio.EngineVoice.StreetSedan,
+                MaxTorqueNm = 340f, RpmLimit = 6800f, TopSpeedMs = 54.0f, PowerScale = 1.0f, RideFreqHz = 1.58f, CogHeight = 0.09f, DragCoeff = 0.35f },
+            new CarSpec { Name = "Cargo Work Van",        Width = 2.06f, Length = 5.55f, Height = 2.28f, Mass = 2650f, SpeedCost = 6.4f, Palette = FleetPalette,
+                Drivable = false, HalfTrack = 0.89f, FrontAxleZ = 1.82f, RearAxleZ = -1.66f, WheelRadius = 0.39f, Layout = DriveLayout.Rwd, Voice = CarAudio.EngineVoice.TruckDiesel,
+                MaxTorqueNm = 460f, RpmLimit = 5200f, TopSpeedMs = 40.0f, PowerScale = 1.0f, RideFreqHz = 1.30f, CogHeight = 0.16f, DragCoeff = 0.48f },
+            new CarSpec { Name = "Utility Service Truck", Width = 2.12f, Length = 6.10f, Height = 2.15f, Mass = 3100f, SpeedCost = 7.0f, Palette = FleetPalette,
+                Drivable = false, HalfTrack = 0.92f, FrontAxleZ = 2.04f, RearAxleZ = -1.86f, WheelRadius = 0.42f, Layout = DriveLayout.Rwd, Voice = CarAudio.EngineVoice.TruckDiesel,
+                MaxTorqueNm = 620f, RpmLimit = 4500f, TopSpeedMs = 38.0f, PowerScale = 1.0f, RideFreqHz = 1.28f, CogHeight = 0.16f, DragCoeff = 0.52f,
+                CabinZCenter = 1.02f, CabinZLength = 1.54f },
+            new CarSpec { Name = "Classic 80s Squarebody",Width = 1.98f, Length = 5.35f, Height = 1.80f, Mass = 2100f, SpeedCost = 5.6f, Palette = new[] { CardinalRed, DeepNavy, SandBeige, ForestGrn, BurntOrange, PearlWhite, TealMet, SilverMet },
+                Drivable = false, HalfTrack = 0.86f, FrontAxleZ = 1.72f, RearAxleZ = -1.66f, WheelRadius = 0.39f, Layout = DriveLayout.Rwd, Voice = CarAudio.EngineVoice.MuscleV8,
+                MaxTorqueNm = 430f, RpmLimit = 5000f, TopSpeedMs = 41.0f, PowerScale = 1.0f, RideFreqHz = 1.24f, CogHeight = 0.14f, DragCoeff = 0.47f,
+                CabinZCenter = 0.39f, CabinZLength = 1.14f },
+            new CarSpec { Name = "CRPD Police Cruiser",   Width = 2.02f, Length = 5.05f, Height = 1.84f, Mass = 2280f, SpeedCost = 5.9f, Palette = PolicePalette,
+                Drivable = false, HalfTrack = 0.88f, FrontAxleZ = 1.58f, RearAxleZ = -1.56f, WheelRadius = 0.38f, Layout = DriveLayout.Awd, Voice = CarAudio.EngineVoice.MuscleV8,
+                MaxTorqueNm = 540f, RpmLimit = 6600f, TopSpeedMs = 60.0f, PowerScale = 1.0f, RideFreqHz = 1.75f, CogHeight = 0.10f, DragCoeff = 0.39f },
+            new CarSpec { Name = "Box Delivery Truck",    Width = 2.38f, Length = 6.75f, Height = 3.15f, Mass = 4200f, SpeedCost = 7.5f, Palette = BoxTruckPalette,
+                Drivable = false, HalfTrack = 0.96f, FrontAxleZ = 2.26f, RearAxleZ = -1.82f, WheelRadius = 0.45f, Layout = DriveLayout.Rwd, Voice = CarAudio.EngineVoice.TruckDiesel,
+                MaxTorqueNm = 780f, RpmLimit = 3600f, TopSpeedMs = 32.0f, PowerScale = 1.0f, RideFreqHz = 1.20f, CogHeight = 0.22f, DragCoeff = 0.62f,
+                CabinZCenter = -0.10f, CabinZLength = 6.20f },
+            new CarSpec { Name = "Compact EV Sedan",      Width = 1.85f, Length = 4.70f, Height = 1.44f, Mass = 1780f, SpeedCost = 4.8f, Palette = EvPalette,
+                Drivable = false, HalfTrack = 0.81f, FrontAxleZ = 1.40f, RearAxleZ = -1.36f, WheelRadius = 0.33f, Layout = DriveLayout.Awd, Voice = CarAudio.EngineVoice.ElectricEV,
+                MaxTorqueNm = 520f, RpmLimit = 12000f, TopSpeedMs = 58.0f, PowerScale = 1.0f, RideFreqHz = 1.65f, CogHeight = 0.02f, DragCoeff = 0.26f },
         };
 
         // Shared trim colors

@@ -82,8 +82,9 @@ namespace AlliantTower
                 Vector3 wheelProbe = ground + heading * offset + Vector3.up * .75f;
                 if (!GroundBelow(wheelProbe, 1.5f, car, out _)) return false;
             }
-            var centre = ground + Vector3.up * 1.35f;
-            var extents = new Vector3(1.05f, 1f, 2.35f);
+            var vb = car.vehicleBounds;
+            var extents = new Vector3(Mathf.Max(1.05f, vb.x * 0.5f + 0.15f), Mathf.Max(1f, vb.y * 0.5f + 0.30f), Mathf.Max(2.35f, vb.z * 0.5f + 0.18f));
+            var centre = ground + Vector3.up * (extents.y + 0.35f);
             foreach (var col in Physics.OverlapBox(centre, extents, heading, Player.World, QueryTriggerInteraction.Ignore))
                 if (col.transform.root != car.transform.root) return false;
             return true;

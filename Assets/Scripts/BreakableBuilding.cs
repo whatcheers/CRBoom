@@ -44,6 +44,10 @@ namespace AlliantTower
         bool started;
         public bool Started => started;
         public bool Collapsed { get; set; }
+        /// <summary>The story still needs it: nothing breaks it.</summary>
+        [System.NonSerialized] public bool sturdy;
+        /// <summary>It is not even cut into pieces, which a car or a blast could then break one by one.</summary>
+        [System.NonSerialized] public bool whole;
         static int splitting;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -51,7 +55,7 @@ namespace AlliantTower
 
         public void Prepare()
         {
-            if (started || Collapsed) return;
+            if (started || Collapsed || whole) return;
             started = true;
             if (baked)
             {
@@ -66,6 +70,7 @@ namespace AlliantTower
         /// <summary>Sets off a blast now, or as soon as the split is done.</summary>
         public void Hit(Vector3 center, float radius, float damage, float push, Vector3 way = default, Vector3? from = null)
         {
+            if (sturdy) return;
             if (CedarRally.SessionManager.IsReplica) return;
             // A baked landmark becomes queryable immediately. Queue direct hits for Update
             // so collision callbacks never fracture objects in the middle of a physics step.

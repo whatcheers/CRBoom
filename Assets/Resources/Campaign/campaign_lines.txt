@@ -4,9 +4,6 @@
 opening_title||CAMBOT V3
 opening_brief||Otto hired you to put an AI in a Flock camera.
 opening_cross||Get to the other side.
-opening_jump||SPACE  Jump the gap
-opening_runjump||SHIFT + SPACE  Running jump
-opening_climb||W + SPACE  Climb the fence
 opening_install||Install the AI in the Flock camera.
 opening_install_hint||E  Install
 opening_installing||Installing...
@@ -20,11 +17,12 @@ opening_launcher||Find the launcher.
 01_title||01  CONTROLLED DEMOLITION
 01_brief||"It's free real estate."
 01_objective||Level the Penford complex with C4.
-01_progress||{0} of {1} down.   2  C4    LMB  Place    F  Detonate
+01_progress||{0} of {1} down
 01_retry||Back to Penford.
 01_down||Penford is down.
 01_radio_1|Otto|My data center has no power. Penford is using all of it.
-01_radio_2|Otto|The AI is still saying paradox. Hurry.
+01_radio_2|Otto|It's a starch factory. The last one blew up in 1919. Put C4 on six of the tanks, then stand way back.
+01_radio_3|Otto|The AI is still saying paradox. Hurry.
 dc_title||THE DATA CENTER
 dc_brief||The data center has power.
 dc_drive||Go to the data center behind the casino.
@@ -32,16 +30,16 @@ dc_call_1|Otto|It has started. Come and take the chip.
 dc_chip||Take the chip by the door.
 dc_c5||C5 now recognizes its owner.
 dc_spin||Get in the rally car and take it for a spin.
-dc_spin_hint||E  Get in
+dc_spin_hint||
 dc_driving||Enjoy the drive.
 dc_broadcast_1|Radio|Volunteers wanted at Quaker Oats. Easy job.
 dc_broadcast_2|Radio|Pays a voucher: free entry to Mount Trashmore.
 dc_quaker||Get to Quaker Oats.
-dc_quaker_hint||Drive or walk.
+dc_quaker_hint||
 02_title||02  WORLD'S WORST DELIVERY DRIVER
 02_brief||"Pick up at Quaker. Deliver to the Czech Museum. Keep upright."
 02_getin||Get in the old Jeep.
-02_getin_hint||E  Get in      {0}
+02_getin_hint||{0}
 02_package||Package {0} of {1}
 02_pickup||Pick up at Quaker Oats.
 02_stop_here||Stop here.
@@ -61,7 +59,7 @@ dc_quaker_hint||Drive or walk.
 03_brief||"The road to Mercy is full of museum debris. Clear it for the ambulance."
 03_bomb||A Bomb Jeep is waiting by the ambulance.
 03_objective||Clear the road for the ambulance.
-03_progress||{0} of {1} blockages cleared.   Blast them with C5, rockets or a Bomb Jeep.
+03_progress||{0} of {1} cleared
 03_clear||The road is clear.
 03_follow||Follow the ambulance to Mercy.
 03_arrived|Mercy|The curator has arrived. Thank you.
@@ -80,9 +78,7 @@ dc_quaker_hint||Drive or walk.
 04_fire_hint||It is far to the left, past the end of the map.
 04_walks||He walks to the Tree of Five Seasons.
 04_ready||Get ready: a Bomb Jeep, a rigged building or a rooftop.
-04_ready_hint||He is {0} m from the tree.
-04_eye||Break his eye three times before he reaches the tree.
-04_eye_hint||Drop a building on him, or strip his armor and hit a bare knee. When the eye opens, hold the mouse.
+04_ready_hint||
 04_tree_down||The tree is down.
 ending_1|AI|What is the fifth season?
 ending_2|Otto|It's a figure of speech.

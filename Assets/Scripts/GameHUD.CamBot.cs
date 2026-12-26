@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace AlliantTower
 {
-    /// <summary>The fight against the giant CamBot: how far he has to go, what is left of him, and which building is next.</summary>
+    /// <summary>The fight against the giant CamBot: what is left of him, how far he is from the tree, and which building is next.</summary>
     public partial class GameHUD
     {
         void DrawCamBot(float sw, float sh, Camera cam)
@@ -12,33 +12,27 @@ namespace AlliantTower
             if (!bot) return;
             var fight = CamBotFight.Now;
             bool lost = CamBotRaid.TreeDown, won = CamBotRaid.Won;
-            var box = new Rect(sw / 2 - 160, 80, 320, 28);
-            DrawPanel(box, ColGlassDark, lost ? ColRed : won ? ColGreen : ColAmber);
-            GUI.Label(box, lost ? "THE TREE IS DOWN" : won ? "CAMBOT IS DOWN, THE TREE STANDS" : $"CAMBOT {CamBotRaid.ToTree:0} m FROM THE TREE", sCenterBold);
-            if (!fight || lost || won || !cam) return;
+            if (lost || won)
+            {
+                Ui.Over(new Rect(0, 24, sw, 44), lost ? "The tree is down" : "CamBot is down", 38, lost ? Ui.Red : Ui.Cream, TextAnchor.MiddleCenter);
+                return;
+            }
+            if (!fight || !cam) return;
 
-            // His armour and his eye's three lives; the one he has now drains as it is hurt
-            var state = new Rect(box.x, box.yMax + 4, box.width, 24);
-            DrawPanel(state, ColGlassDark, ColBorder);
-            GUI.Label(new Rect(state.x + 10, state.y + 2, 80, 20), "ARMOUR", sCenterBold);
-            var bar = new Rect(state.x + 96, state.y + 8, 110, 8);
-            DrawRect(bar, new Color(0, 0, 0, .55f));
-            DrawRect(new Rect(bar.x, bar.y, bar.width * fight.ArmourShare, bar.height), ColAmber);
-            GUI.Label(new Rect(state.x + 212, state.y + 2, 40, 20), "EYE", sCenterBold);
+            // His armour, and his eye's three lives; the one he has now drains as it is hurt
+            Ui.Over(new Rect(0, 18, sw, 36), "CamBot", 30, Ui.Cream, TextAnchor.MiddleCenter);
+            Ui.Bar(new Rect(sw / 2 - 180, 58, 360, 10), fight.ArmourShare, Ui.Red);
             int eyes = CamBotFight.EyesToBreak - fight.EyesBroken;
             for (int i = 0; i < CamBotFight.EyesToBreak; i++)
-            {
-                var mark = new Rect(state.x + 256 + i * 18, state.y + 6, 13, 12);
-                DrawRect(mark, new Color(1, 1, 1, .15f));
-                if (i < eyes) DrawRect(new Rect(mark.x, mark.y, mark.width * (i == eyes - 1 ? fight.EyeShare : 1), mark.height), ColRed);
-            }
-            if (Time.time < fight.CountedAt + MarkFor) DrawHitMark(sw / 2, sh / 2, ColAmber);
+                Ui.Dot(sw / 2 + (i - 1) * 30, 87, i < eyes - 1 ? Ui.Red : i == eyes - 1 ? Color.Lerp(Ui.Night, Ui.Red, .25f + .75f * fight.EyeShare) : Ui.Night, 8, Ui.Cream);
+            if (Time.time < fight.CountedAt + MarkFor) DrawHitMark(sw / 2, sh / 2, Ui.Sun);
 
+            Marker(cam, FiveSeasonsTree.Position + Vector3.up * 14, "Tree", Ui.Green, sw, sh, always: true, metres: CamBotRaid.ToTree);
             // Only the next building he will come for, by the name people know it by
             foreach (var d in CamBotRaid.Districts)
             {
                 if (d.lost) continue;
-                if (!string.IsNullOrEmpty(d.name)) Pointer(cam, d.top, d.name.ToUpperInvariant(), ColGreen, sw, sh, -1);
+                if (!string.IsNullOrEmpty(d.name)) Marker(cam, d.top, d.name, Ui.Green, sw, sh);
                 break;
             }
         }

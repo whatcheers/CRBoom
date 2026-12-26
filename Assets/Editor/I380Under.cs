@@ -634,8 +634,11 @@ namespace AlliantTower.EditorTools
             {
                 float bottom = p.cols[0].gy - 4f;
                 var ctr = e.p + e.r * mid; ctr.y = (bottom + p.capBot) / 2;
-                Box(mb, ctr, e.r, Vector3.up, e.f, new Vector3(half - 1.4f, (p.capBot - bottom) / 2 + .02f, .6f));
-                statWalls++;
+                if (!Dec25Models.InCrossing(ctr))
+                {
+                    Box(mb, ctr, e.r, Vector3.up, e.f, new Vector3(half - 1.4f, (p.capBot - bottom) / 2 + .02f, .6f));
+                    statWalls++;
+                }
             }
             else
                 foreach (var (at, gy) in p.cols)

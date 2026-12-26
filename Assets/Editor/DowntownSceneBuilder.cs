@@ -104,6 +104,8 @@ namespace AlliantTower.EditorTools
             Light(cam);
 
             I380Builder.Build(scene);                                             // interstate dressing, see I380Builder.cs
+            UnionPacificBridge.Add(scene);
+            Dec25Models.Install(scene);
             EditorSceneManager.SaveScene(scene, ScenePath);
             var others = EditorBuildSettings.scenes.Where(s => s.path != ScenePath && s.path != DemoScene);
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true), new EditorBuildSettingsScene(DemoScene, true) }.Concat(others).ToArray();
@@ -330,11 +332,13 @@ namespace AlliantTower.EditorTools
             Physics.SyncTransforms();
             SetupExtraTiles(extraTiles, city, store);
             I380Builder.Build(scene);                                             // the new tiles' decks are whole again, so cut and dress once more
+            UnionPacificBridge.Add(scene);
+            Dec25Models.Install(scene);
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene);
         }
 
-        static void SampleGround(BreakableBuilding b, Bounds bounds)
+        internal static void SampleGround(BreakableBuilding b, Bounds bounds)
         {
             var points = new List<Vector3>();
             var corners = b.GetComponent<MeshFilter>().sharedMesh.vertices.Select(b.transform.TransformPoint).GroupBy(p => Vector3Int.RoundToInt(new Vector3(p.x, 0, p.z) * 4)).Select(g => g.First());
@@ -611,6 +615,88 @@ namespace AlliantTower.EditorTools
             EditorSceneManager.MarkSceneDirty(scene);
             AssetDatabase.SaveAssets();
             Debug.Log($"Churches saved {EditorSceneManager.SaveScene(scene)}");
+            if (Application.isBatchMode) EditorApplication.Exit(0);
+        }
+
+        /// <summary>Batch: puts the rebuilt Mercy Medical Center into the saved scene, without building the scene again. Run after build_mercy_blender.py.</summary>
+        public static void MercyInSavedScene()
+        {
+            DowntownWalkSetup.Setup();                                            // makes the Hero_MercyMC_* materials
+            var scene = EditorSceneManager.OpenScene(ScenePath);
+            var tile = scene.GetRootGameObjects().Single(g => g.name == TilePrefix + "tile_east").transform;
+            var old = tile.Find("Building_162767986").GetComponent<BreakableBuilding>();
+            var parts = tile.GetComponentsInChildren<MeshRenderer>(true).Where(r => r.sharedMaterials.Any(m => m && m.name.StartsWith("Hero_MercyMC_"))).ToArray();
+            if (parts.Length != 13) throw new System.InvalidOperationException($"Found {parts.Length} Mercy objects, not 13");
+            foreach (var r in parts)
+            {
+                var solid = r.GetComponent<MeshCollider>();
+                if (!solid) solid = r.gameObject.AddComponent<MeshCollider>();
+                solid.sharedMesh = r.GetComponent<MeshFilter>().sharedMesh;
+            }
+            Physics.SyncTransforms();
+            foreach (var r in parts.Where(r => !IsNonBuilding(r.name)))
+            {
+                var b = r.GetComponent<BreakableBuilding>();
+                if (!b) { b = r.gameObject.AddComponent<BreakableBuilding>(); b.padMaterial = old.padMaterial; b.innerMaterial = old.innerMaterial; }
+                SampleGround(b, r.bounds);
+                EditorUtility.SetDirty(b);
+                Debug.Log($"Mercy {b.name}: {r.bounds}, street {b.streetY:F2}, {b.ground.Length} ground points, {string.Join(", ", r.sharedMaterials.Select(m => m ? m.name : "none"))}");
+            }
+            var buildings = tile.GetComponentsInChildren<BreakableBuilding>();
+            foreach (var r in parts.Where(r => r.name.StartsWith("Skywalk ")))
+            {
+                var w = r.GetComponent<Skywalk>();
+                if (!w) w = r.gameObject.AddComponent<Skywalk>();
+                w.innerMaterial = old.innerMaterial;
+                FindEnds(w, buildings);
+                EditorUtility.SetDirty(w);
+                Debug.Log($"Mercy {r.name}: near {string.Join(", ", w.ends.Select(e => e.name))}");
+            }
+            EditorSceneManager.MarkSceneDirty(scene);
+            AssetDatabase.SaveAssets();
+            Debug.Log($"Mercy saved {EditorSceneManager.SaveScene(scene)}");
+            if (Application.isBatchMode) EditorApplication.Exit(0);
+        }
+
+        /// <summary>Batch: puts the rebuilt McGrath Amphitheatre into the saved scene, without building the scene again. Run after build_amph_blender.py --install.</summary>
+        public static void AmphitheatreInSavedScene()
+        {
+            const string fbx = "Assets/DowntownWalk/downtown_cedar_rapids.fbx";
+            var importer = (ModelImporter)AssetImporter.GetAtPath(fbx);
+            void Paint(string name, byte r, byte g, byte b, float smooth, float metal)
+            {
+                string path = $"Assets/DowntownWalk/Materials/{name}.mat";
+                var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+                if (!m) AssetDatabase.CreateAsset(m = new Material(Shader.Find("Standard")), path);
+                m.color = new Color32(r, g, b, 255);
+                m.SetFloat("_Glossiness", smooth);
+                m.SetFloat("_Metallic", metal);
+                EditorUtility.SetDirty(m);
+                importer.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), name), m);
+            }
+            Paint("Amph_Fabric", 236, 236, 230, 0.15f, 0f);
+            Paint("Amph_Steel_Red", 168, 78, 70, 0.55f, 0.35f);
+            Paint("Amph_Concrete", 198, 190, 168, 0.1f, 0f);
+            Paint("Amph_Gravel", 160, 144, 116, 0.04f, 0f);
+            Paint("Amph_Stone", 204, 186, 146, 0.12f, 0f);
+            Paint("Amph_Gold", 196, 186, 84, 0.6f, 0.55f);
+            Paint("Amph_Flower_Red", 150, 40, 48, 0.35f, 0f);
+            AssetDatabase.SaveAssets();
+            importer.SaveAndReimport();
+
+            var scene = EditorSceneManager.OpenScene(ScenePath);
+            var canopy = Object.FindObjectsByType<Skywalk>(FindObjectsInactive.Include).Single(x => x.name == "McGrath Amphitheatre");
+            var grounds = canopy.transform.parent.Find("Landscape McGrath Amphitheatre").gameObject;
+            foreach (var go in new[] { canopy.gameObject, grounds })
+            {
+                var solid = go.GetComponent<MeshCollider>();
+                if (!solid) solid = go.AddComponent<MeshCollider>();
+                solid.sharedMesh = go.GetComponent<MeshFilter>().sharedMesh;
+                Debug.Log($"Amphitheatre {go.name}: {go.GetComponent<Renderer>().bounds}, {solid.sharedMesh.vertexCount} vertices, {string.Join(", ", go.GetComponent<MeshRenderer>().sharedMaterials.Select(m => m ? m.name : "none"))}");
+            }
+            EditorSceneManager.MarkSceneDirty(scene);
+            AssetDatabase.SaveAssets();
+            Debug.Log($"Amphitheatre saved {EditorSceneManager.SaveScene(scene)}");
             if (Application.isBatchMode) EditorApplication.Exit(0);
         }
 

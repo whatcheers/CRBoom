@@ -608,7 +608,7 @@ namespace AlliantTower
             float sh = Screen.height / scale;
 
             // 1. Floating 3D world-space pins for open marks
-            if (GameHUD.HudVisible && ToolsVisible && !Open && activeMarks.Count > 0)
+            if (GameHUD.HudVisible && !GameHUD.HelpOpen && ToolsVisible && !Open && activeMarks.Count > 0)
                 DrawWorldPins(sw, sh);
 
             // 2. Active radial Dev Wheel
@@ -632,7 +632,7 @@ namespace AlliantTower
             {
                 var m = activeMarks[i];
                 float dist = Vector3.Distance(camPos, m.worldPos);
-                if (dist > 550f) continue;
+                if (dist > 120f) continue;                                        // the maps show the rest
 
                 Vector3 sp = cam.WorldToScreenPoint(m.worldPos + Vector3.up * 1.2f);
                 if (sp.z <= 0.5f) continue;

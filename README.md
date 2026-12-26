@@ -18,7 +18,7 @@ In Unity, **Alliant Tower > Build Windows Game** writes `Build/CRBoom/`. From th
 | WASD in the air | Steer relative to the camera. Release to coast. Land on your feet from any height, including after rocket jumps. |
 | T in the air | Go limp until you land and settle. Use WASD to steer and spin during the tumble, including when a blast launches you. |
 | 1, then Space + left click | Rocket jump. Aim at your feet for height or just behind you to launch forward. Steer with WASD in the air. |
-| E | Get in the car next to you, or out of it. Getting out at speed throws you |
+| E | Get in the car next to you, or out of it. Getting out at speed throws you. Players in a car can be seen at their seats through the glass |
 | Tab | Switch to the flying camera and back. Playing alone with the dev tools on (F8), this also works in matches and the campaign |
 | F9 | Show or hide the HUD |
 | F8 | Developer tools on or off: marker wheel, pins, flying in matches and the campaign |
@@ -90,7 +90,7 @@ The board on the roof northwest of the start carries the project's sign, on both
 
 ### Runs
 
-Solo only. Leaving the ground by rocket jump, blast or tumble starts a run, shown under the launch card. Tricks raise its multiplier; land on your feet to bank it. In a match a banked run adds up to 25 style points, times your multiplier.
+Solo only. Leaving the ground by rocket jump, blast or tumble starts a run, shown at the top of the screen while you are in the air. Tricks raise its multiplier; land on your feet to bank it. In a match a banked run adds up to 25 style points, times your multiplier.
 
 | Where | What |
 |---|---|
@@ -103,22 +103,38 @@ Solo only. Leaving the ground by rocket jump, blast or tumble starts a run, show
 
 Checks: `-executeMethod RunScoreCheck.Run` and `BotAimCheck.Run`, and `TempMatchTest.cs.txt`, `TempMatchNetTest.cs.txt`, `TempEndTest.cs.txt`, `TempTripTest.cs.txt`, `TempCollectTest.cs.txt`, `TempLevelTest.cs.txt` and `TempAiTest.cs.txt` in `../sound-samples`.
 
+## What is on the screen
+
+At rest there is only the reticle and a small map. Health shows when you are hurt, the score sign in a match, the key **F** and a count when charges are armed, speed in a car, the jump score in the air, CamBot's armour (bar) and eye (three lights) in his fight. A campaign objective stays up 10 seconds; **M** shows it again. Prompts for grabbing on, climbing and leaving the howitzer stop after five showings (`Hint_*` in PlayerPrefs).
+
+The look comes from the project's billboard and is all in [Ui.cs](Assets/Scripts/Ui.cs): colours, signs, keys, markers, letters. Letters are drawn at the screen's true size. The font is Barlow Condensed (SIL Open Font License, `Assets/Resources/UI/BarlowCondensed-OFL.txt`).
+
+For pictures of every screen, run `testcopy.sh <scratch> sound-samples/TempHud.cs.txt`, then `hudtest.ps1 <Build/Test exe> <folder>` in the folder above. It takes about a minute, keeps its windows off the screen and restores your saved progress.
+
 ## Campaign
 
-**CAMPAIGN** in the menu starts the story from `CamBot-v3.pdf`. It runs in the same city, alone, and remembers the mission you reached.
+**CAMPAIGN** in the menu starts the story "CamBot V3", from the storyboard Draft 01 Revised. It runs in the same city, alone, and remembers the mission you reached. The dialogue is text on the screen, word for word from the storyboard.
 
-1. **The course.** A broken walkway in the park on Mays Island, south of the 2nd Avenue bridge: a jump, a running jump, a fence. On the other side he installs an AI in a Flock camera (E, 2 s) for Otto, who works at the data center; then come C4, a launcher with three rockets and a slow Jeep. Getting in starts the first mission, and he drives off the island to Penford.
-2. **Controlled Demolition.** Level all 30 buildings and vessels of the Penford plant with C4. Loaded from the menu, or after dying in it, it starts beside Penford. Your own charges can kill you until you take the chip at the data center. Your own rockets hurt you too, until the launcher gets its chip in Urban Renewal.
-   Then **the data center**, a stage of its own: it stands on the open ground behind Cedar Crossing Casino, dark until Penford has fallen. By its door are the AI chip and the rally car; after a minute's drive (or three minutes) the radio asks for volunteers at Quaker Oats, paid with a voucher for Mount Trashmore.
-3. **World's Worst Delivery Driver.** Take a tall package from the Quaker Oats plant to the Czech Museum without tipping it or hitting signals, street lights or skywalks. A lost package sends you back to Quaker; the third one ends the campaign, which starts again from the opening. The count is saved (`Campaign_Losses`). After the delivery the museum sets the load off.
-4. **Urban Renewal.** The museum's debris lies across three places on the road from the African American Museum to Mercy. Blast a way through each (C4, rockets or a Bomb Jeep); the ambulance then drives itself there. A chip that falls out of its back doors makes the rockets endless, and the voucher comes by text.
-5. **A Small Demonstration.** Find the cannon on Mount Trashmore and fire at the old Clarion. CamBot appears more than a kilometre away and walks in to the Tree of Five Seasons. No countdown, no route line. A retry starts from the city as you prepared it.
+1. **City Hall.** Walk to the Mayor at 101 First Street SE, then put a chip in each of five cameras. Camera 04 is reached by climbing the scaffold sheeting, then the wall through the gap in the cornice. Back with the Mayor for your pay, you get C4.
+2. **Penford.** Drive to the starch plant in any car and bring it down, piece by piece or the quick way: C4 on at least six of its 14 tanks and silos, set off together, lights the dust and the whole plant goes, as in 1919 (`PlantBlast.cs`; also outside the campaign, not online). The tanks are not marked. Stand well back. Then the Mayor turns your C4 into C5, and Otto's rally car takes you to Quaker Oats.
+3. **The delivery.** Drive a tall load from Quaker Oats to the Czech Museum without tipping it. The worker at Receiving waves you in and tells you what it is before you may take it. A load that goes off throws you back to the Quaker bay; there are three, and losing the third starts the campaign again. With the developer tools on, F10 in the Jeep drives it for you. At the museum Otto takes the load on the blue car and you follow in the red one: he does not wait, and 143 Flock cameras line the way, most of them on walls and roofs and there only for this drive. Break enough of them: once 40% have reported the gunpowder the drive starts again, with 10% more allowed each time.
+4. **Greene Square.** Otto brings down the church beside his data center sign, a building tips across the road, and the ambulance needs a way to Mercy: clear the fallen building and the heaps along the way, 24 things in all, with C5, on the straight road there. At Mercy, Otto's chip gives you endless rockets that cannot hurt you.
+5. **Mount Trashmore.** The Mayor comes in on Mount Vernon Road, drifts three laps of the roundabout and stops with a handbrake turn. Ride with her, like a rally stage, while you look round, or drive yourself. Fire the demonstration cannon at the old Clarion. Go back by pickup or Jeep, or climb the tower (W + Space) and take the zip line.
+6. **The ribbon.** Three data centers start, CamBot rises, and you have to break his eye three times before he reaches the Tree of Five Seasons. Bomb Jeeps are supplied at the Quaker loading bay. After the story the view pulls back and the camera is yours to fly; Enter returns to the city.
 
-Code is in `Assets/Scripts/Campaign`: `Campaign.cs` (state, saving, message queue), `Campaign.Missions.cs` (the course, the data center and the four missions), `CampaignText.cs` (all the wording, from `Assets/Resources/Campaign/campaign_lines.txt`: key|speaker|text), `StoryProps.cs` (the story's set dressing, without colliders, places in `story_props_places.txt`), `CampaignPlaces.cs` (every position), `CampaignCars.cs` (Jeep, package, Bomb Jeep, ammo), `CampaignScene.cs` (camera, chips, ambulance, Clarion, crowbar), `Blockage.cs` (the debris on the road), `CampaignRadio.cs` (radio sound), `Rubble.cs` (buildings that fell before the city was loaded), `Conveyor.cs` (falls with the buildings it joins). `GameHUD.Campaign.cs` draws the screen text.
+In any mission, bringing down the Tree of Five Seasons starts that mission again.
+
+The Mayor's driving is the `Rally` profile of `StoryDrive.cs`: racing line, late braking, the handbrake at sharp corners. `Careful` in `Campaign.Finale.cs` lists the bends where she holds back.
+
+**Flock cameras:** 41 stand about the city in every mode and turn after whoever comes within about 40 m, on foot or in a car, but not through buildings. A car, a rocket or C4 breaks them. `FlockCameras.cs` makes them from `Assets/Resources/flock_cameras.json`, which `../sound-samples/flock_cameras.py place` writes and `check` checks. The spots are invented. The extra ones for Otto's drive are in `Assets/Resources/Campaign/route_cameras.json`.
+
+**Skip to an act:** F7, or the button in the Esc menu, lists 17 places to start the campaign from. What came before is taken as done. F8 hides it with the other developer tools. `Campaign.Acts.cs` has the list and the jumps.
+
+Code is in `Assets/Scripts/Campaign`: `Campaign.cs` (state and saving), one file for each chapter (`Campaign.CityHall.cs`, `.Otto.cs`, `.Greene.cs`, `.Finale.cs`, `.Ribbon.cs`, `.Epilogue.cs`), `Campaign.Missions.cs`, `CampaignPlaces.cs` (positions), `CampaignCars.cs` (Jeep, load, Bomb Jeep), `Blockage.cs` (debris on the road), and `StoryTalk.cs`, `StoryStage.cs`, `StoryPerson.cs`, `StoryDrive.cs`, `StoryCyclist.cs` (dialogue, cameras, people, driverless cars). The wording is in `Assets/Resources/Campaign/story_lines.txt`. `GameHUD.Campaign.cs` and `GameHUD.Story.cs` draw it.
 
 The plant and the data center are swapped in at build time by `Assets/Editor/CampaignSite.cs` from the lists in `Assets/Campaign`, so the scene file keeps its plain buildings. The data center stands behind the casino; its lights, sign and fans are `Assets/Scripts/DataCenter.cs`. The ambulance route comes from `downtown-walk/campaign_places/museum_mercy.py`. Other models are in `Assets/Resources/Campaign`. `YardProps.cs` stands tank cars, trailers and drums about the plant from `penford_yard_places.txt`, in every mode.
 
-To test it, run `testcopy.sh` with `sound-samples/TempCampaign.cs.txt`, then `camptest.sh <scratch folder> chain datacenter normal again rocket yard course cut level delivery tip renewal gun raid` in the folder above. It runs three parts at a time and saves pictures and a log for each. Test copies start through `quietrun.ps1`: no window, no change of resolution, no keyboard focus. The parts `look` (vehicle camera, C4 on cars and roads, getting out of a pen of rubble), `roads` (pictures of the marked crossings), `under`, `wreck4`, `wreck5` and `props` cover the fall safety net, CamBot's wreck and the repaired props. `Assets/Editor/ClockTowerFix.cs` repairs the Czech Village clock tower at import; do not export a whole tile again to change one building.
+To test it without touching the normal exe, build with `GameBuilder.BuildStory`, then run `storycopy.sh <scratch folder> <test>` with `sound-samples/TempStory1.cs.txt` or `TempStory2.cs.txt`. Test copies start through `quietrun.ps1`: no window, no change of resolution, no keyboard focus. Delete `Build/CRBoomStory` and `Build/StoryTest` afterwards. `Assets/Editor/ClockTowerFix.cs` repairs the Czech Village clock tower at import; do not export a whole tile again to change one building.
 
 Building outlines, streets and the river: OpenStreetMap contributors, ODbL.
 
@@ -214,7 +230,7 @@ One charge between columns only makes a hole. Two on the river face, about 14 m 
 - **Tools > Cedar Rally > Set Up Weapons** makes the prefabs in `Assets/Resources/Weapons` from the model: see [the credits](Assets/Resources/Weapons/CREDITS.md).
 
 ## Smashing through walls
-`CarRam` (added by `RallyCar`) splits a building as the car heads for it, then breaks what is in the way just before contact. Walls give way from 22 km/h straight on and cost some speed; a column takes about 52 km/h, or several hits. Raised floors stop the car.
+`CarRam` (added by `RallyCar`) splits a building as the car heads for it, then breaks what is in the way just before contact. Walls give way from 22 km/h straight on and cost some speed; a column takes about 52 km/h, or several hits. Raised floors stop the car. A car that hits another car hard, about 36 km/h or more (parked ones too), throws it and damages what is around the point of impact much as a rocket would, without hurting players (`RallyCar.cs`).
 
 ## Things to tune
 | Where | Field | Effect |
@@ -236,6 +252,8 @@ The outline, the heights and the two brick cores come from the lidar-based model
 Open `Assets/DowntownWalk/DowntownWalk.unity` and press Play. Same controls. The Alliant Tower, all 473 plain buildings the 22 skywalks and the 16 detailed landmarks (Quaker Oats, Veterans Memorial, the courthouse and so on) break. River bridges, streets and trees do not.
 
 You start on foot by one of six parked cars. **Build Downtown Scene** removes the player and the cars; put them back with **Tools > Cedar Rally > Add Cars And Player**. Without `Assets/CarPhysics` it adds only the player. It uses the Impreza model if the project has it, and plain box cars if not.
+
+McKinley School and the Linn County Recorder have new models, put into the scene by [Dec25Models.cs](Assets/Editor/Dec25Models.cs) from `downtown-walk/fixes_staging/dec26`.
 
 ### Getting out of a building
 A rocket fired while you are inside a building opens walls and furniture but leaves that building's columns and floors near you, so they do not come down on your head. Among loose rubble that shuts you in, a rocket clears the pieces close to the hit. Shooting from outside works as before. The switches are at the top of [Explosive.cs](Assets/Scripts/Explosive.cs).
@@ -301,6 +319,19 @@ Rebuilt 2026-12-21 from the November 2026 county aerial views and the county lid
 - Stained glass is a painted panel on a solid wall, with no room behind it.
 - Guesses: window spacing on First Presbyterian's shaded street side, its hall windows facing the building next door, and everything inside.
 - Check: `sound-samples/TempChurches.cs.txt`, run like the other room tests.
+
+### Mercy Medical Center
+
+Rebuilt 2026-12-24 from the November 2026 county aerial views and the 2019 county lidar. The photos were used for measuring only. Everything here breaks except the ground patches and the yard.
+
+- `downtown-walk/scripts/mercy_layout.py` holds every measurement: outlines, heights, window bays, canopies and skywalks. Change numbers there.
+- `generate_mercy_textures.py` draws the `Hero_MercyMC_*` wall and roof textures. `mercy_ground.py` fills the ground where the old outline was larger. `build_mercy_blender.py` builds the models and exports the FBX (`-- --out <folder>` writes somewhere else; `--preview <folder> <photos-local/mercy>` draws it from the photo cameras).
+- Then run `DowntownSceneBuilder.MercyInSavedScene` in Unity. It updates only Mercy in the saved scene.
+- `Landscape Mercy` holds the ground patches and the raised yard east of the tower (4.7 m, with retaining walls down to the parking at 0.8 m).
+- The hospital is five touching buildings, so each part falls on its own: the tower, the main building (`Building_162767986`), the north wing, the east wing and the Hall-Perrine Cancer Center. Both parking ramps, the plant, two canopies and two skywalks were redone too.
+- Blocks have hidden floors at the lower roof levels. `BuildingCutter` needs them: each roof level must cover at least the area of the ones above it.
+- Guesses: ground floors, the stair tower by the main door and skywalk A (newer than the lidar), and walls that face each other in the courts. The windows are painted, with no rooms behind them.
+- Check: `sound-samples/TempMercy.cs.txt`, run with `hudtest.ps1` and `-parts look`, then `ground`, `breakA`, `breakB` and `time`, one at a time: each copy of the game takes about 5 GB.
 
 ### Real windows and rooms
 

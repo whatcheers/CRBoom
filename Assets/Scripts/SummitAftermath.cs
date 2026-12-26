@@ -30,7 +30,7 @@ namespace AlliantTower
         int cursor, splashBudget, trailBudget;
         float expiry;
 
-        public static void Begin(Vector3 origin)
+        public static void Begin(Vector3 origin, bool hydrants = true)
         {
             if (!active)
             {
@@ -40,7 +40,7 @@ namespace AlliantTower
             active.impact = origin;
             active.focus = Camera.main ? Camera.main.transform.position : origin;
             active.expiry = Time.time + 200;
-            if (CityLifeManager.Instance)
+            if (hydrants && CityLifeManager.Instance)
                 active.StartCoroutine(CityLifeManager.Instance.SummitHydrants(origin));
         }
 

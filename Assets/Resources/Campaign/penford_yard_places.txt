@@ -3,7 +3,7 @@ RailTankCar -0.35 -863.55 63.1
 RailTankCar 214.80 -1026.74 116.8
 RailTankCar 57.01 -856.96 71.9
 SemiTrailer 159.36 -822.42 296.0
-SemiTrailer 16.81 -868.26 26.0
+SemiTrailer 295.4 -1073.7 116.0
 SemiTrailer 283.81 -910.44 116.0
 SemiTrailer 297.52 -1069.24 116.0
 PipeBridge 313.64 -1042.75 116.0

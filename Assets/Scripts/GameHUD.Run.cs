@@ -3,56 +3,35 @@ using UnityEngine;
 
 namespace AlliantTower
 {
-    /// <summary>The run being scored, under the launch card, and how the last one ended.</summary>
+    /// <summary>The jump being scored: only in the air, and for a moment after.</summary>
     public partial class GameHUD
     {
-        const float ResultFor = 4f, TrickFor = 1.6f;
+        const float ResultFor = 2.5f, TrickFor = 1.2f;
+        const int LeastRun = 150;                                                 // a hop is not worth a number
         readonly RunScore run = new RunScore();
-        GUIStyle sRun;
 
         /// <summary>The score being kept for the local player.</summary>
         public static RunScore Run => Instance ? Instance.run : null;
 
-        void DrawRun()
+        void DrawRun(float sw, float top)
         {
-            if (!RunScore.Playing) return;
-            sRun ??= new GUIStyle(sBigNum) { alignment = TextAnchor.MiddleLeft };
-            var box = new Rect(14f, 120f, 268f, 58f);
-            if (run.Active)
+            var at = new Rect(0, top, sw, 46);
+            var under = new Rect(0, top + 42, sw, 28);
+            if (RunScore.Playing && run.Active && run.Total >= LeastRun)
             {
-                Color edge = run.Draining ? ColRed : run.Total > run.Best && run.Best > 0 ? ColGreen : ColAmber;
-                DrawPanel(box, ColGlassDark, edge);
-                Big(new Rect(box.x + 14f, box.y + 2f, box.width, 34f), $"{run.Total:N0}", 28, edge);
-                GUI.Label(new Rect(box.x + 14f, box.y + 36f, box.width - 20f, 18f),
-                    $"{Mathf.RoundToInt(run.Points):N0}  x  {run.Multiplier:0.0}" +
-                    (run.Draining ? "   <color=#F25C54>LET GO!</color>" : run.Best > 0 ? $"   <color=#A3B5CC>BEST {run.Best:N0}</color>" : ""), sBold);
-                if (run.LastTrick != null && run.SinceTrick < TrickFor)
-                    Big(new Rect(box.x + 2f, box.yMax + 4f, 400f, 26f),
-                        $"{run.LastTrick}  +{run.LastWorth}{(run.LastWasNew ? "" : "  (repeat)")}", 18, run.LastWasNew ? ColTeal : ColMuted);
-                return;
+                Ui.Over(at, $"{run.Total:N0}", 46, run.Draining ? Ui.Red : Ui.Sun, TextAnchor.MiddleCenter);
+                bool trick = run.LastTrick != null && run.LastWasNew && run.SinceTrick < TrickFor;
+                Ui.Over(under, trick ? Ui.Calm(run.LastTrick) : $"{launchMeter.Height:0} m up", Ui.Body, Ui.Cream, TextAnchor.MiddleCenter);
             }
-            if (run.Ended == RunScore.Result.None || run.SinceEnd > ResultFor)
+            else if (RunScore.Playing && !run.Active && run.Ended != RunScore.Result.None && run.SinceEnd < ResultFor)
             {
-                if (run.Best > 0) GUI.Label(new Rect(28f, 118f, 250f, 20f), $"<color=#A3B5CC>BEST RUN</color>  <color=#F5A623>{run.Best:N0}</color>", sBold);
-                return;
+                bool lost = run.Ended == RunScore.Result.Lost;
+                float fade = Mathf.Clamp01((ResultFor - run.SinceEnd) * 2);
+                Ui.Over(at, lost ? $"Lost {run.EndedWith:N0}" : $"{run.EndedWith:N0}", 46, Ui.Fade(lost ? Ui.Red : Ui.Cream, fade), TextAnchor.MiddleCenter);
+                if (run.NewBest && !lost) Ui.Over(under, "New best", Ui.Body, Ui.Fade(Ui.Sun, fade), TextAnchor.MiddleCenter);
             }
-            bool lost = run.Ended == RunScore.Result.Lost;
-            Color ink = lost ? ColRed : run.NewBest ? ColGreen : ColAmber;
-            DrawPanel(box, ColGlassDark, ink);
-            Big(new Rect(box.x + 14f, box.y + 2f, box.width, 34f), lost ? $"LOST  {run.EndedWith:N0}" : $"BANKED  {run.EndedWith:N0}", 24, ink);
-            GUI.Label(new Rect(box.x + 14f, box.y + 36f, box.width - 20f, 18f),
-                lost ? "So close. Go again." : run.Style > 0 ? $"<color=#38D9C0>Style  +{run.Style}</color>" :
-                    (run.NewBest ? "<color=#52DB75>NEW BEST</color>   " : "") +
-                    (run.Ended == RunScore.Result.Rough ? "Crash landing: half" : "Clean landing"), sBold);
-        }
-
-        void Big(Rect at, string text, int size, Color ink)
-        {
-            sRun.fontSize = size;
-            sRun.normal.textColor = new Color(0, 0, 0, .8f);
-            GUI.Label(new Rect(at.x + 1.5f, at.y + 1.5f, at.width, at.height), text, sRun);
-            sRun.normal.textColor = ink;
-            GUI.Label(at, text, sRun);
+            else if (!RunScore.Playing && launchMeter.Active && launchMeter.Height > 8)
+                Ui.Over(at, $"{launchMeter.Height:0} m up", 34, Ui.Cream, TextAnchor.MiddleCenter);
         }
     }
 }

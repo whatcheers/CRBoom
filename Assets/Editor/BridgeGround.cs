@@ -23,7 +23,9 @@ namespace AlliantTower.EditorTools
 
         [Serializable] class Part { public int kind; public string name; public float[] v; }
         [Serializable] class Lift { public float x, z, step; public int w, h; public float[] dy; }
-        [Serializable] class Drop { public float[] v; public bool paint; }
+        // paint: out of the painted lines only. rail: the old railway slab, out of its deck and parapets only; with ballast out of what runs on to the banks
+        // (Railway strip and the road sheets laid on the slab); with pad out of the road sheets only, over the stone back wall
+        [Serializable] class Drop { public float[] v; public bool paint, rail, ballast, pad, low, road; public string model; }
         [Serializable] class Ground { public Part[] parts; public Lift[] lifts; public Drop[] drops; }
 
         static Ground Load() => System.IO.File.Exists(Data) ? JsonUtility.FromJson<Ground>(System.IO.File.ReadAllText(Data)) : null;
@@ -81,7 +83,7 @@ namespace AlliantTower.EditorTools
             mesh.normals = Array.ConvertAll(at, p => sum[p].normalized);
         }
 
-        public override uint GetVersion() => 1;
+        public override uint GetVersion() => 6;
         public override int GetPostprocessOrder() => 10;                          // after the paint is cut
 
         void OnPostprocessModel(GameObject model)
@@ -93,9 +95,11 @@ namespace AlliantTower.EditorTools
             foreach (var filter in model.GetComponentsInChildren<MeshFilter>(true))
             {
                 if (!filter.sharedMesh || filter.name.StartsWith("Building", StringComparison.Ordinal)) continue;
+                if (filter.name is "Landscape Roundabout" or "Landscape Roundabout walls") continue;      // authored in final heights
                 var to = model.transform.worldToLocalMatrix * filter.transform.localToWorldMatrix;
                 var back = to.inverse;
-                if (data.drops != null && Array.IndexOf(Cut, filter.name) >= 0) Remove(filter.sharedMesh, to, filter.name.StartsWith("Lane", StringComparison.Ordinal) ? data.drops : Array.FindAll(data.drops, d => !d.paint));
+                if (data.drops != null && (Array.IndexOf(Cut, filter.name) >= 0 || filter.name == "Railway")) Remove(filter.sharedMesh, to, For(Array.FindAll(data.drops, d => string.IsNullOrEmpty(d.model) || assetPath.EndsWith(d.model, StringComparison.Ordinal)), filter.name));
+                if (filter.name.StartsWith("Lane", StringComparison.Ordinal) && assetPath.EndsWith("downtown_cedar_rapids.fbx", StringComparison.Ordinal)) FiveApproaches.Regrade(filter.sharedMesh, to);
                 var at = filter.sharedMesh.vertices;
                 int moved = 0;
                 for (int i = 0; i < at.Length; i++)
@@ -103,7 +107,7 @@ namespace AlliantTower.EditorTools
                     var p = to.MultiplyPoint3x4(at[i]);
                     float dy = 0;
                     foreach (var l in data.lifts) dy += At(l, -p.x, -p.z);        // the scene turns the model 180 degrees
-                    if (dy < .005f) continue;
+                    if (Mathf.Abs(dy) < .005f) continue;
                     at[i] = back.MultiplyPoint3x4(p + Vector3.up * dy);
                     moved++;
                 }
@@ -115,6 +119,28 @@ namespace AlliantTower.EditorTools
         }
 
         static readonly string[] Cut = { "Roads", "Sidewalks", "Grass", "Kerbs", "Bridge decks", "Bridge parapets", "Lane markings white", "Lane markings yellow" };
+
+        static bool Sheet(string name) => name is "Roads" or "Sidewalks" or "Kerbs" || name.StartsWith("Lane markings", StringComparison.Ordinal);
+
+        /// <summary>Whether the railway bridge's outlines take anything out of meshes of this name.</summary>
+        internal static bool RailCuts(string name) => name is "Bridge decks" or "Bridge parapets" or "Railway" or "Grass" || Sheet(name);
+
+        static Drop[] For(Drop[] drops, string name) => Array.FindAll(drops, d =>
+            // low: the flat lower deck of the old 5-in-1, under I-380, whose own deck stays
+            // road: the approaches of the 5-in-1, where a graded slab takes the place of the streets that ran down the banks
+            d.road ? name is "Roads" or "Sidewalks" or "Kerbs" or "Grass" :
+            !string.IsNullOrEmpty(d.model) ? name == "Sidewalks" :
+            d.low ? name is "Bridge decks" or "Bridge parapets" :
+            d.rail ? (d.pad ? Sheet(name) : d.ballast ? name == "Railway" || Sheet(name) : name is "Bridge decks" or "Bridge parapets")
+                   : name != "Railway" && (!d.paint || name.StartsWith("Lane", StringComparison.Ordinal)));
+
+        /// <summary>The outlines of the bridges with models of their own (railway, 5-in-1) alone, out of a mesh the scene holds. to: from the mesh to model space.</summary>
+        internal static void CutRail(Mesh mesh, Matrix4x4 to, string name)
+        {
+            var drops = Load()?.drops;
+            if (drops != null) Remove(mesh, to, Array.FindAll(For(drops, name), d => d.rail || d.low || d.road));
+            if (name.StartsWith("Lane", StringComparison.Ordinal)) FiveApproaches.Regrade(mesh, to);
+        }
 
         // Takes everything inside the outlines away, seen from above. Upright faces are cut the same way
         static void Remove(Mesh mesh, Matrix4x4 to, Drop[] drops)
@@ -140,6 +166,7 @@ namespace AlliantTower.EditorTools
                         Vector2 min = Vector2.positiveInfinity, max = Vector2.negativeInfinity;
                         for (int k = 0; k < d.v.Length; k += 2) { var p = new Vector2(d.v[k], d.v[k + 1]); min = Vector2.Min(min, p); max = Vector2.Max(max, p); }
                         if (high.x < min.x || high.y < min.y || low.x > max.x || low.y > max.y) continue;
+                        if (d.low && (to.MultiplyPoint3x4(at[a]).y > 6 || to.MultiplyPoint3x4(at[b]).y > 6 || to.MultiplyPoint3x4(at[c]).y > 6)) continue;
                         left ??= new List<List<Vector3>> { new() { Vector3.right, Vector3.up, Vector3.forward } };
                         var next = new List<List<Vector3>>();
                         foreach (var piece in left) Outside(piece, d.v, w => map[a] * w.x + map[b] * w.y + map[c] * w.z, next);

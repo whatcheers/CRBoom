@@ -33,8 +33,13 @@ namespace AlliantTower
         const float ColliderRefreshInterval = 0.15f;
         const int MaxActiveDynamic = 28;
         const float DynamicLifetime = 35f;
+        const int MaxPromotedCars = 12;
+        const float DemoteAfterSec = 15f;
+        const float DemoteMinDist = 60f;
         const float RallyClearance = 9.5f;
         const float DoorReach = 2.2f;
+        const float SettledWheelY = -0.026f;
+        const float WheelMountY = 0.10f;
 
         struct ParkedCarItem
         {
@@ -44,6 +49,7 @@ namespace AlliantTower
             public byte ColorIdx;
             public byte Zone;
             public bool Displaced;
+            public bool Flat;          // stepped on: still drawn, but nothing moves it or bumps into it
             public Matrix4x4 Matrix;
             public Vector4 PaintColor;
             public float HitRadius;
@@ -62,15 +68,35 @@ namespace AlliantTower
             public float ExpireAt;
         }
 
+        sealed class PromotedCar
+        {
+            public RallyCar Car;
+            public int ParkedIndex;
+            public byte ModelId;
+            public byte ColorIdx;
+            public float AbandonedAt;
+        }
+
         ParkedCarItem[] cars = Array.Empty<ParkedCarItem>();
         readonly Dictionary<long, SpatialCell> cells = new Dictionary<long, SpatialCell>();
         readonly List<SpatialCell> allCells = new List<SpatialCell>();
         readonly Queue<DynamicCar> dynamicQueue = new Queue<DynamicCar>();
+        readonly List<PromotedCar> promoted = new List<PromotedCar>();
+        float nextDemoteCheck;
+
+        // Both FBX packs bake the nose along -Z. Loading raw meshes skips any
+        // prefab rotation. Physics and procedural LODs already face +Z.
+        bool useFbx;
+        Quaternion MeshRotation => useFbx ? new Quaternion(0f, 1f, 0f, 0f) : Quaternion.identity;
 
         Mesh[] carBodyMeshes;
         Mesh[] carGlassMeshes;
         Mesh[] carMetalMeshes;
         Mesh[] carTrimMeshes;
+        Mesh[] driveChassisMetal;
+        Mesh[] driveChassisTrim;
+        Mesh[,] driveWheelMetal;
+        Mesh[,] driveWheelTrim;
         Mesh[] farBodyMeshes, farTrimMeshes;
         Material carPaintMat;
         Material carGlassMat;
@@ -103,6 +129,7 @@ namespace AlliantTower
         readonly Plane[] frustumPlanes = new Plane[6];
         bool dataLoaded;
         bool reducedArea;
+        bool dirtyPositions;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Create()
@@ -133,12 +160,17 @@ namespace AlliantTower
         void OnSceneLoaded(Scene s, LoadSceneMode m)
         {
             ClearDynamic();
+            ClearPromoted();
             lockedUntil = 0f;
             cachedCam = null;
-            if (reducedArea != (PlayableArea.Active != null) || !dataLoaded) LoadParkedCars();
+            if (reducedArea != (PlayableArea.Active != null) || !dataLoaded || dirtyPositions)
+            {
+                dirtyPositions = false;
+                LoadParkedCars();
+            }
             else
             {
-                for (int i = 0; i < cars.Length; i++) cars[i].Displaced = false;
+                for (int i = 0; i < cars.Length; i++) { cars[i].Displaced = false; if (cars[i].Flat) { cars[i].Flat = false; cars[i].Matrix = Matrix4x4.TRS(cars[i].Pos, Quaternion.Euler(0f, cars[i].YawRad * Mathf.Rad2Deg, 0f), Vector3.one); } }
             }
             RefreshColliderPool(true);
         }
@@ -238,6 +270,7 @@ namespace AlliantTower
             for (int m = 0; m < Specs.Length; m++)
                 if (!carBodyMeshes[m] || !carTrimMeshes[m]) { complete = false; break; }
 
+            useFbx = complete;
             if (complete)
             {
                 Debug.Log($"[ParkedCars] Loaded {loadedCount} Blender 4-material meshes from parked_cars_pack2.fbx (Car_00_Body bounds={carBodyMeshes[0].bounds.size}).");
@@ -249,6 +282,33 @@ namespace AlliantTower
                 Array.Clear(carMetalMeshes, 0, carMetalMeshes.Length);
                 carBodyMeshes = (Mesh[])farBodyMeshes.Clone();
                 carTrimMeshes = (Mesh[])farTrimMeshes.Clone();
+            }
+
+            // Companion wheel-split meshes for drivable promoted parked cars (keeps parked_cars_pack2 untouched)
+            driveChassisMetal = new Mesh[Specs.Length];
+            driveChassisTrim  = new Mesh[Specs.Length];
+            driveWheelMetal   = new Mesh[Specs.Length, 4];
+            driveWheelTrim    = new Mesh[Specs.Length, 4];
+            var driveMeshes = Resources.LoadAll<Mesh>("CityLife/parked_cars_drivable");
+            if (useFbx && driveMeshes != null && driveMeshes.Length > 0)
+            {
+                var dLookup = new Dictionary<string, Mesh>(driveMeshes.Length);
+                foreach (var dm in driveMeshes)
+                    if (dm && !dLookup.ContainsKey(dm.name)) dLookup[dm.name] = dm;
+                string[] corners = { "FL", "FR", "RL", "RR" };
+                int drivableLoaded = 0;
+                for (int m = 0; m < Specs.Length; m++)
+                {
+                    string p = $"Car_{m:D2}_";
+                    if (dLookup.TryGetValue(p + "Chassis_Metal", out var cm)) { driveChassisMetal[m] = cm; drivableLoaded++; }
+                    if (dLookup.TryGetValue(p + "Chassis_Trim", out var ct))  { driveChassisTrim[m] = ct; drivableLoaded++; }
+                    for (int c = 0; c < 4; c++)
+                    {
+                        if (dLookup.TryGetValue($"{p}Wheel_{corners[c]}_Metal", out var wm)) { driveWheelMetal[m, c] = wm; drivableLoaded++; }
+                        if (dLookup.TryGetValue($"{p}Wheel_{corners[c]}_Trim", out var wt))  { driveWheelTrim[m, c] = wt; drivableLoaded++; }
+                    }
+                }
+                Debug.Log($"[ParkedCars] Loaded {drivableLoaded} drivable split meshes from parked_cars_drivable.fbx.");
             }
 
             carBuckets = new List<int>[Passes][];
@@ -284,6 +344,44 @@ namespace AlliantTower
                 var d = dynamicQueue.Dequeue();
                 if (d.Go) Destroy(d.Go);
             }
+        }
+
+        void ClearPromoted()
+        {
+            for (int i = 0; i < promoted.Count; i++)
+            {
+                var p = promoted[i];
+                if (!p.Car) continue;
+                UnregisterCarFromPlayers(p.Car);
+                if (Application.isPlaying) Destroy(p.Car.gameObject);
+                else DestroyImmediate(p.Car.gameObject);
+            }
+            promoted.Clear();
+        }
+
+        static void RegisterCarWithPlayers(RallyCar car)
+        {
+            if (!car) return;
+            if (Player.Instance) Player.Instance.AddCar(car);
+            foreach (var p in PlayerRegistry.ConnectedPlayers)
+                if (p && p != Player.Instance) p.AddCar(car);
+        }
+
+        static void UnregisterCarFromPlayers(RallyCar car)
+        {
+            if (!car) return;
+            if (Player.Instance) Player.Instance.RemoveCar(car);
+            foreach (var p in PlayerRegistry.ConnectedPlayers)
+                if (p && p != Player.Instance) p.RemoveCar(car);
+        }
+
+        void MoveCarToCell(int idx, Vector3 oldPos, Vector3 newPos)
+        {
+            int oldCx = Mathf.FloorToInt(oldPos.x / CellSize), oldCz = Mathf.FloorToInt(oldPos.z / CellSize);
+            int newCx = Mathf.FloorToInt(newPos.x / CellSize), newCz = Mathf.FloorToInt(newPos.z / CellSize);
+            if (oldCx == newCx && oldCz == newCz) return;
+            if (cells.TryGetValue(CellKey(oldCx, oldCz), out var oldCell)) oldCell.Cars.Remove(idx);
+            GetOrCreateCell(newPos).Cars.Add(idx);
         }
 
         static long CellKey(int cx, int cz) => ((long)cx << 32) ^ (uint)cz;
@@ -358,6 +456,9 @@ namespace AlliantTower
                 float fx = x - FiveSeasonsTree.Position.x;
                 float fz = z - FiveSeasonsTree.Position.z;
                 if (fx * fx + fz * fz < 144f) continue;
+                // the roundabout's ramp and its walls stand where the lot had a car
+                float along = (x - 1188.5f) * .970f + (z - 83.2f) * .243f, aside = (x - 1188.5f) * .243f - (z - 83.2f) * .970f;
+                if (along > -2f && along < 23f && aside > -1.5f && aside < 5f) continue;
 
                 bool tooCloseRally = false;
                 for (int r = 0; r < rallyPos.Length; r++)
@@ -408,6 +509,12 @@ namespace AlliantTower
             if (Time.unscaledTime >= nextPoolRefresh)
             {
                 RefreshColliderPool(false);
+            }
+
+            if (Time.unscaledTime >= nextDemoteCheck)
+            {
+                nextDemoteCheck = Time.unscaledTime + 1.0f;
+                DemoteOrPrunePromotedCars();
             }
 
             HandleLockedDoorInput();
@@ -481,7 +588,14 @@ namespace AlliantTower
                     for (int j = 0; j < batch; j++)
                     {
                         ref var car = ref cars[list[start + j]];
-                        matBuf[j] = car.Matrix;
+                        var matrix = car.Matrix;
+                        if (!far && useFbx)
+                        {
+                            // Postmultiply by 180 degrees of yaw, preserving crushed scales.
+                            matrix.SetColumn(0, -matrix.GetColumn(0));
+                            matrix.SetColumn(2, -matrix.GetColumn(2));
+                        }
+                        matBuf[j] = matrix;
                         colBuf[j] = car.PaintColor;
                     }
                     mpb.Clear();
@@ -521,10 +635,10 @@ namespace AlliantTower
                     for (int i = 0; i < list.Count; i++)
                     {
                         int idx = list[i];
-                        if (cars[idx].Displaced || !poolSeen.Add(idx)) continue;
+                        if (cars[idx].Displaced || cars[idx].Flat) continue;
                         Vector3 d = cars[idx].Pos - center;
                         float dSq = d.x * d.x + d.z * d.z;
-                        if (dSq <= rSq) poolCandidates.Add((idx, dSq));
+                        if (dSq <= rSq && poolSeen.Add(idx)) poolCandidates.Add((idx, dSq));
                     }
                 }
             }
@@ -535,6 +649,9 @@ namespace AlliantTower
                 var rc = RallyCar.All[c];
                 if (rc && rc.gameObject.activeInHierarchy && rc.occupied) GatherAround(rc.transform.position, ColliderReach);      // an empty car needs none
             }
+
+            foreach (var flying in RamLanding.Flying)
+                if (flying) GatherAround(flying.transform.position, 16f);
 
             if (poolCandidates.Count > 1)
                 poolCandidates.Sort((a, b) => a.dSq.CompareTo(b.dSq));
@@ -560,51 +677,20 @@ namespace AlliantTower
         // =========================================================================
         // 3. Ramming & Explosive Blast Physics
         // =========================================================================
-        void FixedUpdate()
+        internal bool Ram(Collider collider, Vector3 point, Vector3 launch, bool arm = true)
         {
-            if (SessionManager.IsReplica || !dataLoaded) return;
-
-            for (int c = 0; c < RallyCar.All.Count; c++)
-            {
-                var rcar = RallyCar.All[c];
-                if (!rcar || !rcar.gameObject.activeInHierarchy) continue;
-                var rb = rcar.GetComponent<Rigidbody>();
-                if (!rb) continue;
-
-                Vector3 vel = rb.linearVelocity;
-                float speed = new Vector3(vel.x, 0f, vel.z).magnitude;
-                if (speed < 4.2f) continue;
-
-                Vector3 pos = rb.position + vel * Time.fixedDeltaTime;
-                int cx0 = Mathf.FloorToInt((pos.x - 5f) / CellSize);
-                int cx1 = Mathf.FloorToInt((pos.x + 5f) / CellSize);
-                int cz0 = Mathf.FloorToInt((pos.z - 5f) / CellSize);
-                int cz1 = Mathf.FloorToInt((pos.z + 5f) / CellSize);
-
-                for (int cx = cx0; cx <= cx1; cx++)
-                for (int cz = cz0; cz <= cz1; cz++)
-                {
-                    if (!cells.TryGetValue(CellKey(cx, cz), out var cell)) continue;
-                    var list = cell.Cars;
-                    for (int i = 0; i < list.Count; i++)
-                    {
-                        int idx = list[i];
-                        ref var pc = ref cars[idx];
-                        if (pc.Displaced) continue;
-                        if (Mathf.Abs(pos.y - pc.Pos.y) > 2.6f) continue;
-                        float dx = pos.x - pc.Pos.x, dz = pos.z - pc.Pos.z;
-                        float hitR = 1.6f + pc.HitRadius;
-                        if (dx * dx + dz * dz > hitR * hitR) continue;
-
-                        ref readonly var spec = ref Specs[pc.ModelId];
-                        LaunchCar(idx, vel * 0.78f + Vector3.up * Mathf.Clamp(speed * 0.16f, 1.5f, 5.0f));
-                        Vector3 dir = new Vector3(vel.x, 0f, vel.z).normalized;
-                        rb.linearVelocity -= dir * Mathf.Min(spec.SpeedCost, speed * 0.55f);
-                        if (CameraShake.Instance) CameraShake.Instance.Shake(0.32f, pc.Pos);
-                        if (GameAudio.Instance) GameAudio.Instance.Rubble(pc.Pos, 900f * speed);
-                    }
-                }
-            }
+            if (!dataLoaded || boxPool == null || collider is not BoxCollider box) return false;
+            int slot = System.Array.IndexOf(boxPool, box);
+            if (slot < 0 || slot >= poolCandidates.Count) return false;
+            int idx = poolCandidates[slot].idx;
+            // A previous collision this step may already have reassigned this pooled box.
+            if (cars[idx].Displaced || cars[idx].Flat ||
+                (box.transform.position - point).sqrMagnitude > 16f) return false;
+            // Keep slot identities stable until every contact in this simulation has been delivered.
+            box.gameObject.SetActive(false);
+            nextPoolRefresh = 0;
+            LaunchCar(idx, launch, arm, true);
+            return true;
         }
 
         /// <summary>Takes the cars that stand in this way off the street, without a trace.</summary>
@@ -635,7 +721,7 @@ namespace AlliantTower
                 {
                     int idx = list[i];
                     ref var pc = ref cars[idx];
-                    if (pc.Displaced) continue;
+                    if (pc.Displaced || pc.Flat) continue;
                     Vector3 d = pc.Pos - center;
                     if (d.sqrMagnitude > reachSq) continue;
                     float dist = Mathf.Sqrt(d.sqrMagnitude);
@@ -646,12 +732,59 @@ namespace AlliantTower
             }
         }
 
-        void LaunchCar(int idx, Vector3 launchVel)
+        const float FlatHeight = .14f, FlatSpread = 1.18f;                        // of the car's own
+
+        /// <summary>A giant's foot comes down here: what stands under it stays there, flat. Returns how many.</summary>
+        public int Flatten(Vector3 at, float reach)
+        {
+            if (SessionManager.IsReplica || !dataLoaded) return 0;
+            int done = 0;
+            int cx0 = Mathf.FloorToInt((at.x - reach) / CellSize), cx1 = Mathf.FloorToInt((at.x + reach) / CellSize);
+            int cz0 = Mathf.FloorToInt((at.z - reach) / CellSize), cz1 = Mathf.FloorToInt((at.z + reach) / CellSize);
+            for (int cx = cx0; cx <= cx1; cx++)
+            for (int cz = cz0; cz <= cz1; cz++)
+            {
+                if (!cells.TryGetValue(CellKey(cx, cz), out var cell)) continue;
+                foreach (int idx in cell.Cars)
+                {
+                    ref var pc = ref cars[idx];
+                    if (pc.Displaced || pc.Flat || !Under(pc.Pos, at, reach)) continue;
+                    pc.Flat = true;
+                    pc.Matrix = Matrix4x4.TRS(pc.Pos + Vector3.up * .03f, Quaternion.Euler(0f, pc.YawRad * Mathf.Rad2Deg, 0f), Pressed(idx));
+                    Wrecked++;
+                    done++;
+                }
+            }
+            // Those already thrown about
+            foreach (var d in dynamicQueue)
+            {
+                if (!d.Go || !d.Go.TryGetComponent(out Rigidbody body) || body.isKinematic || !Under(d.Go.transform.position, at, reach)) continue;
+                body.isKinematic = true;
+                if (d.Go.TryGetComponent(out BoxCollider box)) box.enabled = false;
+                Vector3 p = d.Go.transform.position;
+                d.Go.transform.SetPositionAndRotation(new Vector3(p.x, at.y + .03f, p.z), Quaternion.Euler(0f, d.Go.transform.eulerAngles.y, 0f));
+                d.Go.transform.localScale = Pressed(done);
+                done++;
+            }
+            if (done > 0) RefreshColliderPool(true);
+            return done;
+        }
+
+        internal static bool Under(Vector3 p, Vector3 at, float reach)
+        {
+            float x = p.x - at.x, z = p.z - at.z;
+            return Mathf.Abs(p.y - at.y) < 4f && x * x + z * z < reach * reach;
+        }
+
+        // No two quite alike
+        internal static Vector3 Pressed(int seed) => new Vector3(FlatSpread, FlatHeight * (.8f + .1f * (seed % 5)), FlatSpread * (.94f + .02f * (seed % 4)));
+
+        void LaunchCar(int idx, Vector3 launchVel, bool rammed = false, bool deferRefresh = false)
         {
             ref var pc = ref cars[idx];
             pc.Displaced = true;
             Wrecked++;
-            RefreshColliderPool(true);
+            if (!deferRefresh) RefreshColliderPool(true);
 
             int m = pc.ModelId;
             ref readonly var spec = ref Specs[m];
@@ -661,6 +794,7 @@ namespace AlliantTower
 
             var bodyGo = new GameObject("Body");
             bodyGo.transform.SetParent(go.transform, false);
+            bodyGo.transform.localRotation = MeshRotation;
             bodyGo.AddComponent<MeshFilter>().sharedMesh = carBodyMeshes[m];
             var br = bodyGo.AddComponent<MeshRenderer>();
             br.sharedMaterial = carPaintMat;
@@ -670,6 +804,7 @@ namespace AlliantTower
 
             var trimGo = new GameObject("Trim");
             trimGo.transform.SetParent(go.transform, false);
+            trimGo.transform.localRotation = MeshRotation;
             trimGo.AddComponent<MeshFilter>().sharedMesh = carTrimMeshes[m];
             trimGo.AddComponent<MeshRenderer>().sharedMaterial = carTrimMat;
 
@@ -677,6 +812,7 @@ namespace AlliantTower
             {
                 var glassGo = new GameObject("Glass");
                 glassGo.transform.SetParent(go.transform, false);
+                glassGo.transform.localRotation = MeshRotation;
                 glassGo.AddComponent<MeshFilter>().sharedMesh = carGlassMeshes[m];
                 glassGo.AddComponent<MeshRenderer>().sharedMaterial = carGlassMat;
             }
@@ -684,6 +820,7 @@ namespace AlliantTower
             {
                 var metalGo = new GameObject("Metal");
                 metalGo.transform.SetParent(go.transform, false);
+                metalGo.transform.localRotation = MeshRotation;
                 metalGo.AddComponent<MeshFilter>().sharedMesh = carMetalMeshes[m];
                 metalGo.AddComponent<MeshRenderer>().sharedMaterial = carMetalMat;
             }
@@ -698,6 +835,7 @@ namespace AlliantTower
             rb.linearDamping = 0.22f;
             rb.angularDamping = 0.45f;
             rb.linearVelocity = launchVel;
+            if (rammed) RamLanding.Arm(go);
             Vector3 axisDir = launchVel.sqrMagnitude > 1e-4f ? launchVel.normalized : Vector3.forward;
             rb.angularVelocity = Vector3.Cross(Vector3.up, axisDir) * 2.4f + UnityEngine.Random.insideUnitSphere * 1.4f;
 
@@ -710,7 +848,348 @@ namespace AlliantTower
         }
 
         // =========================================================================
-        // 4. Proximity & "LOCKED" Door Interaction
+        // 4. On-Demand Promotion / Demotion (Drivable Parked Cars)
+        // =========================================================================
+        public bool TryGetParkedCarPose(int idx, out byte modelId, out byte colorIdx, out Vector3 pos, out float yawRad)
+        {
+            if (idx < 0 || idx >= cars.Length)
+            {
+                modelId = 0; colorIdx = 0; pos = default; yawRad = 0f;
+                return false;
+            }
+            ref readonly var pc = ref cars[idx];
+            modelId = pc.ModelId;
+            colorIdx = pc.ColorIdx;
+            pos = pc.Pos;
+            yawRad = pc.YawRad;
+            return true;
+        }
+
+        public bool TryFindNearestIntactParkedCar(Vector3 pos, float maxDist, out int idx, out string modelName, out bool drivable, out Vector3 carPos)
+        {
+            idx = -1;
+            modelName = null;
+            drivable = false;
+            carPos = default;
+            if (!dataLoaded) return false;
+
+            float best = maxDist;
+            float scanR = maxDist + 4.5f;
+            int cx0 = Mathf.FloorToInt((pos.x - scanR) / CellSize);
+            int cx1 = Mathf.FloorToInt((pos.x + scanR) / CellSize);
+            int cz0 = Mathf.FloorToInt((pos.z - scanR) / CellSize);
+            int cz1 = Mathf.FloorToInt((pos.z + scanR) / CellSize);
+
+            for (int cx = cx0; cx <= cx1; cx++)
+            for (int cz = cz0; cz <= cz1; cz++)
+            {
+                if (!cells.TryGetValue(CellKey(cx, cz), out var cell)) continue;
+                var list = cell.Cars;
+                for (int i = 0; i < list.Count; i++)
+                {
+                    int ci = list[i];
+                    ref var pc = ref cars[ci];
+                    if (pc.Displaced || pc.Flat) continue;
+                    if (Mathf.Abs(pos.y - pc.Pos.y) > 2.4f) continue;
+                    ref readonly var spec = ref Specs[pc.ModelId];
+                    float d = DistToObb2D(pos, pc.Pos, pc.YawRad, spec.Width * 0.5f, spec.Length * 0.5f);
+                    if (d < best)
+                    {
+                        best = d;
+                        idx = ci;
+                        modelName = spec.Name;
+                        drivable = spec.Drivable;
+                        carPos = pc.Pos;
+                    }
+                }
+            }
+            return idx >= 0;
+        }
+
+        /// <summary>Promotes a single parked car instance into a full drivable RallyCar without incrementing Wrecked.</summary>
+        public RallyCar PromoteToDrivable(int idx, Vector3? overridePos = null, float? overrideYawRad = null, bool fromNetwork = false)
+        {
+            if (!dataLoaded || idx < 0 || idx >= cars.Length) return null;
+            for (int i = 0; i < promoted.Count; i++)
+                if (promoted[i].ParkedIndex == idx && promoted[i].Car) return promoted[i].Car;
+
+            ref var pc = ref cars[idx];
+            if (pc.Flat) return null;
+            if (!fromNetwork && pc.Displaced) return null;
+
+            byte m = pc.ModelId;
+            ref readonly var spec = ref Specs[m];
+            if (!spec.Drivable && !fromNetwork) return null;
+
+            // Clear the pooled static BoxCollider BEFORE creating the Rigidbody so PhysX never explodes on frame 1
+            pc.Displaced = true;
+            RefreshColliderPool(true);
+            Physics.SyncTransforms();
+
+            float radius = spec.WheelRadius > 0.1f ? spec.WheelRadius : 0.33f;
+            float groundLocalY = SettledWheelY - radius;
+            float yawRad = overrideYawRad ?? pc.YawRad;
+            Vector3 spawnPos = overridePos ?? (pc.Pos + Vector3.up * (radius + 0.066f));
+            Quaternion spawnRot = Quaternion.Euler(0f, yawRad * Mathf.Rad2Deg, 0f);
+
+            var go = new GameObject($"Parked {spec.Name} #{idx}");
+            go.transform.SetPositionAndRotation(spawnPos, spawnRot);
+
+            // Visual chassis model anchored so tires sit cleanly on the road at settled ride height
+            var model = new GameObject("Model");
+            model.transform.SetParent(go.transform, false);
+            model.transform.localPosition = new Vector3(0f, groundLocalY, 0f);
+
+            var bodyGo = new GameObject("Body");
+            bodyGo.transform.SetParent(model.transform, false);
+            bodyGo.transform.localRotation = MeshRotation;
+            bodyGo.AddComponent<MeshFilter>().sharedMesh = carBodyMeshes[m];
+            var br = bodyGo.AddComponent<MeshRenderer>();
+            br.sharedMaterial = carPaintMat;
+            var block = new MaterialPropertyBlock();
+            block.SetColor("_Color", pc.PaintColor);
+            br.SetPropertyBlock(block);
+
+            if (carGlassMeshes[m])
+            {
+                var glassGo = new GameObject("Glass");
+                glassGo.transform.SetParent(model.transform, false);
+                glassGo.transform.localRotation = MeshRotation;
+                glassGo.AddComponent<MeshFilter>().sharedMesh = carGlassMeshes[m];
+                glassGo.AddComponent<MeshRenderer>().sharedMaterial = carGlassMat;
+            }
+
+            bool hasSplitWheels = driveWheelTrim != null && driveWheelTrim[m, 0] != null;
+            var cMetal = hasSplitWheels && driveChassisMetal[m] ? driveChassisMetal[m] : carMetalMeshes[m];
+            var cTrim = hasSplitWheels && driveChassisTrim[m] ? driveChassisTrim[m] : carTrimMeshes[m];
+            if (cMetal)
+            {
+                var metalGo = new GameObject("ChassisMetal");
+                metalGo.transform.SetParent(model.transform, false);
+                metalGo.transform.localRotation = MeshRotation;
+                metalGo.AddComponent<MeshFilter>().sharedMesh = cMetal;
+                metalGo.AddComponent<MeshRenderer>().sharedMaterial = carMetalMat;
+            }
+            if (cTrim)
+            {
+                var trimGo = new GameObject("ChassisTrim");
+                trimGo.transform.SetParent(model.transform, false);
+                trimGo.transform.localRotation = MeshRotation;
+                trimGo.AddComponent<MeshFilter>().sharedMesh = cTrim;
+                trimGo.AddComponent<MeshRenderer>().sharedMaterial = carTrimMat;
+            }
+
+            // Raised-belly primary BoxCollider (keeps curbs from snagging) + upper cabin BoxCollider
+            float bottomAbove = Mathf.Max(0.30f, radius * 0.92f);
+            float topAbove = Mathf.Min(spec.Height * 0.65f, bottomAbove + 0.55f);
+            var col = go.AddComponent<BoxCollider>();
+            col.center = new Vector3(0f, groundLocalY + (bottomAbove + topAbove) * 0.5f, 0f);
+            col.size = new Vector3(spec.Width * 0.94f, Mathf.Max(0.24f, topAbove - bottomAbove), spec.Length * 0.92f);
+
+            float cabinTop = spec.Height * 0.96f;
+            if (cabinTop > topAbove + 0.15f)
+            {
+                var cabGo = new GameObject("COL_Cabin");
+                cabGo.transform.SetParent(model.transform, false);
+                var cab = cabGo.AddComponent<BoxCollider>();
+                float cabZ = spec.CabinZLength > 0f ? spec.CabinZCenter : -spec.Length * 0.04f;
+                float cabLen = spec.CabinZLength > 0f ? spec.CabinZLength : spec.Length * 0.55f;
+                cab.center = new Vector3(0f, (topAbove + cabinTop) * 0.5f, cabZ);
+                cab.size = new Vector3(spec.Width * 0.78f, cabinTop - topAbove, cabLen);
+            }
+
+            var rb = go.AddComponent<Rigidbody>();
+            rb.mass = spec.Mass;
+            rb.centerOfMass = new Vector3(0f, spec.CogHeight, 0.12f);
+            rb.interpolation = RigidbodyInterpolation.Interpolate;
+            rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+
+            // 4 wheel hardpoints + centered spinning/steering wheel visual pivots
+            string[] names = { "LF", "RF", "LR", "RR" };
+            var wheels = new WheelCollider[4];
+            var meshes = new Transform[4];
+            for (int i = 0; i < 4; i++)
+            {
+                float wx = (i % 2 == 0 ? -1f : 1f) * spec.HalfTrack;
+                float wz = i < 2 ? spec.FrontAxleZ : spec.RearAxleZ;
+                var wGo = new GameObject("Wheel " + names[i]);
+                wGo.transform.SetParent(go.transform, false);
+                wGo.transform.localPosition = new Vector3(wx, WheelMountY, wz);
+                var wc = wGo.AddComponent<WheelCollider>();
+                wc.radius = radius;
+                wc.suspensionDistance = 0.25f;
+                wheels[i] = wc;
+
+                if (hasSplitWheels)
+                {
+                    var pivot = new GameObject("Wheel Mesh " + names[i]).transform;
+                    pivot.SetParent(go.transform, false);
+                    pivot.localPosition = new Vector3(wx, SettledWheelY, wz);
+                    if (driveWheelMetal[m, i])
+                    {
+                        var wm = new GameObject("Metal");
+                        wm.transform.SetParent(pivot, false);
+                        wm.transform.localRotation = MeshRotation;
+                        wm.AddComponent<MeshFilter>().sharedMesh = driveWheelMetal[m, i];
+                        wm.AddComponent<MeshRenderer>().sharedMaterial = carMetalMat;
+                    }
+                    if (driveWheelTrim[m, i])
+                    {
+                        var wt = new GameObject("Trim");
+                        wt.transform.SetParent(pivot, false);
+                        wt.transform.localRotation = MeshRotation;
+                        wt.AddComponent<MeshFilter>().sharedMesh = driveWheelTrim[m, i];
+                        wt.AddComponent<MeshRenderer>().sharedMaterial = carTrimMat;
+                    }
+                    meshes[i] = pivot;
+                }
+            }
+
+            // Pick a reference RallyCar for template physics & controls config
+            RallyCar templateCar = null;
+            for (int i = 0; i < RallyCar.All.Count; i++)
+                if (RallyCar.All[i] && RallyCar.All[i].parkedCarIndex < 0) { templateCar = RallyCar.All[i]; break; }
+
+            var rally = go.AddComponent<RallyCar>();
+            rally.physics = ParkedCarPhysics.Get(m, templateCar ? templateCar.physics : null);
+            rally.controls = templateCar ? templateCar.controls : Resources.Load<RbrControlsConfig>("RbrControls");
+            rally.wheels = wheels;
+            rally.wheelMeshes = meshes;
+            rally.modelWheelRadius = radius;
+            rally.label = spec.Name;
+            rally.power = spec.PowerScale > 0f ? spec.PowerScale : 1f;
+            rally.topSpeed = spec.TopSpeedMs;
+            rally.cogHeightOffset = spec.CogHeight;
+            rally.vehicleBounds = new Vector3(spec.Width, spec.Height, spec.Length);
+            rally.parkedCarIndex = idx;
+            rally.parkedModelId = m;
+            rally.occupied = false;
+            rally.playerControl = false;
+
+            var audio = go.AddComponent<CarAudio>();
+            audio.ConfigureVoice(spec.Voice);
+            if (!go.GetComponent<CarRam>()) go.AddComponent<CarRam>();
+
+            RegisterCarWithPlayers(rally);
+            promoted.Add(new PromotedCar
+            {
+                Car = rally,
+                ParkedIndex = idx,
+                ModelId = m,
+                ColorIdx = pc.ColorIdx,
+                AbandonedAt = Time.time,
+            });
+
+            if (!fromNetwork && NetworkVehicle.Instance && !NetworkVehicle.IsClientReplica)
+                NetworkVehicle.Instance.RegisterDynamicCar(rally, idx, spawnPos, yawRad);
+
+            if (!fromNetwork && !SessionManager.IsReplica) DemoteOrPrunePromotedCars();
+            return rally;
+        }
+
+        void DemoteOrPrunePromotedCars()
+        {
+            if (SessionManager.IsReplica) return;
+            promoted.RemoveAll(p => !p.Car);
+            int unoccupied = 0;
+            for (int i = 0; i < promoted.Count; i++)
+            {
+                var p = promoted[i];
+                if (p.Car.occupied) p.AbandonedAt = Time.time;
+                else unoccupied++;
+            }
+            if (unoccupied <= MaxPromotedCars) return;
+
+            PromotedCar candidate = null;
+            float bestDistSq = -1f;
+            float minDistSq = DemoteMinDist * DemoteMinDist;
+
+            for (int i = 0; i < promoted.Count; i++)
+            {
+                var p = promoted[i];
+                if (p.Car.occupied || Time.time - p.AbandonedAt < DemoteAfterSec) continue;
+                var rb = p.Car.GetComponent<Rigidbody>();
+                if (rb && rb.linearVelocity.sqrMagnitude > 0.12f) continue;
+
+                float nearestPlayerSq = float.PositiveInfinity;
+                Vector3 cp = p.Car.transform.position;
+                foreach (var pl in PlayerRegistry.ConnectedPlayers)
+                {
+                    if (!pl) continue;
+                    float d = (pl.Position - cp).sqrMagnitude;
+                    if (d < nearestPlayerSq) nearestPlayerSq = d;
+                }
+                if (nearestPlayerSq < minDistSq || nearestPlayerSq <= bestDistSq) continue;
+                bestDistSq = nearestPlayerSq;
+                candidate = p;
+            }
+            if (candidate == null) return;
+
+            Vector3 carPos = candidate.Car.transform.position;
+            float yawRad = candidate.Car.transform.eulerAngles.y * Mathf.Deg2Rad;
+            bool canDemote = candidate.Car.transform.up.y > 0.85f && candidate.Car.DebrisDamage < 0.25f && PlayableArea.Contains(carPos);
+            Vector3 parkPos = carPos;
+            if (canDemote)
+            {
+                if (Physics.Raycast(carPos + Vector3.up * 0.8f, Vector3.down, out var hit, 3.0f, Player.World, QueryTriggerInteraction.Ignore))
+                    parkPos = hit.point;
+                else
+                    parkPos.y = carPos.y - (Specs[candidate.ModelId].WheelRadius + 0.026f);
+            }
+
+            if (NetworkVehicle.Instance && !NetworkVehicle.IsClientReplica)
+                NetworkVehicle.Instance.UnregisterDynamicCar(candidate.Car, canDemote, parkPos, yawRad);
+
+            ApplyDemoteOrDestroy(candidate, canDemote, parkPos, yawRad);
+        }
+
+        /// <summary>Client-side counterpart to host DemoteOrPrunePromotedCars.</summary>
+        public void DemoteOrDestroyFromNetwork(int parkedIndex, bool demote, Vector3 parkPos, float yawRad)
+        {
+            for (int i = 0; i < promoted.Count; i++)
+            {
+                if (promoted[i].ParkedIndex != parkedIndex) continue;
+                ApplyDemoteOrDestroy(promoted[i], demote, parkPos, yawRad);
+                return;
+            }
+            if (demote && parkedIndex >= 0 && parkedIndex < cars.Length && !cars[parkedIndex].Flat)
+            {
+                Vector3 oldPos = cars[parkedIndex].Pos;
+                cars[parkedIndex].Pos = parkPos;
+                cars[parkedIndex].YawRad = yawRad;
+                cars[parkedIndex].Matrix = Matrix4x4.TRS(parkPos, Quaternion.Euler(0f, yawRad * Mathf.Rad2Deg, 0f), Vector3.one);
+                cars[parkedIndex].Displaced = false;
+                dirtyPositions = true;
+                MoveCarToCell(parkedIndex, oldPos, parkPos);
+                RefreshColliderPool(true);
+            }
+        }
+
+        void ApplyDemoteOrDestroy(PromotedCar entry, bool demote, Vector3 parkPos, float yawRad)
+        {
+            promoted.Remove(entry);
+            int idx = entry.ParkedIndex;
+            if (entry.Car)
+            {
+                UnregisterCarFromPlayers(entry.Car);
+                if (Application.isPlaying) Destroy(entry.Car.gameObject);
+                else DestroyImmediate(entry.Car.gameObject);
+            }
+            if (demote && idx >= 0 && idx < cars.Length && !cars[idx].Flat)
+            {
+                Vector3 oldPos = cars[idx].Pos;
+                cars[idx].Pos = parkPos;
+                cars[idx].YawRad = yawRad;
+                cars[idx].Matrix = Matrix4x4.TRS(parkPos, Quaternion.Euler(0f, yawRad * Mathf.Rad2Deg, 0f), Vector3.one);
+                cars[idx].Displaced = false;
+                dirtyPositions = true;
+                MoveCarToCell(idx, oldPos, parkPos);
+                RefreshColliderPool(true);
+            }
+        }
+
+        // =========================================================================
+        // 5. Proximity & "LOCKED" Door Interaction
         // =========================================================================
         public bool TryGetNearestParkedCar(Vector3 pos, float maxDist, out string modelName, out Vector3 carPos)
         {
@@ -733,7 +1212,7 @@ namespace AlliantTower
                 for (int i = 0; i < list.Count; i++)
                 {
                     ref var pc = ref cars[list[i]];
-                    if (pc.Displaced) continue;
+                    if (pc.Displaced || pc.Flat) continue;
                     if (Mathf.Abs(pos.y - pc.Pos.y) > 2.4f) continue;
                     ref readonly var spec = ref Specs[pc.ModelId];
                     float d = DistToObb2D(pos, pc.Pos, pc.YawRad, spec.Width * 0.5f, spec.Length * 0.5f);
@@ -785,9 +1264,18 @@ namespace AlliantTower
             if (NetworkWeapons.CanMount(player)) return;
             if (!Input.GetKeyDown(KeyCode.E)) return;
 
+            if (TryFindNearestIntactParkedCar(player.Position, DoorReach, out _, out string intactName, out bool drivable, out _))
+            {
+                if (drivable) return; // Player.UseCar() promotes & enters drivable parked cars
+                LockedNoticeText = $"{intactName.ToUpperInvariant()} IS LOCKED";
+                lockedUntil = Time.unscaledTime + 2.6f;
+                if (doorAudio && lockedClip) doorAudio.PlayOneShot(lockedClip);
+                return;
+            }
+
             if (TryGetNearestParkedCar(player.Position, DoorReach, out string name, out _))
             {
-                LockedNoticeText = $"{name.ToUpperInvariant()} IS LOCKED — ONLY RALLY CARS ARE DRIVABLE";
+                LockedNoticeText = $"{name.ToUpperInvariant()} IS LOCKED";
                 lockedUntil = Time.unscaledTime + 2.6f;
                 if (doorAudio && lockedClip) doorAudio.PlayOneShot(lockedClip);
             }

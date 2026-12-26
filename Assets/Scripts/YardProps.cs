@@ -36,6 +36,7 @@ namespace CedarRally
             all.Clear();
             if (scene.name != "DowntownWalk") return;
             Physics.SyncTransforms();
+            Rubble.FillPenford();
             foreach (var (set, name) in Sets)
             {
                 var list = Resources.Load<TextAsset>($"Campaign/{set}_places");

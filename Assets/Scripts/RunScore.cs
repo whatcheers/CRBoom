@@ -30,7 +30,7 @@ namespace CedarRally
         const float FarOff = 8f;                                                  // m in one frame: put back by the game, not flown
         const int LeastShown = 150;                                               // a stumble is not worth a message
 
-        public const string RocketJump = "ROCKET JUMP", Tumble = "TUMBLE", Latch = "LATCH", Catch = "DEBRIS CATCH",
+        public const string RocketJump = "BLAST JUMP", Tumble = "TUMBLE", Latch = "LATCH", Catch = "DEBRIS CATCH",
             RideDown = "RODE IT DOWN", Swap = "PIECE TO PIECE", Aerial = "AERIAL", Demolition = "DEMOLITION", Grab = "SEASON GRAB";
         static readonly Dictionary<string, int> Worth = new()
         {

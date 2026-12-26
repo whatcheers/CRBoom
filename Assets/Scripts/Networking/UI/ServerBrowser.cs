@@ -158,9 +158,9 @@ namespace CedarRally
         public void DrawBrowser(GameMenu menu, Rect area)
         {
             drawn = Time.unscaledTime;
-            cell ??= new GUIStyle(GUI.skin.label) { fontSize = 14, richText = false, wordWrap = false, clipping = TextClipping.Clip,
+            cell ??= new GUIStyle(GUI.skin.label) { font = Resources.Load<Font>("UI/BarlowCondensed-SemiBold"), fontSize = 21, padding = new RectOffset(0, 0, 0, 0), richText = false, wordWrap = false, clipping = TextClipping.Clip,
                 alignment = TextAnchor.MiddleLeft, normal = { textColor = new Color(.95f, .96f, .98f) } };
-            head ??= new GUIStyle(cell) { fontSize = 11, fontStyle = FontStyle.Bold, normal = { textColor = new Color(.64f, .71f, .80f) } };
+            head ??= new GUIStyle(cell) { fontSize = 18, normal = { textColor = new Color(.86f, .90f, .93f) } };
 
             const float Row = 34;
             float listHeight = area.height - 24 - 34 - 38;
@@ -172,11 +172,11 @@ namespace CedarRally
                 GUI.Label(new Rect(x + 12 + w * .74f, y, w * .13f, h), c, style);
                 GUI.Label(new Rect(x + 12 + w * .88f, y, w * .12f, h), d, style);
             }
-            Columns(area.x, area.y, 20, head, "SERVER", "WHERE", "PLAYERS", "PING");
+            Columns(area.x, area.y - 4, 26, head, "Server", "Where", "Players", "Ping");
 
             var list = new Rect(area.x, area.y + 24, area.width, listHeight);
-            GameHUD.DrawRect(list, new Color(.025f, .035f, .055f, .9f));
-            GameHUD.DrawOutline(list, new Color(.45f, .54f, .66f, .3f), 1);
+            GameHUD.DrawRect(list, Ui.Night);
+            GameHUD.DrawOutline(list, Ui.Fade(Ui.River, .5f), 1);
             if (servers.Count == 0) GUI.Label(new Rect(list.x + 12, list.y + 8, list.width - 24, 26),
                 app == 0 ? "Looking for games on your network..." : "Looking for games on your network and Steam...", cell);
             Server join = null;
@@ -186,8 +186,8 @@ namespace CedarRally
                 var s = servers[i];
                 var row = new Rect(1, i * Row + 1, list.width - 2, Row - 1);
                 bool hover = row.Contains(Event.current.mousePosition);
-                if (s.key == selected) { GameHUD.DrawRect(row, new Color(.96f, .65f, .14f, .22f)); GameHUD.DrawRect(new Rect(1, row.y, 3, row.height), new Color(.96f, .65f, .14f)); }
-                else if (hover) GameHUD.DrawRect(row, new Color(.16f, .21f, .29f, .8f));
+                if (s.key == selected) { GameHUD.DrawRect(row, Ui.Fade(Ui.Sun, .22f)); GameHUD.DrawRect(new Rect(1, row.y, 3, row.height), Ui.Sun); }
+                else if (hover) GameHUD.DrawRect(row, Ui.Fade(Ui.River, .4f));
                 GUI.color = CanJoin(s) ? Color.white : new Color(1, 1, 1, .5f);
                 Columns(0, row.y, row.height, cell, s.name, s.where,
                     !SameBuild(s) ? "Other version" : s.players >= s.limit ? "Full" : $"{s.players} / {s.limit}", s.ping < 0 ? "-" : s.ping + " ms");
@@ -207,10 +207,10 @@ namespace CedarRally
             float y = area.yMax - 38, w = (area.width - 24) / 4;
             GUI.enabled = CanJoin(pick);
             GUI.color = Color.white;
-            if (menu.MenuButton(new Rect(area.x, y, w, 38), "JOIN", GUI.enabled) && CanJoin(pick)) join = pick;
+            if (menu.MenuButton(new Rect(area.x, y, w, 38), "Join", GUI.enabled) && CanJoin(pick)) join = pick;
             GUI.enabled = true;
-            if (menu.MenuButton(new Rect(area.x + w + 8, y, w, 38), "REFRESH", false)) { servers.Clear(); nextLan = nextSteam = 0; status = "Offline"; }
-            if (menu.MenuButton(new Rect(area.x + (w + 8) * 2, y, w * 2 + 8, 38), "HOST, OR JOIN BY ADDRESS", false)) hostPage = true;
+            if (menu.MenuButton(new Rect(area.x + w + 8, y, w, 38), "Refresh", false)) { servers.Clear(); nextLan = nextSteam = 0; status = "Offline"; }
+            if (menu.MenuButton(new Rect(area.x + (w + 8) * 2, y, w * 2 + 8, 38), "Host, or join by address", false)) hostPage = true;
             if (join != null) Join(join);
         }
 

@@ -34,6 +34,17 @@ namespace CedarRally
         public static RallyCar Jeep(Vector3 at, float yaw) => Make("jeep", "Old Jeep", at, yaw, .42f, 11);
         public static RallyCar Bomb(Vector3 at, float yaw) => Make("bomb_jeep", "Bomb Jeep", at, yaw, .6f, 16);
 
+        /// <summary>The city's own pickup on Mount Trashmore: longer and taller than the Jeep, so its shapes are its own.</summary>
+        public static RallyCar Pickup(Vector3 at, float yaw)
+        {
+            var car = Make("city_pickup", "City Pickup", at, yaw, .42f, 11);
+            var box = car.GetComponent<BoxCollider>();
+            box.center = new Vector3(0, .5f, 0);
+            box.size = new Vector3(1.8f, .34f, 4.7f);
+            car.vehicleBounds = new Vector3(1.96f, 2.1f, 5.1f);                   // its doors and the cameras go by this, m
+            return car;
+        }
+
         // Unity reads these files facing back: turn every part round, so that the front wheels lead
         internal static GameObject Forward(GameObject model)
         {
@@ -169,9 +180,13 @@ namespace CedarRally
             if (CityLifeManager.Instance && CityLifeManager.Instance.Touches(middle, package.rotation, Half, out Vector3 pole)) Knock(pole);
         }
 
-        /// <summary>Takes it off the Jeep and stands it on the ground here.</summary>
-        public void Deliver(Vector3 at)
+        /// <summary>Where the load stands now.</summary>
+        public Vector3 At => package ? package.position : transform.position;
+
+        /// <summary>Takes it off the Jeep and stands it here.</summary>
+        public Transform Deliver(Vector3 at)
         {
+            var stands = package;
             if (package)
             {
                 package.SetParent(null, true);
@@ -179,6 +194,7 @@ namespace CedarRally
                 package = null;
             }
             Destroy(this);
+            return stands;
         }
 
         void OnDestroy()

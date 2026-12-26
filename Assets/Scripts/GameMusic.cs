@@ -35,7 +35,6 @@ namespace CedarRally
         int track = -1;
         float wait, fade, shownFor;
         bool started, paused, skipping;
-        GUIStyle style;
 
         /// <summary>0 is off.</summary>
         public static float Volume
@@ -130,17 +129,8 @@ namespace CedarRally
         void OnGUI()
         {
             if (shownFor <= 0 || volume <= 0 || !GameHUD.HudVisible || GameHUD.HelpOpen || GameHUD.BlocksGameplay || GameMenu.Open) return;
-            if (style == null) style = new GUIStyle(GUI.skin.label)
-            {
-                fontSize = 11, alignment = TextAnchor.MiddleLeft, wordWrap = false,
-                padding = new RectOffset(0, 0, 0, 0), normal = { textColor = new Color(.64f, .71f, .80f) }
-            };
-            float sh = Screen.height / GameMenu.ScaleGUI();
-            var text = new GUIContent(Tracks[track].title);
-            var r = new Rect(14f, sh - 62f, style.CalcSize(text).x + 20f, 22f);   // just above the controls footer
-            GameHUD.DrawRect(r, new Color(.05f, .07f, .10f, .72f));
-            GameHUD.DrawOutline(r, new Color(1, 1, 1, .10f), 1f);
-            GUI.Label(new Rect(r.x + 10f, r.y, r.width - 16f, r.height), text, style);
+            float scale = GameMenu.ScaleGUI();
+            Ui.Over(new Rect(Screen.width / scale - 528, 24, 500, 28), Tracks[track].title, Ui.Small, Ui.Fade(Ui.Cream, Mathf.Clamp01(shownFor)), TextAnchor.MiddleRight, false);
         }
     }
 }

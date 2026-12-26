@@ -59,3 +59,18 @@ These clips layer [CC0](https://creativecommons.org/publicdomain/zero/1.0/) Free
 | Rubble 1 | [Sadiquecat](https://freesound.org/s/691986/) | Loose debris |
 | Rubble 2, 3 | [iwanPlays](https://freesound.org/s/567249/) | Stone scatter |
 | Rubble 4, 5 | [deleted_user_2104797](https://freesound.org/s/325268/) | Brick hits |
+
+## Story sounds
+
+These clips are original sound synthesis made for CRBoom (fixes_staging/cambot_draft1/sounds/make_story_sounds.py). They use no recordings, samples or third-party material, so no outside licence applies.
+
+| WAV names | Sound design |
+|---|---|
+| story-chip-insert, story-button-press, story-stopwatch-click, story-ticket-ding | Filtered noise clicks and struck tones. |
+| story-camera-turn, story-camera-blink, story-screen-on-1 through -3 | Geared servo, soft blips and three rising power-on confirms. |
+| story-chime, story-earpiece-on, story-earpiece-off, story-scanner-alert | Bell chime, radio beeps and a two-tone alert. |
+| story-fan-spin-up, story-fan-loop | Tiny fan: blade tones and air. fan-loop follows fan-spin-up and loops. |
+| story-cash-count, story-paper-unfold, story-ribbon-nothing | Shaped noise for paper and ribbon. |
+| story-wipers-loop, story-zipline-loop, story-zipline-stop, story-crane-lower-loop, story-river-loop | Looped motors, cable, wind and water. zipline-stop follows zipline-loop. |
+| story-car-hop-curb, story-car-suspension-bottom, story-giant-foot-lift, story-roof-split | Low thuds, creaks, groaning metal and debris. |
+| story-scissors-snip, story-toy-horn, story-tiny-damage | Blade slide and snap, a tiny toot and a small falling tick. |

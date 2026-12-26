@@ -21,7 +21,6 @@ namespace CedarRally
         float upright, shownAt = -99;
         int streak, best;
         string message;
-        GUIStyle style;
 
         /// <summary>The bot, if there is one.</summary>
         public static Player Body => instance ? instance.bot : null;
@@ -145,14 +144,8 @@ namespace CedarRally
         void OnGUI()
         {
             if (message == null || Time.unscaledTime - shownAt > ShowFor || GameMenu.Open || GameHUD.BlocksGameplay) return;
-            float scale = Mathf.Max(1, Screen.height / 1080f);
-            style ??= new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
-            style.fontSize = Mathf.RoundToInt(24 * scale);
-            var box = new Rect(0, Screen.height * .2f, Screen.width, 40 * scale);
-            style.normal.textColor = Color.black;
-            GUI.Label(new Rect(box.x + 2 * scale, box.y + 2 * scale, box.width, box.height), message, style);
-            style.normal.textColor = new Color(.96f, .65f, .14f);
-            GUI.Label(box, message, style);
+            float scale = GameMenu.ScaleGUI();
+            Ui.Over(new Rect(0, Screen.height / scale * .2f, Screen.width / scale, 40), message, 30, Ui.Sun, TextAnchor.MiddleCenter);
         }
     }
 }

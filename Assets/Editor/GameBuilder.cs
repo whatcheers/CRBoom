@@ -9,6 +9,8 @@ namespace AlliantTower.EditorTools
     {
         [MenuItem("Alliant Tower/Build Windows Game")]
         public static void Build() => BuildWindows("Build/CRBoom/CRBoom.exe");
+        /// <summary>The unfinished story campaign, for tests only: the game people play stays as it is.</summary>
+        public static void BuildStory() => BuildWindows("Build/CRBoomStory/CRBoom.exe");
 
         [MenuItem("Alliant Tower/Build Reduced Windows Preview")]
         public static void BuildReducedPreview() => BuildWindows("Build/CRBoomReduced/CRBoom.exe");

@@ -1,4 +1,5 @@
 using UnityEngine;
+using AlliantTower;
 
 namespace CedarRally
 {
@@ -58,6 +59,17 @@ namespace CedarRally
         /// <summary>Share of its usual engine; m/s it will not go past, or 0; what the screen calls it.</summary>
         [System.NonSerialized] public float power = 1, topSpeed;
         [System.NonSerialized] public string label;
+        /// <summary>Per-car CoG height offset (default preserves Impreza tuning) and full body dimensions (W, H, L).</summary>
+        [System.NonSerialized] public float cogHeightOffset = 0.04f;
+        [System.NonSerialized] public Vector3 vehicleBounds = new Vector3(1.76f, 1.40f, 4.35f);
+        /// <summary>Index in ParkedCarManager.cars[] for promoted parked cars, or -1 for static/campaign vehicles.</summary>
+        [System.NonSerialized] public int parkedCarIndex = -1;
+        [System.NonSerialized] public byte parkedModelId;
+        /// <summary>Its driver takes a passenger: E gets into the other seat, as long as a StoryDrive has the wheel.</summary>
+        [System.NonSerialized] public bool passengerInvite;
+        /// <summary>What drives it by itself, or null.</summary>
+        internal StoryDrive Story { get; set; }
+        internal bool Invites => passengerInvite && Story;
 
         [Header("Driving Assist")]
         [Tooltip("Global grip multiplier (1.0 = authentic RBR tarmac/offroad).")]
@@ -157,7 +169,235 @@ namespace CedarRally
         public static readonly System.Collections.Generic.List<RallyCar> All = new System.Collections.Generic.List<RallyCar>();
 
         void Awake() => All.Add(this);
-        void OnDestroy() => All.Remove(this);
+        void OnDestroy()
+        {
+            All.Remove(this);
+            if (cabMesh) Destroy(cabMesh);
+            if (cabGlass) Destroy(cabGlass);
+        }
+
+        Vector3? driverHip;
+        Mesh cabMesh;
+        Material cabGlass;
+        internal Vector3 DriverHip => driverHip ??= PrepareCab();
+
+        float? roofOverSeat;
+        /// <summary>Height in the car of the roof over the seats; infinity in an open one.</summary>
+        internal float RoofOverSeat => roofOverSeat ??= MeasureRoof();
+
+        float MeasureRoof()
+        {
+            var seat = DriverHip;
+            var model = transform.Find("Model");
+            // The parked cars' meshes cannot be read; their height is the top of the roof.
+            if (parkedCarIndex >= 0) return (model ? model.localPosition.y : -RallyCarSpawner.RideHeight) + vehicleBounds.y - .06f;
+            if (name.Contains("Jeep")) return float.PositiveInfinity;             // open; the roll bar is no roof
+            float roof = float.PositiveInfinity;
+            foreach (var filter in (model ? model : transform).GetComponentsInChildren<MeshFilter>())
+            {
+                var mesh = filter.sharedMesh;
+                if (!mesh || !mesh.isReadable) continue;
+                var vertices = mesh.vertices;
+                var local = transform.worldToLocalMatrix * filter.transform.localToWorldMatrix;
+                for (int i = 0; i < vertices.Length; ++i) vertices[i] = local.MultiplyPoint3x4(vertices[i]);
+                var tris = mesh.triangles;
+                for (int i = 0; i < tris.Length; i += 3)
+                {
+                    Vector3 a = vertices[tris[i]], b = vertices[tris[i + 1]], c = vertices[tris[i + 2]];
+                    float det = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z);
+                    if (Mathf.Abs(det) < 1e-6f) continue;
+                    // straight up from just behind the hips, where the head is
+                    float x = seat.x, z = seat.z - .06f;
+                    float u = ((b.z - c.z) * (x - c.x) + (c.x - b.x) * (z - c.z)) / det;
+                    float v = ((c.z - a.z) * (x - c.x) + (a.x - c.x) * (z - c.z)) / det;
+                    if (u < 0 || v < 0 || u + v > 1) continue;
+                    float y = u * a.y + v * b.y + (1 - u - v) * c.y;
+                    if (y > seat.y + .55f) roof = Mathf.Min(roof, y);
+                }
+            }
+            return roof;
+        }
+
+        Vector3 PrepareCab()
+        {
+            var model = transform.Find("Model");
+            var anchor = model ? model.Find("Seat") : null;
+            var shader = Shader.Find("CRBoom/Room Glass");
+            if (shader)
+            {
+                cabGlass = new Material(shader);
+                foreach (var part in (model ? model : transform).GetComponentsInChildren<MeshRenderer>())
+                {
+                    if (!anchor && parkedCarIndex < 0 && model && part.name == "Body")
+                    {
+                        OpenRallyWindows(part, model);
+                        continue;
+                    }
+                    var mats = part.sharedMaterials;
+                    bool changed = false;
+                    for (int i = 0; i < mats.Length; ++i)
+                        if (part.name == "Glass" || part.name == "Cabin" || (mats[i] && mats[i].name.Contains("Glass")))
+                        {
+                            mats[i] = cabGlass;
+                            changed = true;
+                        }
+                    if (changed) part.sharedMaterials = mats;
+                }
+            }
+            // Campaign Jeeps and the municipal pickup carry authored hip sockets.
+            if (anchor) return transform.InverseTransformPoint(anchor.position);
+            Vector3 floor = model ? model.localPosition : Vector3.down * RallyCarSpawner.RideHeight;
+            if (parkedCarIndex >= 0)
+                return floor + new Vector3(-vehicleBounds.x * .22f, vehicleBounds.y - .92f, parkedModelId == 2 ? .37f : -.11f);
+            return floor + new Vector3(-.36f, .48f, -.25f);
+        }
+
+        // The Impreza's windows are painted on its livery: their outlines there, in pixels of 2048 from the top left. Every colour of the car shares them.
+        static readonly Vector2[][] Panes =
+        {
+            Pane(760,800, 850,793, 925,790, 942,795, 951,812, 955,860, 957,930, 953,1000, 945,1050, 936,1090, 925,1112, 905,1132, 872,1165, 850,1165, 790,1145, 731,1130, 731,1080, 734,1030, 740,960, 742,900, 747,850),   // windscreen
+            Pane(1221,1601, 1260,1590, 1310,1572, 1360,1560, 1385,1560, 1405,1570, 1415,1590, 1421,1640, 1425,1720, 1426,1800, 1424,1860, 1420,1910, 1410,1932, 1390,1943, 1360,1942, 1300,1928, 1225,1908, 1219,1850, 1217,1750, 1218,1680),   // rear
+            Pane(553,1456, 755,1452, 751,1560, 748,1574, 690,1573, 650,1568, 610,1552, 570,1525, 545,1500, 535,1478),
+            Pane(790,1448, 1018,1443, 1015,1470, 1000,1500, 975,1525, 950,1548, 925,1562, 900,1570, 785,1578),
+            Pane(478,1730, 480,1685, 520,1662, 560,1645, 610,1635, 694,1635, 699,1690, 697,1735, 665,1785, 590,1785),
+            Pane(730,1640, 780,1644, 820,1652, 850,1663, 875,1680, 895,1705, 915,1735, 940,1775, 945,1788, 735,1782),
+            // Bits of the windscreen, and one of a side window, that are painted elsewhere on the sheet
+            Pane(1630,1308, 1659,1287, 1693,1288, 1693,1338, 1660,1342),
+            Pane(1672,518, 1719,518, 1764,537, 1727,546, 1696,554),
+            Pane(1707,356, 1745,356, 1732,411, 1715,389),
+            Pane(1767,1772, 1789,1740, 1789,1814),
+            Pane(921,1878, 959,1878, 983,1888, 947,1893),
+            Pane(974,1008, 989,984, 989,1019, 975,1034),
+            Pane(401,40, 414,34, 497,34, 493,54, 446,66, 414,70, 401,56),
+        };
+        static Vector2[] Pane(params float[] at)
+        {
+            var p = new Vector2[at.Length / 2];
+            for (int i = 0; i < p.Length; i++) p[i] = new Vector2(at[2 * i] / 2048, 1 - at[2 * i + 1] / 2048);
+            // Only the outer hull: the cut goes side by side, and a corner that dips inwards would leave slivers of painted glass in the pane
+            System.Array.Sort(p, (a, b) => a.x != b.x ? a.x.CompareTo(b.x) : a.y.CompareTo(b.y));
+            var hull = new System.Collections.Generic.List<Vector2>();
+            for (int pass = 0; pass < 2; pass++)
+            {
+                int start = hull.Count;
+                foreach (var q in p)
+                {
+                    while (hull.Count >= start + 2 && Bend(hull[^2], hull[^1], q) <= 0) hull.RemoveAt(hull.Count - 1);
+                    hull.Add(q);
+                }
+                hull.RemoveAt(hull.Count - 1);
+                System.Array.Reverse(p);
+            }
+            return hull.ToArray();
+            static float Bend(Vector2 a, Vector2 b, Vector2 c) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+        }
+
+        struct Corner
+        {
+            public Vector3 at, normal; public Vector4 tangent; public Vector2 uv; public int index;   // -1: not in the mesh yet
+            public static Corner Between(Corner a, Corner b, float t) => new()
+            {
+                at = Vector3.Lerp(a.at, b.at, t), normal = Vector3.Lerp(a.normal, b.normal, t).normalized,
+                tangent = Vector4.Lerp(a.tangent, b.tangent, t), uv = Vector2.Lerp(a.uv, b.uv, t), index = -1
+            };
+        }
+
+        // Cuts the body along those outlines, so that each pane ends exactly where its painted frame begins
+        void OpenRallyWindows(MeshRenderer part, Transform model)
+        {
+            var filter = part.GetComponent<MeshFilter>();
+            if (!filter || !filter.sharedMesh || !filter.sharedMesh.isReadable) return;
+            var source = filter.sharedMesh;
+            var at = new System.Collections.Generic.List<Vector3>(source.vertices);
+            var normals = new System.Collections.Generic.List<Vector3>(source.normals);
+            var tangents = new System.Collections.Generic.List<Vector4>(source.tangents);
+            var uvs = new System.Collections.Generic.List<Vector2>(source.uv);
+            if (uvs.Count != at.Count || normals.Count != at.Count) return;
+            bool bent = tangents.Count == at.Count;
+            var local = model.worldToLocalMatrix * part.transform.localToWorldMatrix;
+            var panes = new System.Collections.Generic.List<int>();
+            Corner Get(int i) => new() { at = at[i], normal = normals[i], tangent = bent ? tangents[i] : default, uv = uvs[i], index = i };
+            int Put(Corner c)
+            {
+                if (c.index >= 0) return c.index;
+                at.Add(c.at); normals.Add(c.normal); uvs.Add(c.uv);
+                if (bent) tangents.Add(c.tangent);
+                return at.Count - 1;
+            }
+            void Fill(System.Collections.Generic.List<Corner> shape, System.Collections.Generic.List<int> into)
+            {
+                if (shape.Count < 3) return;
+                int first = Put(shape[0]), last = Put(shape[1]);
+                for (int i = 2; i < shape.Count; i++)
+                {
+                    int next = Put(shape[i]);
+                    into.Add(first); into.Add(last); into.Add(next);
+                    last = next;
+                }
+            }
+            cabMesh = Instantiate(source);
+            var made = new System.Collections.Generic.List<int>[source.subMeshCount];
+            for (int slot = 0; slot < source.subMeshCount; ++slot)
+            {
+                var tris = source.GetTriangles(slot);
+                var solid = made[slot] = new System.Collections.Generic.List<int>(tris.Length);
+                for (int i = 0; i < tris.Length; i += 3)
+                {
+                    Corner a = Get(tris[i]), b = Get(tris[i + 1]), c = Get(tris[i + 2]);
+                    var p = local.MultiplyPoint3x4((a.at + b.at + c.at) / 3f);
+                    Vector2[] over = null;
+                    if (p.y > .8f && p.y < 1.45f && p.z > -1.8f && p.z < 1.2f && Mathf.Abs(p.x) < .9f)
+                    {
+                        Vector2 low = Vector2.Min(a.uv, Vector2.Min(b.uv, c.uv)), high = Vector2.Max(a.uv, Vector2.Max(b.uv, c.uv));
+                        foreach (var pane in Panes)
+                        {
+                            Vector2 from = pane[0], to = pane[0];
+                            foreach (var q in pane) { from = Vector2.Min(from, q); to = Vector2.Max(to, q); }
+                            if (low.x < to.x && high.x > from.x && low.y < to.y && high.y > from.y) { over = pane; break; }
+                        }
+                    }
+                    if (over == null) { solid.Add(tris[i]); solid.Add(tris[i + 1]); solid.Add(tris[i + 2]); continue; }
+                    // What lies outside each side of the outline stays body; what is left over is glass
+                    float turn = 0;
+                    for (int k = 0; k < over.Length; k++) { Vector2 q = over[k], r = over[(k + 1) % over.Length]; turn += q.x * r.y - r.x * q.y; }
+                    var shape = new System.Collections.Generic.List<Corner> { a, b, c };
+                    for (int k = 0; k < over.Length && shape.Count > 0; k++)
+                    {
+                        Vector2 q = over[k], way = over[(k + 1) % over.Length] - q;
+                        float Side(Corner v) => (way.x * (v.uv.y - q.y) - way.y * (v.uv.x - q.x)) * Mathf.Sign(turn);
+                        var inside = new System.Collections.Generic.List<Corner>();
+                        var outside = new System.Collections.Generic.List<Corner>();
+                        for (int n = 0; n < shape.Count; n++)
+                        {
+                            Corner v = shape[n], w = shape[(n + 1) % shape.Count];
+                            float d = Side(v), e = Side(w);
+                            (d >= 0 ? inside : outside).Add(v);
+                            if (d >= 0 == e >= 0) continue;
+                            var cut = Corner.Between(v, w, d / (d - e));
+                            inside.Add(cut); outside.Add(cut);
+                        }
+                        Fill(outside, solid);
+                        shape = inside;
+                    }
+                    Fill(shape, panes);
+                }
+            }
+            if (at.Count > 65000) cabMesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+            cabMesh.Clear();
+            cabMesh.SetVertices(at);
+            cabMesh.SetNormals(normals);
+            if (bent) cabMesh.SetTangents(tangents);
+            cabMesh.SetUVs(0, uvs);
+            cabMesh.subMeshCount = source.subMeshCount + 1;
+            for (int slot = 0; slot < source.subMeshCount; slot++) cabMesh.SetTriangles(made[slot], slot, false);
+            cabMesh.SetTriangles(panes, source.subMeshCount, false);
+            cabMesh.RecalculateBounds();
+            var mats = part.sharedMaterials;
+            System.Array.Resize(ref mats, cabMesh.subMeshCount);
+            mats[source.subMeshCount] = cabGlass;
+            filter.sharedMesh = cabMesh;
+            part.sharedMaterials = mats;
+        }
 
         void Start()
         {
@@ -226,7 +466,7 @@ namespace CedarRally
             // Set RBR Center of Mass: ~55% front weight distribution, low CoG (~0.34m above ground)
             float midZ = 0.5f * (frontZ + rearZ);
             float frontBiasZ = midZ + wheelbase * 0.05f; // 55% front / 45% rear (matches GC8 cog = [0, -1.39, 0.34])
-            rb.centerOfMass = new Vector3(0f, 0.04f, frontBiasZ);
+            rb.centerOfMass = new Vector3(0f, cogHeightOffset, frontBiasZ);
 
             // Calculate static corner weights from CoG position
             float g = Mathf.Abs(Physics.gravity.y);
@@ -510,8 +750,66 @@ namespace CedarRally
             ResetState();
         }
 
+        RamLanding pendingLanding;
+        internal bool ramProtected;
+        Vector3 beforeContact;
+        float ramCooldown;
+
+        public static void RamExempt(RallyCar car, bool exempt)
+        {
+            if (!car) return;
+            car.ramProtected = exempt;
+            if (exempt && car.TryGetComponent(out RamLanding landing)) landing.Disarm();
+        }
+
+        internal static void RamDamage(Vector3 point)
+        {
+            // Use the rocket's structural damage without its player splash or mission detonator.
+            foreach (var col in Physics.OverlapSphere(point, 7f))
+                if (col.enabled && col.TryGetComponent(out AlliantTower.BreakableBuilding building))
+                {
+                    building.Prepare();
+                    if (!building.Ready) building.Hit(point, 7f, 480f, 13f);
+                }
+            AlliantTower.Explosive.Damage(point, 7f, 480f, 13f, null);
+            if (CameraShake.Instance) CameraShake.Instance.Shake(.45f, point);
+            if (GameAudio.Instance) GameAudio.Instance.Rubble(point, 18000f);
+        }
+
+        void OnCollisionEnter(Collision hit)
+        {
+            if (Replica || SessionManager.IsReplica || !rb || ramProtected || hit.contactCount == 0 ||
+                Time.time < ramCooldown || beforeContact.sqrMagnitude < 100f) return;
+            var contact = hit.GetContact(0);
+            Vector3 direction = -contact.normal;
+            if (Mathf.Abs(direction.y) > .65f) return;
+            direction.y = 0;
+            direction.Normalize();
+            float closing = Mathf.Abs(Vector3.Dot(hit.relativeVelocity, direction));
+            float into = Vector3.Dot(beforeContact, direction);
+            if (closing < 10f || into < 5f) return;
+            Vector3 launch = direction * Mathf.Clamp(closing, 15f, 35f)
+                           + Vector3.up * Mathf.Clamp(closing * .8f, 13f, 23f);
+            if (hit.rigidbody)
+            {
+                if (!hit.rigidbody.TryGetComponent(out RallyCar target) || target.ramProtected ||
+                    hit.rigidbody.isKinematic || Time.time < target.ramCooldown ||
+                    into < -Vector3.Dot(target.beforeContact, direction)) return;
+                target.ramCooldown = Time.time + 1f;
+                target.DebrisStrike(480f);
+                hit.rigidbody.linearVelocity = launch;
+                hit.rigidbody.angularVelocity = Vector3.Cross(Vector3.up, direction) * 5f;
+                target.pendingLanding = RamLanding.Arm(hit.rigidbody.gameObject);
+            }
+            else if (!ParkedCarManager.Instance ||
+                     !ParkedCarManager.Instance.Ram(hit.collider, contact.point, launch)) return;
+            ramCooldown = Time.time + .35f;
+            RamDamage(contact.point);
+        }
+
         void FixedUpdate()
         {
+            beforeContact = rb ? rb.linearVelocity : Vector3.zero;
             if (Replica) return;
             if (!initialized) InitializePhysics();
             if (physics == null || rb == null) return;
@@ -531,7 +829,7 @@ namespace CedarRally
 
             // Auto-shift evaluation from RBR ControlUnit (NGP per-gear RPM thresholds)
             var shiftMode = controls != null ? controls.shiftMode : RbrControlsConfig.ShiftMode.Auto;
-            bool autoGears = shiftMode == RbrControlsConfig.ShiftMode.Auto ||
+            bool autoGears = Story || shiftMode == RbrControlsConfig.ShiftMode.Auto ||
                              shiftMode == RbrControlsConfig.ShiftMode.SemiAuto;
             AbsActive = TcActive = EscActive = false;
             if (autoGears && drivetrain.CurrentGear == 0 && throttle > 0.05f) drivetrain.SelectGear(1);
@@ -620,6 +918,9 @@ namespace CedarRally
                 ws[i].grounded = hitFound;
                 if (hitFound)
                 {
+                    // The suspension can catch a landing before the chassis makes contact.
+                    if (pendingLanding && rb.linearVelocity.y < -2f &&
+                        pendingLanding.Land(bestHit.collider, bestHit.point)) pendingLanding = null;
                     groundedCount++;
                     ws[i].hitPoint = bestHit.point;
                     ws[i].hitNormal = bestHit.normal;
@@ -766,7 +1067,7 @@ namespace CedarRally
                 float fwdSpeed = Vector3.Dot(bodyVel, fwd);
                 drivetrain.Step(subDt, occupied, false, demand * tractionScale, brake,
                     handbrake, fwdSpeed, wheelOmegas, wheelDriveTorques,
-                    controls != null && !controls.autoClutch ? clutch : -1f,
+                    controls != null && !controls.autoClutch && !Story ? clutch : -1f,
                     controlUnit.GetCenterDiffLockFromMap(kmh), controls != null && controls.overrideCarSetup ? controls : null,
                     controlUnit.CenterDiffHandbrakeRelease);
 
@@ -1030,6 +1331,8 @@ namespace CedarRally
 
         public void ResetState()
         {
+            ramCooldown = 0;
+            if (TryGetComponent(out RamLanding landing)) landing.Disarm();
             requestedGear = -1;
             recover = false;
             DebrisDamage = 0f;
@@ -1050,6 +1353,56 @@ namespace CedarRally
         {
             if (physics != null && TryGetComponent(out Rigidbody r))
                 r.mass = physics.body?.massKg ?? 1431f;
+        }
+    }
+
+    sealed class RamLanding : MonoBehaviour
+    {
+        internal static readonly System.Collections.Generic.List<RamLanding> Flying = new();
+        float launched;
+        bool armed;
+
+        internal static RamLanding Arm(GameObject car)
+        {
+            if (!car.TryGetComponent(out RamLanding strike)) strike = car.AddComponent<RamLanding>();
+            strike.launched = Time.time;
+            if (!strike.armed) Flying.Add(strike);
+            strike.armed = true;
+            return strike;
+        }
+
+        internal void Disarm()
+        {
+            if (armed) Flying.Remove(this);
+            armed = false;
+        }
+
+        void Update()
+        {
+            if (armed && Time.time - launched > 8f) Disarm();
+        }
+        void OnDisable() => Disarm();
+
+        void OnCollisionEnter(Collision hit)
+        {
+            if (hit.contactCount > 0) Land(hit.collider, hit.GetContact(0).point);
+        }
+
+        internal bool Land(Collider surface, Vector3 point)
+        {
+            if (!armed) return true;
+            if (Time.time - launched < .12f) return false;
+            Disarm();
+            if (Time.time - launched > 8f || SessionManager.IsReplica) return true;
+            if (surface.attachedRigidbody)
+            {
+                if (surface.attachedRigidbody.TryGetComponent(out RallyCar other) && !other.ramProtected)
+                    other.DebrisStrike(480f);
+            }
+            else if (ParkedCarManager.Instance)
+                ParkedCarManager.Instance.Ram(surface, point, Vector3.up * 8f, false);
+            RallyCar.RamDamage(point);
+            return true;
         }
     }
 }

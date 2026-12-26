@@ -17,6 +17,7 @@ namespace AlliantTower
         MeshRenderer[] parts;
         GameObject merged;
         Mesh mesh;
+        List<(int part, int sub, int start, int count)> spans;                    // where each part's triangles are in the merged mesh
 
         void Start()
         {
@@ -30,6 +31,9 @@ namespace AlliantTower
         /// <summary>Makes the merged mesh but does not show it yet.</summary>
         public void Build(Piece[] pieces, bool assignFloor = true)
         {
+            spans = new List<(int, int, int, int)>();
+            var filled = new Dictionary<Material, (int sub, int indices)>();
+            int part = 0;
             parts = pieces.Select(p => p.GetComponent<MeshRenderer>()).ToArray();
             var byMaterial = new Dictionary<Material, List<CombineInstance>>();
             var toFloor = transform.worldToLocalMatrix;
@@ -39,9 +43,15 @@ namespace AlliantTower
                 var materials = r.sharedMaterials;
                 for (int s = 0; s < m.subMeshCount; s++)
                 {
+                    int count = (int)m.GetIndexCount(s);
+                    if (count == 0) continue;                                     // the merged mesh would leave it out, and every material after it be one off
                     if (!byMaterial.TryGetValue(materials[s], out var list)) byMaterial[materials[s]] = list = new List<CombineInstance>();
                     list.Add(new CombineInstance { mesh = m, subMeshIndex = s, transform = toFloor * r.transform.localToWorldMatrix });
+                    if (!filled.TryGetValue(materials[s], out var at)) at = (filled.Count, 0);
+                    spans.Add((part, at.sub, at.indices, count));
+                    filled[materials[s]] = (at.sub, at.indices + count);
                 }
+                part++;
             }
             var perMaterial = byMaterial.Values.Select(list =>
             {
@@ -66,6 +76,20 @@ namespace AlliantTower
         {
             foreach (var r in parts) r.enabled = false;
             merged.SetActive(true);
+        }
+
+        /// <summary>Takes one part out of the merged mesh and draws it by itself again. The others stay merged.</summary>
+        internal void Leave(int part)
+        {
+            if (!merged || part < 0) return;
+            if (parts[part]) parts[part].enabled = true;
+            foreach (var s in spans)
+            {
+                if (s.part != part || s.count == 0) continue;
+                using var none = new Unity.Collections.NativeArray<uint>(s.count, Unity.Collections.Allocator.Temp);   // triangles without a surface
+                mesh.SetIndexBufferData(none, 0, mesh.GetSubMesh(s.sub).indexStart + s.start, s.count,
+                    MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontResetBoneBounds);
+            }
         }
 
         public void Unmerge()

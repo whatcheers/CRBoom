@@ -7,21 +7,29 @@ namespace AlliantTower
     /// <summary>The match: clock, points, multiplier, health, hits, deaths and the final table.</summary>
     public partial class GameHUD
     {
-        const float FeedFor = 6f, MarkFor = .22f, HurtFor = .45f, BannerFor = 2.2f;
+        const float FeedFor = 5f, MarkFor = .22f, HurtFor = .6f, BannerFor = 1.8f, InviteFor = 12f;
         readonly List<Match.Fighter> standing = new();
-        float lastHealth = Match.FullHealth, hurtAt = -99, markAt = -99, killAt = -99;
+        float lastHealth = Match.FullHealth, hurtAt = -99, markAt = -99, killAt = -99, freeSince = -1;
         int lastHits, lastKill = -1;
         ushort feedSerial;
         float feedAt = -99;
         Match.Kill mine;
+
+        // Follows what happened since the last look, whether or not anything is drawn
+        void DrawHurt(float sw, float sh, Match.Fighter me)
+        {
+            float now = Time.unscaledTime;
+            if (me.health < lastHealth - .5f) hurtAt = now;
+            lastHealth = me.health;
+            if (now < hurtAt + HurtFor) Ui.Edges(sw, sh, Ui.Fade(Ui.Red, .6f * (1 - (now - hurtAt) / HurtFor)));
+        }
 
         void DrawMatch(float sw, float sh, Player player, Camera cam)
         {
             if (!Match.Exists || !player) return;
             float now = Time.unscaledTime;
             var me = Match.Of(player.PlayerId);
-            if (me.health < lastHealth - .5f) hurtAt = now;
-            lastHealth = me.health;
+            DrawHurt(sw, sh, me);
             if (me.hits > lastHits) markAt = now;
             lastHits = me.hits;
             var kills = Match.Kills;
@@ -33,35 +41,22 @@ namespace AlliantTower
                     if (k.credited && k.by == player.PlayerId && k.serial > lastKill) { mine = k; killAt = now; lastKill = k.serial; }
             }
             else if (kills.Count == 0) lastKill = -1;
-            sRun ??= new GUIStyle(sBigNum) { alignment = TextAnchor.MiddleLeft };
-
-            if (now < hurtAt + HurtFor)
-            {
-                var red = new Color(ColRed.r, ColRed.g, ColRed.b, .38f * (1 - (now - hurtAt) / HurtFor));
-                DrawRect(new Rect(0, 0, sw, 26), red);
-                DrawRect(new Rect(0, sh - 26, sw, 26), red);
-                DrawRect(new Rect(0, 26, 26, sh - 52), red);
-                DrawRect(new Rect(sw - 26, 26, 26, sh - 52), red);
-            }
-            if (now < markAt + MarkFor) DrawHitMark(sw / 2, sh / 2, now < killAt + MarkFor ? ColRed : Color.white);
+            if (now < markAt + MarkFor) DrawHitMark(sw / 2, sh / 2, now < killAt + MarkFor ? Ui.Red : Ui.Cream);
 
             Standings();
-            DrawScore(new Rect(sw / 2 - 200, 80, 400, 62), me);
-            if (Match.Active || me.health < Match.FullHealth) DrawHealth(new Rect(14, sh - 110, 268, 42), me);
-            DrawFeed(sw, now);
+            if (Match.Active) DrawScore(sw, me);
+            else if (!Match.Over && Match.CanStart && !player.Flying)
+            {
+                if (freeSince < 0) freeSince = now;
+                if (now < freeSince + InviteFor) Ui.Prompt(sw / 2, sh - 60, "Enter", "Start a match");
+            }
+            DrawHealth(sh, me, me.back > 0 ? 0 : Match.SafeLeft(player.PlayerId));
+            if (standing.Count > 2) DrawFeed(sw, now);                            // with one rival, the middle of the screen says it
             if (cam && !Match.Over) DrawPointers(sw, sh, player, cam);
 
-            float safe = me.back > 0 ? 0 : Match.SafeLeft(player.PlayerId);
-            if (Match.Active && safe > 0)
-            {
-                var bar = new Rect(sw / 2 - 90, sh * .62f, 180, 24);
-                DrawPanel(bar, ColGlassDark, ColGreen);
-                GUI.Label(bar, $"PROTECTED  {safe:0.0}", sCenterBold);
-                DrawRect(new Rect(bar.x, bar.yMax, bar.width * Mathf.Clamp01(safe / 2), 3), ColGreen);
-            }
             if (me.back > 0) DrawDeath(sw, sh, player.PlayerId);
             else if (now < killAt + BannerFor)
-                Centre(new Rect(0, sh * .28f, sw, 36), $"{Match.Verb(mine.cause)}  {Match.NameOf(mine.victim)}" + (mine.points > 0 ? $"   +{mine.points}" : ""), 26, ColAmber);
+                Ui.Over(new Rect(0, sh * .3f, sw, 40), Ui.Calm(Match.Verb(mine.cause)) + (standing.Count > 2 ? "  " + Ui.Calm(Match.NameOf(mine.victim)) : "") + (mine.points > 0 ? $"  +{mine.points}" : ""), 34, Ui.Sun, TextAnchor.MiddleCenter);
             if (Match.Over) DrawTable(sw / 2 - 230, sh * .24f);
         }
 
@@ -72,48 +67,44 @@ namespace AlliantTower
             standing.Sort((a, b) => a.score != b.score ? b.score.CompareTo(a.score) : a.deaths != b.deaths ? a.deaths.CompareTo(b.deaths) : a.id.CompareTo(b.id));
         }
 
-        void DrawScore(Rect box, Match.Fighter me)
+        void DrawScore(float sw, Match.Fighter me)
         {
-            if (Match.Over) return;
-            if (!Match.Active)
-            {
-                var hint = new Rect(box.x + 40, box.y, box.width - 80, 28);
-                DrawPanel(hint, ColGlassDark, ColAmber);
-                GUI.Label(hint, Match.CanStart ? "<color=#F5A623>[ENTER]</color>  START A MATCH" + (SessionManager.Online ? "" : $"   <color=#A3B5CC>{BotSkill.Names[BotSkill.Level]}</color>") : "WAITING FOR THE HOST TO START", sCenterBold);
-                return;
-            }
             float left = Match.Left;
-            DrawPanel(box, ColGlassDark, left < 30 ? ColRed : ColAmber);
-            Big(new Rect(box.x + 16, box.y + 4, 150, 32), $"{me.score:N0}", 26, ColText);
-            Centre(new Rect(box.x, box.y + 4, box.width, 32), $"{(int)left / 60}:{(int)left % 60:00}", 26, left < 30 ? ColRed : ColText);
-            for (int i = 1; i <= Match.MostMultiplier; i++)
-                DrawRect(new Rect(box.xMax - 116 + i * 12, box.y + 16, 9, 11), i <= me.multiplier ? Boosts.Gold : new Color(1, 1, 1, .14f));
-            Big(new Rect(box.xMax - 40, box.y + 4, 40, 32), $"x{me.multiplier}", 22, me.multiplier > 1 ? Boosts.Gold : ColMuted);
-            string rival = "";
-            foreach (var f in standing) if (f.id != me.id) { rival = $"{Match.NameOf(f.id)}  {f.score:N0}" + (f.multiplier > 1 ? $"  <color=#FFC729>x{f.multiplier}</color>" : ""); break; }
-            GUI.Label(new Rect(box.x + 16, box.y + 37, 160, 18), $"KILLS {me.kills}   DEATHS {me.deaths}", sSmall);
-            GUI.Label(new Rect(box.xMax - 242, box.y + 37, 230, 18), rival, sBoldRight);
+            var box = new Rect(sw / 2 - 170, 20, 340, 60);
+            Ui.Sign(box);
+            var row = new Rect(box.x, box.y, 116, box.height - 6);
+            Ui.Text(row, $"{me.score:N0}", 32, Ui.Navy, TextAnchor.MiddleCenter, true);
+            Ui.Text(new Rect(box.x, box.y, box.width, row.height), $"{(int)left / 60}:{(int)left % 60:00}", 38, left < 30 ? Ui.Red : Ui.Navy, TextAnchor.MiddleCenter, true);
+            foreach (var f in standing)
+            {
+                if (f.id == me.id) continue;
+                Ui.Text(new Rect(box.xMax - row.width, box.y, row.width, row.height), $"{f.score:N0}", 32, Ui.Red, TextAnchor.MiddleCenter, true);
+                if (f.multiplier > 1) Ui.Over(new Rect(box.xMax - row.width, box.yMax + 4, row.width, 30), $"x{f.multiplier}", 27, Ui.Red, TextAnchor.MiddleCenter);
+                break;
+            }
+            if (me.multiplier > 1) Ui.Over(new Rect(box.x, box.yMax + 4, row.width, 30), $"x{me.multiplier}", 27, Ui.Sun, TextAnchor.MiddleCenter);
         }
 
-        void DrawHealth(Rect box, Match.Fighter me)
+        // Above the map, and only while there is something to know
+        void DrawHealth(float sh, Match.Fighter me, float safe)
         {
-            float share = Mathf.Clamp01(me.health / Match.FullHealth);
-            Color ink = share > .5f ? ColGreen : share > .25f ? ColAmber : ColRed;
-            DrawPanel(box, ColGlassDark, ink);
-            Big(new Rect(box.x + 12, box.y + 5, 60, 32), $"{Mathf.CeilToInt(me.health)}", 26, ink);
-            var bar = new Rect(box.x + 74, box.y + 15, box.width - 88, 12);
-            DrawRect(bar, new Color(0, 0, 0, .55f));
-            DrawRect(new Rect(bar.x + 1, bar.y + 1, (bar.width - 2) * share, bar.height - 2), ink);
+            if (me.back > 0 || me.health >= Match.FullHealth - .5f && safe <= 0) return;
+            float share = Mathf.Clamp01(me.health / Match.FullHealth), y = sh - MapEdge - MapSize - 22;
+            Color ink = safe > 0 ? Ui.River : share > .3f ? Ui.Cream : Ui.Red;
+            Ui.Over(new Rect(MapEdge, y - 44, MapSize, 42), $"{Mathf.CeilToInt(me.health)}", Ui.Large, safe > 0 ? Ui.Cream : ink);
+            Ui.Bar(new Rect(MapEdge, y, MapSize, 9), safe > 0 ? safe / 2 : share, ink);
         }
 
         void DrawHitMark(float x, float y, Color ink)
         {
             var old = GUI.matrix;
-            GUIUtility.RotateAroundPivot(45, GUI.matrix.MultiplyPoint(new Vector3(x, y)));
-            foreach (int side in new[] { -1, 1 })
+            GUI.matrix = old * Matrix4x4.Translate(new Vector3(x, y)) * Matrix4x4.Rotate(Quaternion.Euler(0, 0, 45));
+            for (int side = -1; side <= 1; side += 2)
             {
-                DrawRect(new Rect(x + side * 13 - 5, y - 1, 10, 2), ink);
-                DrawRect(new Rect(x - 1, y + side * 13 - 5, 2, 10), ink);
+                DrawRect(new Rect(side * 16 - 7, -2, 14, 4), Ui.Fade(Ui.Night, .6f));
+                DrawRect(new Rect(-2, side * 16 - 7, 4, 14), Ui.Fade(Ui.Night, .6f));
+                DrawRect(new Rect(side * 16 - 6, -1, 12, 2), ink);
+                DrawRect(new Rect(-1, side * 16 - 6, 2, 12), ink);
             }
             GUI.matrix = old;
         }
@@ -121,15 +112,13 @@ namespace AlliantTower
         void DrawFeed(float sw, float now)
         {
             if (now > feedAt + FeedFor) return;
-            float y = 250;
+            float y = 24;
             foreach (var k in Match.Kills)
             {
-                string text = k.credited ? $"{Match.NameOf(k.by)}  <color=#F5A623>{Match.Verb(k.cause)}</color>  {Match.NameOf(k.victim)}"
-                    : $"{Match.NameOf(k.victim)}  <color=#F25C54>{(k.cause == Match.Cause.Fall ? "FELL" : "DIED")}</color>";
-                var row = new Rect(sw - 394, y, 380, 22);
-                DrawRect(row, ColGlass);
-                GUI.Label(new Rect(row.x, row.y, row.width - 8, row.height), text, sBoldRight);
-                y += 24;
+                string text = k.credited ? $"{Ui.Calm(Match.NameOf(k.by))}  {Match.Verb(k.cause).ToLowerInvariant()}  {Ui.Calm(Match.NameOf(k.victim))}"
+                    : $"{Ui.Calm(Match.NameOf(k.victim))}  {(k.cause == Match.Cause.Fall ? "fell" : "died")}";
+                Ui.Over(new Rect(sw - 528, y, 500, 26), text, Ui.Small, Ui.Fade(Ui.Cream, Mathf.Clamp01(feedAt + FeedFor - now)), TextAnchor.MiddleRight, false);
+                y += 27;
             }
         }
 
@@ -139,73 +128,77 @@ namespace AlliantTower
             if (boosts && Match.Active && Match.Of(player.PlayerId).multiplier < Match.MostMultiplier)
             {
                 int n = boosts.Nearest(player.Position);
-                if (n >= 0) Pointer(cam, boosts.At(n) + Vector3.up * 1.5f, "+1 MULTIPLIER", Boosts.Gold, sw, sh, -1);
+                if (n >= 0) Marker(cam, boosts.At(n) + Vector3.up * 1.5f, null, Ui.Sun, sw, sh, always: true);
             }
             var bot = Match.Active ? Rival.Body : PracticeBot.Body;
-            if (bot && !bot.Dead) Pointer(cam, bot.Position + Vector3.up * 2.2f, Match.NameOf(bot.PlayerId) + (Match.SafeLeft(bot.PlayerId) > 0 ? " SAFE" : ""), ColRed, sw, sh, Match.Of(bot.PlayerId).health / Match.FullHealth);
+            if (bot && !bot.Dead) Marker(cam, bot.Position + Vector3.up * 2.4f, null, Ui.Red, sw, sh, Match.Of(bot.PlayerId).health / Match.FullHealth, Match.SafeLeft(bot.PlayerId) > 0);
         }
 
-        void Pointer(Camera cam, Vector3 at, string name, Color ink, float w, float h, float health)
+        /// <summary>A diamond over something in the city. What it is and how far away shows as you look toward it, or always.</summary>
+        void Marker(Camera cam, Vector3 at, string name, Color ink, float w, float h, float health = -1, bool safe = false, bool always = false, float metres = -1)
         {
             var p = cam.WorldToViewportPoint(at);
             bool behind = p.z <= 0;
-            string label = $"{name}   {Vector3.Distance(cam.transform.position, at):0} m";
-            float wide = Mathf.Max(220, sCenterBold.CalcSize(new GUIContent(label)).x + 20);   // a long landmark name still fits
-            float x = Mathf.Clamp(behind ? (p.x > .5f ? 0 : w) : p.x * w, wide / 2 + 7, w - wide / 2 - 7);
-            float y = Mathf.Clamp(behind ? h * .5f : (1 - p.y) * h - 26, 190, h - 150);
-            var box = new Rect(x - wide / 2, y, wide, 20);
-            DrawRect(box, ColGlass);
-            DrawRect(new Rect(box.x, box.y, 3, box.height), ink);
-            GUI.Label(box, label, sCenterBold);
-            if (health >= 0) DrawRect(new Rect(box.x, box.yMax, box.width * Mathf.Clamp01(health), 3), ink);
+            float x = behind ? (p.x > .5f ? 0 : w) : p.x * w, y = behind ? h * .5f : (1 - p.y) * h;
+            bool off = behind || x < 40 || x > w - 40 || y < 120 || y > h - 60;
+            x = Mathf.Clamp(x, 40, w - 40);
+            y = Mathf.Clamp(y, 120, h - 60);
+            if (x < MapEdge + MapSize + 20 && y > h - MapEdge - MapSize - 90) y = h - MapEdge - MapSize - 90;   // not over the map
+            var held = Weapons.Instance;
+            float seen = held && held.IsZoomed ? .4f : 1;                         // out of the way while taking aim
+            ink = Ui.Fade(ink, seen);
+            Ui.Diamond(x, y, ink, off ? 7 : 9);
+            if (health >= 0)
+            {
+                Ui.Bar(new Rect(x - 30, y + 17, 60, 6), health, safe ? Ui.River : ink);
+                return;
+            }
+            bool looking = !off && Mathf.Abs(x - w / 2) < w * .14f && Mathf.Abs(y - h / 2) < h * .3f;
+            if (!looking && !always) return;
+            string far = $"{(metres >= 0 ? metres : Vector3.Distance(cam.transform.position, at)):0} m";
+            string text = string.IsNullOrEmpty(name) ? far : $"{name}  {far}";
+            float wide = Ui.Width(text, Ui.Small) / 2 + 12;
+            Ui.Over(new Rect(Mathf.Clamp(x, wide, w - wide) - 250, y + 13, 500, 26), text, Ui.Small, Ui.Fade(Ui.Cream, seen), TextAnchor.MiddleCenter, false);
         }
 
         void DrawDeath(float sw, float sh, ulong id)
         {
-            string how = "YOU DIED";
+            string how = "You died";
             foreach (var k in Match.Kills)
-                if (k.victim == id) how = k.credited ? $"{Match.Verb(k.cause)} BY {Match.NameOf(k.by)}" : k.cause == Match.Cause.Fall ? "YOU FELL" : "YOU DIED";
-            Centre(new Rect(0, sh * .36f, sw, 40), how, 30, ColRed);
-            Centre(new Rect(0, sh * .36f + 40, sw, 26), $"Back in {Match.Wait(id):0.0}", 18, ColText);
+                if (k.victim == id) how = k.credited ? $"{Ui.Calm(Match.Verb(k.cause))} by {Match.NameOf(k.by).ToLowerInvariant()}" : k.cause == Match.Cause.Fall ? "You fell" : "You died";
+            Ui.Over(new Rect(0, sh * .34f, sw, 50), how, 44, Ui.Red, TextAnchor.MiddleCenter);
+            Ui.Over(new Rect(0, sh * .34f + 52, sw, 36), $"{Mathf.CeilToInt(Match.Wait(id))}", 32, Ui.Cream, TextAnchor.MiddleCenter);
         }
 
         // Nothing but the result, off to one side, and the city
         void DrawOverview(float sw, float sh)
         {
-            sRun ??= new GUIStyle(sBigNum) { alignment = TextAnchor.MiddleLeft };
             Standings();
-            DrawTable(14, 14);
-            var sign = new Rect(sw / 2 - 270, 14, 540, 34);
-            if (sw >= 1500) DrawPanel(sign, ColGlassDark, ColAmber);
-            if (sw >= 1500) Centre(sign, GameMenu.Tagline, 18, ColText);
-            var foot = new Rect(sw / 2 - 330, sh - 44, 660, 30);
-            DrawPanel(foot, ColGlassDark, ColAmber);
-            GUI.Label(foot, $"MOUSE  Look      WHEEL  Zoom      WASD  Move      SPACE  Back to the street      <color=#F5A623>{Mathf.CeilToInt(MatchOverview.Left)}</color>", sCenterBold);
+            DrawTable(MapEdge, MapEdge);
+            Ui.Prompt(sw / 2, sh - 52, "Space", $"Back to the street  {Mathf.CeilToInt(MatchOverview.Left)}");
         }
 
         void DrawTable(float left, float top)
         {
             int rows = Mathf.Min(8, standing.Count);
-            var box = new Rect(left, top, 460, 116 + rows * 28);
-            DrawPanel(box, ColGlassDark, ColAmber);
-            Centre(new Rect(box.x, box.y + 8, box.width, 34), standing.Count > 0 ? $"{Match.NameOf(standing[0].id)} {(Match.NameOf(standing[0].id) == "YOU" ? "WIN" : "WINS")}" : "MATCH OVER", 26, ColAmber);
-            float y = box.y + 48;
-            for (int i = 0; i < rows; i++, y += 28)
+            var box = new Rect(left, top, 460, 158 + rows * 38);
+            Ui.Sign(box);
+            string first = standing.Count > 0 ? Match.NameOf(standing[0].id) : null;
+            Ui.Text(new Rect(box.x, box.y + 10, box.width, 48), first == null ? "Match over" : first == "YOU" ? "You win" : Ui.Calm(first) + " wins", 40, Ui.Navy, TextAnchor.MiddleCenter, true);
+            float y = box.y + 66;
+            for (int i = 0; i < rows; i++, y += 38)
             {
                 var f = standing[i];
-                GUI.Label(new Rect(box.x + 20, y, 180, 24), Match.NameOf(f.id), sBold);
-                GUI.Label(new Rect(box.x + 200, y, 140, 24), $"{f.kills} kills   {f.deaths} deaths", sSmall);
-                GUI.Label(new Rect(box.xMax - 140, y, 120, 24), $"{f.score:N0}", sBoldRight);
+                bool me = Match.NameOf(f.id) == "YOU";
+                if (me) DrawRect(new Rect(box.x + 14, y, box.width - 28, 36), Ui.Fade(Ui.River, .16f));
+                Ui.Text(new Rect(box.x + 26, y, 190, 36), Ui.Calm(Match.NameOf(f.id)), 25, Ui.Navy, TextAnchor.MiddleLeft, me);
+                Ui.Text(new Rect(box.x + 210, y, 130, 36), $"{f.kills} / {f.deaths}", 22, Ui.Teal, TextAnchor.MiddleCenter);
+                Ui.Text(new Rect(box.xMax - 146, y, 120, 36), $"{f.score:N0}", 27, Ui.Navy, TextAnchor.MiddleRight, true);
             }
-            GUI.Label(new Rect(box.x, y + 4, box.width, 22), Match.NewBest ? "<color=#52DB75>NEW BEST SCORE</color>" : $"<color=#A3B5CC>YOUR BEST  {Match.Best:N0}</color>", sCenterBold);
-            GUI.Label(new Rect(box.x, y + 30, box.width, 22), Match.CanStart ? "<color=#F5A623>[ENTER]</color>  PLAY AGAIN" : "WAITING FOR THE HOST", sCenterBold);
-        }
-
-        void Centre(Rect at, string text, int size, Color ink)
-        {
-            sRun.alignment = TextAnchor.MiddleCenter;
-            Big(at, text, size, ink);
-            sRun.alignment = TextAnchor.MiddleLeft;
+            Ui.Text(new Rect(box.x + 26, y + 6, 200, 28), Match.NewBest ? "New best score" : $"Best  {Match.Best:N0}", 22, Match.NewBest ? Ui.Red : Ui.Teal);
+            if (!Match.CanStart) return;
+            float w = Ui.LineWidth("ENTER  Play again", 23, true);
+            Ui.Line(box.xMax - 26 - w, y + 48, "ENTER  Play again", 23, Ui.Navy, true);
         }
     }
 }

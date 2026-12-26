@@ -11,18 +11,19 @@ namespace CedarRally
     public sealed class CampaignCamera : MonoBehaviour
     {
         public bool On { get; private set; }
-        Vector3 from;
-        Func<Vector3> to;
+        Func<Vector3> from, to;
         Pose? flew;                                                               // where a flying developer goes back to
 
-        public void Look(Vector3 eye, Func<Vector3> at) { if (!On && Player.Instance && Player.Instance.Flying) flew = new Pose(Player.Instance.fly.transform.position, Player.Instance.fly.transform.rotation); from = eye; to = at; On = true; }
+        public void Look(Vector3 eye, Func<Vector3> at) => Look(() => eye, at);
+        /// <summary>From something that moves.</summary>
+        public void Look(Func<Vector3> eye, Func<Vector3> at) { if (!On && Player.Instance && Player.Instance.Flying) flew = new Pose(Player.Instance.fly.transform.position, Player.Instance.fly.transform.rotation); from = eye; to = at; On = true; }
         public void Stop() { On = false; to = null; if (flew is { } back && Player.Instance && Player.Instance.Flying) Player.Instance.fly.transform.SetPositionAndRotation(back.position, back.rotation); flew = null; }
 
         void LateUpdate()
         {
             if (!On || !Player.Instance || !Player.Instance.fly) return;
-            Vector3 way = to() - from;
-            if (way.sqrMagnitude > .01f) Player.Instance.fly.transform.SetPositionAndRotation(from, Quaternion.LookRotation(way));
+            Vector3 eye = from(), way = to() - eye;
+            if (way.sqrMagnitude > .01f) Player.Instance.fly.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(way));
         }
     }
 
@@ -120,7 +121,7 @@ namespace CedarRally
         }
     }
 
-    /// <summary>Waits by the museum and drives to Mercy once the road is clear.</summary>
+    /// <summary>Comes for Otto at Greene Square, and drives to Mercy once there is a way.</summary>
     public sealed class Ambulance : MonoBehaviour
     {
         const float Pace = 8, StreetPace = 11, Near = 20;                         // m/s; m/s; m round a blockage it goes slowly
@@ -163,7 +164,8 @@ namespace CedarRally
             way.AddRange(path);
             slow = rubble;
             along = 0;
-            siren = GameAudio.Source(gameObject);
+            There = false;
+            if (!siren) siren = GameAudio.Source(gameObject);
             siren.clip = GameAudio.Clip("campaign-ambulance-siren");
             siren.loop = true;
             siren.volume = .25f;
@@ -213,13 +215,13 @@ namespace CedarRally
             here = new GameObject("South of the map").AddComponent<ClarionSite>();
             if (land.asset) here.Add((GameObject)land.asset, Vector3.zero);
             yield return null;
-            if (town.asset) here.Add((GameObject)town.asset, Places.Clarion);
+            if (town.asset) here.Add((GameObject)town.asset, Places.Clarion, 180);   // Unity reads the file facing back: its signs showed their backs
             Debug.Log($"CAMPAIGN Clarion {here.blocks.Count} buildings, backdrop {(bool)land.asset}");
         }
 
-        void Add(GameObject prefab, Vector3 at)
+        void Add(GameObject prefab, Vector3 at, float yaw = 0)
         {
-            var go = Instantiate(prefab, at, prefab.transform.rotation, transform);
+            var go = Instantiate(prefab, at, Quaternion.Euler(0, yaw, 0) * prefab.transform.rotation, transform);
             foreach (var f in go.GetComponentsInChildren<MeshFilter>())
             {
                 if (f.name.StartsWith("Building_")) blocks.Add(f.transform);

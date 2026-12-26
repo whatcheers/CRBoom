@@ -74,6 +74,7 @@ namespace AlliantTower
             public float YawRad;
             public byte ModelId;
             public bool Broken;
+            public bool Flat;          // stepped on: still drawn, but nothing moves it or bumps into it
             public Matrix4x4 Matrix;
             public Vector4 Color;
             public float HitRadius;
@@ -149,7 +150,7 @@ namespace AlliantTower
             ClearSteam();
             cachedCam = null;
             if (reducedArea != (PlayableArea.Active != null) || !dataLoaded) LoadData();
-            else for (int i = 0; i < items.Length; i++) items[i].Broken = false;
+            else for (int i = 0; i < items.Length; i++) { items[i].Broken = false; if (items[i].Flat) { items[i].Flat = false; items[i].Matrix = Matrix4x4.TRS(items[i].Pos, Quaternion.Euler(0f, items[i].YawRad * Mathf.Rad2Deg, 0f), Vector3.one); } }
             SpawnSteamPlumes();
             RefreshColliderPool();
             UpdateDuskGlow();
@@ -461,7 +462,7 @@ namespace AlliantTower
                     if (!cells.TryGetValue(CellKey(cx, cz), out var cell)) continue;
                     foreach (int idx in cell.Items)
                     {
-                        if (items[idx].Broken || !Specs[items[idx].ModelId].Solid || !poolSeen.Add(idx)) continue;
+                        if (items[idx].Broken || items[idx].Flat || !Specs[items[idx].ModelId].Solid || !poolSeen.Add(idx)) continue;
                         Vector3 d = items[idx].Pos - center;
                         float dSq = d.x * d.x + d.z * d.z;
                         if (dSq <= rSq) poolCands.Add((idx, dSq));
@@ -507,7 +508,7 @@ namespace AlliantTower
                     foreach (int idx in cell.Items)
                     {
                         ref var it = ref items[idx];
-                        if (it.Broken) continue;
+                        if (it.Broken || it.Flat) continue;
                         ref readonly var sp = ref Specs[it.ModelId];
                         if (sp.Anchored) continue;
                         if (Mathf.Abs(pos.y - it.Pos.y) > 2.6f) continue;
@@ -545,7 +546,7 @@ namespace AlliantTower
                 foreach (int idx in cell.Items)
                 {
                     ref var it = ref items[idx];
-                    if (it.Broken) continue;
+                    if (it.Broken || it.Flat) continue;
                     Vector3 d = it.Pos - center;
                     if (d.sqrMagnitude > reachSq) continue;
                     float dist = Mathf.Sqrt(d.sqrMagnitude);
@@ -555,6 +556,25 @@ namespace AlliantTower
                     Launch(idx, (dir + Vector3.up * 0.58f) * (pushSpeed * 0.85f * f));
                 }
             }
+        }
+
+        static bool Rolls(int model) => Specs[model].Name is "Tanker Trailer" or "Roll-Off Dumpster" or "Skid-Steer Loader" or "RV Camper";
+
+        /// <summary>Trailers, campers and loaders under a giant's foot. Returns how many.</summary>
+        public int Flatten(Vector3 at, float reach)
+        {
+            if (SessionManager.IsReplica || !dataLoaded) return 0;
+            int done = 0;
+            for (int idx = 0; idx < items.Length; idx++)
+            {
+                ref var it = ref items[idx];
+                if (it.Broken || it.Flat || !Rolls(it.ModelId) || !ParkedCarManager.Under(it.Pos, at, reach + Specs[it.ModelId].Length * .25f)) continue;
+                it.Flat = true;
+                it.Matrix = Matrix4x4.TRS(it.Pos + Vector3.up * .03f, Quaternion.Euler(0f, it.YawRad * Mathf.Rad2Deg, 0f), ParkedCarManager.Pressed(idx));
+                done++;
+            }
+            if (done > 0) RefreshColliderPool();
+            return done;
         }
 
         void Launch(int idx, Vector3 vel)

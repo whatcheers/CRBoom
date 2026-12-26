@@ -257,6 +257,251 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Hero_MercyMC_Brick
+    second: {fileID: 2100000, guid: 86cfc0aa0a0c86242bb12eb017e200dc, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_MercyMC_CancerGlass
+    second: {fileID: 2100000, guid: 0b4cbe412ce7c1f4d87ea3718dd6b9d6, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_MercyMC_CancerNorth
+    second: {fileID: 2100000, guid: b2197bfcd654be14dbb5a93d98b5ad85, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_MercyMC_CancerSign
+    second: {fileID: 2100000, guid: 5f0e56b5b4320704ab21bedab73715ca, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_MercyMC_CancerSouth
+    second: {fileID: 2100000, guid: aa13c972cce8e5144bbfb83461e28c34, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_MercyMC_CancerWest
+    second: {fileID: 2100000, guid: 309c3197773152245a3adfd264668242, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_MercyMC_Colonnade
+    second: {fileID: 2100000, guid: c790e18c2e73b034ea4a06f3b7789b82, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_MercyMC_Cream
+    second: {fileID: 2100000, guid: 02dc5c83cdb37eb42ad7e3f01b83b0f9, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_MercyMC_Dark
+    second: {fileID: 2100000, guid: cec3c0fc725b52d4f90e7ae4a7d94ef0, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_MercyMC_EastDeck
+    second: {fileID: 2100000, guid: 3bde1b4c67c908a4d9ad36b08acc6423, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_MercyMC_EastWall
+    second: {fileID: 2100000, guid: e6e8cfeb5072d794f84ac348ac81ae82, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_MercyMC_Entrance
+    second: {fileID: 2100000, guid: f08255c3cd3243b4583351d05b38385f, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_MercyMC_EntranceSide
+    second: {fileID: 2100000, guid: c7465be4f9c7f0b44b7ddc6d690bb9a6, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_MercyMC_Fan
+    second: {fileID: 2100000, guid: fbb541fcce358964187dafbf4b6efb0c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_MercyMC_Glazed
+    second: {fileID: 2100000, guid: 1ec5d01b93c58b54290cd56b49eca09e, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_MercyMC_Housing
+    second: {fileID: 2100000, guid: 5a8fa226c637449478209165b12c4da3, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_MercyMC_Lobby
+    second: {fileID: 2100000, guid: 6916ce7297a40d647bb0701ddedc67d7, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_MercyMC_Louver
+    second: {fileID: 2100000, guid: effdf7fa16a3494428dcc61adaddbf09, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_MercyMC_Low
+    second: {fileID: 2100000, guid: 1c37fc2be063b1e42aef1700d1538867, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_MercyMC_OldEnd
+    second: {fileID: 2100000, guid: ff31192666a3d334192649b5fb14d014, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_MercyMC_OldTile
+    second: {fileID: 2100000, guid: 8b96b59c33ea5af409021e87a4e3b32f, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_MercyMC_OldWest
+    second: {fileID: 2100000, guid: 77fb90aa25f734144abb79434afa5d97, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_MercyMC_Pair
+    second: {fileID: 2100000, guid: 280874656d965ff42b8294f7d8752133, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_MercyMC_Panel
+    second: {fileID: 2100000, guid: 9cc7d9be05531c149b58db8f48911038, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_MercyMC_Paving
+    second: {fileID: 2100000, guid: 486582cd0c915194f85be91127018887, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_MercyMC_PentE
+    second: {fileID: 2100000, guid: 1f1b8bdca485b6f4cab7716a967a71ef, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_MercyMC_PentN
+    second: {fileID: 2100000, guid: 7bbf67c3d4042704c8ddeed9618645d4, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_MercyMC_PentS
+    second: {fileID: 2100000, guid: 5f9e6f455680202429756668ec5470a9, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_MercyMC_PentW
+    second: {fileID: 2100000, guid: 9c4ce814910a28e49a52d72a6c2b09b0, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_MercyMC_Plant
+    second: {fileID: 2100000, guid: 29eb48ee65407ea41805133ba5a5724d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_MercyMC_Punch
+    second: {fileID: 2100000, guid: a2d44a59fb6823247b19ef216e9a5173, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_MercyMC_Ramp
+    second: {fileID: 2100000, guid: 7519ec5f5341a9548a260fa9fe17f4ae, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_MercyMC_RampDeck
+    second: {fileID: 2100000, guid: 57bb22956fa77a04f8e71479d7a42a5e, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_MercyMC_RampPlain
+    second: {fileID: 2100000, guid: 2b4f02d6b38f9f84b8187d81f51b3d87, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_MercyMC_RoofCourt
+    second: {fileID: 2100000, guid: 375f539de124d6341948be950f164373, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_MercyMC_RoofDark
+    second: {fileID: 2100000, guid: a943d8d9ef1983f42a2a924a7d4e47ec, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_MercyMC_RoofMetal
+    second: {fileID: 2100000, guid: 4cbffb1858178fe40865462250708016, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_MercyMC_RoofVault
+    second: {fileID: 2100000, guid: c91f0a8e0b8c18f4ba07679ca4909324, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_MercyMC_RoofWall
+    second: {fileID: 2100000, guid: 75b28faae0a9f694193c435c8eea985c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_MercyMC_RoofWhite
+    second: {fileID: 2100000, guid: af2bbda9fbe340a439514e930074bc2f, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_MercyMC_Slit
+    second: {fileID: 2100000, guid: 0fa49434648d32f40aac05dc647b2df2, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_MercyMC_TowerE
+    second: {fileID: 2100000, guid: 1e2f2f06914049b48825cd1adc582884, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_MercyMC_TowerN
+    second: {fileID: 2100000, guid: c5d9a1c8af2018044971a6c1c20cf694, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_MercyMC_TowerNE
+    second: {fileID: 2100000, guid: a83813d880074844fbb71fa0efc2c227, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_MercyMC_TowerS
+    second: {fileID: 2100000, guid: 918ce6879d7893e488b7bab955dac14d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_MercyMC_TowerSE
+    second: {fileID: 2100000, guid: 77cc1eb71e75682488db687ffee95df7, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_MercyMC_TowerSW
+    second: {fileID: 2100000, guid: d075a2a3d1bcbb14c9b89f043f579ee0, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_MercyMC_TowerW
+    second: {fileID: 2100000, guid: 3171fe60eef2ccc43895e29c5968a913, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_MercyMC_Walkway
+    second: {fileID: 2100000, guid: 4f6f4b02f9e142f449f532f61bb6465e, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Hero_Mercy_Medical
     second: {fileID: 2100000, guid: 49f8cb025767b9f428a02377491251d5, type: 2}
   - first:

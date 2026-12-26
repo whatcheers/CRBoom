@@ -68,6 +68,7 @@ namespace AlliantTower
         {
             if (charges.Count > 0)
             {
+                PlantBlast.Watch(charges, charges.Count * secondsBetweenBlasts);
                 StartCoroutine(Blast(charges.ToArray()));
                 charges.Clear();
             }
@@ -90,6 +91,7 @@ namespace AlliantTower
             charge.By = owner;
             charge.Loose = Lent(hit.collider);
             charges.Add(charge);
+            PlantBlast.Ready(charges);
             NetworkWeapons.TrackShot(go.transform, owner, true);
             foreach (var near in Physics.OverlapSphere(go.transform.position, charge.radius))
                 if (near.TryGetComponent(out BreakableBuilding building)) building.Prepare();   // so it is split by the time Space is pressed

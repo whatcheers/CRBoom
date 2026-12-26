@@ -7,6 +7,41 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Amph_Concrete
+    second: {fileID: 2100000, guid: 9b5ea52693f01774aad50722150e4cc0, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Amph_Fabric
+    second: {fileID: 2100000, guid: 806de6fbb0a642441a09c3441b7a82e4, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Amph_Flower_Red
+    second: {fileID: 2100000, guid: 587460d8b8776a143abfd5f4a8a6c603, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Amph_Gold
+    second: {fileID: 2100000, guid: 1eda7b5bb4f7c38479bb13bd5a6878d7, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Amph_Gravel
+    second: {fileID: 2100000, guid: e82622a869ad2cf449fcbd09868386e7, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Amph_Steel_Red
+    second: {fileID: 2100000, guid: 03932b874938976428d39da686286208, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Amph_Stone
+    second: {fileID: 2100000, guid: c04bb346d9b4e1b4ea01ec4843b633fc, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Detailed_Facade
     second: {fileID: 2100000, guid: e17a31bb64d6bf4409e07db2a393eb2b, type: 2}
   - first:

@@ -17,9 +17,7 @@ namespace CedarRally
             enabled = false;
             if (Time.timeSinceLevelLoad < 3) { gameObject.SetActive(false); return; }   // it had fallen before the city was loaded
             var skin = GetComponent<MeshCollider>();
-            if (skin) Destroy(skin);
-            var box = gameObject.AddComponent<BoxCollider>();
-            box.size *= .9f;
+            if (skin) skin.convex = true;                                         // tight round it: it runs askew, and a box would be as wide as it is long
             var body = gameObject.AddComponent<Rigidbody>();
             body.mass = 24000;
             body.angularVelocity = transform.right * .15f + Random.insideUnitSphere * .1f;

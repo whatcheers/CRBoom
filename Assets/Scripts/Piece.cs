@@ -104,6 +104,18 @@ namespace AlliantTower
         /// <summary>Rubble that was laid where it lies, without a body: blasts do not move it, they can only take it away.</summary>
         internal void Dumped() => IsBroken = true;
 
+        /// <summary>Broken and at rest over there at once, without a body or a flight that anybody could follow.</summary>
+        internal void Lay(Vector3 at, Quaternion turn)
+        {
+            IsBroken = true;
+            if (FloorMesh) FloorMesh.Unmerge();
+            Skin(false);
+            if (Graph) Graph.OnPieceBroken(this);
+            transform.SetPositionAndRotation(at, turn);
+            DebrisManager.Instance.Laid(this);
+            CedarRally.PlayerRagdoll.OnColliderReplaced(Box);
+        }
+
         /// <summary>Turns the piece into loose debris moving at roughly the given velocity.</summary>
         public void Break(Vector3 push)
         {
@@ -143,7 +155,7 @@ namespace AlliantTower
             CedarRally.StructuralReplication.Detached(this);
             if (IsFragment) Wall.FragmentBroke(this);
             var debris = DebrisManager.Instance;
-            if (debris && !SummitDebris) debris.ThawAround(Box.bounds);
+            if (debris && !SummitDebris && !CedarRally.PlantBlast.Going) debris.ThawAround(Box.bounds);   // with the whole plant coming down the support checks find it
 
             CreateBody();
             Body.linearVelocity = push;
@@ -273,6 +285,7 @@ namespace AlliantTower
             {
                 if (!other.IsBroken && other.Structure && other.Structure.crushing
                     && (!other.Wall || other.Wall.Shattered || damage >= BreakableWall.FragmentHealth)
+                    && !(CedarRally.PlantBlast.Going && CedarRally.Places.InPenford(at))   // it all goes anyway
                     && AllowFracture(other.Structure != Structure))
                 {
                     if (other.Wall) other.Wall.Hit(at, 2.5f, damage, push.magnitude);
@@ -291,7 +304,7 @@ namespace AlliantTower
             else if (hit.rigidbody && hit.rigidbody.TryGetComponent(out CedarRally.RallyCar car))
                 car.DebrisStrike(damage);
 
-            if (Wall && !IsFragment && !Wall.Shattered && DebrisManager.Instance && DebrisManager.Instance.TakeShatter()) ShatterOnLanding();
+            if (Wall && !IsFragment && !Wall.Shattered && DebrisManager.Instance && DebrisManager.Instance.TakeShatter(this)) ShatterOnLanding();
         }
 
         void ShatterOnLanding()

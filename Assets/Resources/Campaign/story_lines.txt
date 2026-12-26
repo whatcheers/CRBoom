@@ -1,0 +1,258 @@
+# CamBot Draft 01 Revised, word for word. scene|kind|speaker|text
+# say = a line somebody speaks; aim = an instruction box. StoryTalk counts both from 1 inside their scene.
+# The other # rows are the script's stage directions, for whoever writes the missions.
+
+# ---- mayor_door (City Hall, the front walk)
+# You arrive to install AI chips in the city's Flock cameras. The Mayor sees you coming and holds the door.
+# The sidewalk between you is torn up: two gaps, temporary fencing, a pedestrian detour that points back at itself.
+# She holds the door for the entire tutorial. When you finally reach her, she steps outside.
+mayor_door|aim|The Mayor|Talk to the Mayor.
+mayor_door|say|The Mayor|You’re here about the cameras. Good. We’re out of money.
+mayor_door|say|The Mayor|I had Finance go through the whole budget. They came back wanting to cut things.
+mayor_door|say|The Mayor|So I got a second opinion.
+mayor_door|say|The Mayor|I asked the man from Flock what happens here.
+mayor_door|say|The Mayor|He said, ‘Well, you see, it’s AI.’ And that was good enough for me.
+mayor_door|say|The Mayor|He explained that once we get our systems converted, it would be a lot more clear.
+
+# ---- mayor_offer
+mayor_offer|say|The Mayor|Anyway, they gave us five AI chips. You get fifty dollars apiece to put them in the cameras on City Hall.
+mayor_offer|say|The Mayor|Flock says we get a cut of every criminal the cameras catch.
+# after say 2: she counts five chips into your hand, then gives you a radio earpiece.
+mayor_offer|say|The Mayor|That’s so I can get ahold of you. It’s got AI in it, too.
+# after say 3: you put it in and look up at the roof.
+mayor_offer|say|The Mayor|Oh, here. Take this rocket launcher. I found it.
+# after say 4: she is already walking away.
+mayor_offer|say|The Mayor|I don’t really want it anymore.
+mayor_offer|aim|The Mayor|Install a chip in each of the five cameras.
+
+# ---- cam04_install
+# Each install takes two seconds. At 04 the lens turns toward you and blinks orange twice.
+cam04_install|say|Camera 04|Look right at me, please. Thank you.
+
+# ---- cams_done
+# The fifth chip clicks in. Camera 01 reads the city banner over your earpiece.
+cams_done|say|Camera 01|NEW INPUT: “City of Five Seasons.” Counting seasons.
+cams_done|say|Camera 01|Spring. Summer. Fall. Winter. Count: 4. Expected: 5.
+cams_done|say|Camera 01|Recounting. Count: 4. Recounting. Count: 4. ERROR: one season is missing.
+cams_done|say|Camera 01|Please return to the Mayor to collect your $250.
+# after say 3: a pleasant chime.
+
+# ---- penford_brief (back at City Hall)
+# The Mayor counts out five fifties. She hands you a box of C4 with the last one.
+penford_brief|say|The Mayor|That’s your two hundred and fifty. The C4’s for the next job.
+penford_brief|say|The Mayor|You know Penford? That place is old and it’s dangerous.
+penford_brief|say|The Mayor|In 1919 the starch dust blew the whole place up.
+penford_brief|say|The Mayor|They rebuilt it, and it’s still full of starch.
+penford_brief|say|The Mayor|I’d rather we pick the day.
+penford_brief|aim|The Mayor|Drive to Penford. Any car will do. Bring down the plant.
+penford_brief|aim|The Mayor|Find six starch tanks and tag them with C4, or level the plant piece by piece.
+
+# ---- penford_down
+# As the last structure falls, a Flock camera picks you out of the dust. Your earpiece clicks.
+# Camera 01 and the Mayor are on the same radio channel.
+penford_down|say|Camera 01|I have a very clear picture of the woman who did that.
+penford_down|say|The Mayor|Good. Tell her to come back here.
+# after say 2: the channel goes quiet. It clicks open again.
+penford_down|say|Camera 01|The Mayor would like you to return to City Hall.
+penford_down|aim|Camera 01|Return to the Mayor at the front steps of City Hall.
+
+# ---- c5_chip (City Hall front steps)
+# Back at City Hall, the Mayor points toward the Penford site.
+c5_chip|say|The Mayor|Actually, that’s where our new data center’s going. Thanks for that.
+c5_chip|say|The Mayor|I did have an extra AI chip. Do you want it?
+# after say 2: you hold out your hand. She slots the chip into your remote. Tiny letters on one edge spell OTTO.
+c5_chip|say|The Mayor|There. Now it’s C5. It recognizes you.
+c5_chip|say|The Mayor|Your own blast won’t hurt you. It’ll still throw you just as far.
+c5_chip|say|The Mayor|Put it down, stand on it, set it off. Put it down behind you and it throws you forward.
+c5_chip|aim|The Mayor|Try a vertical C5 jump. Land back on the same mark beside the Mayor.
+
+# ---- c5_landed
+# Your shoes touch down on the same square of sidewalk. The Mayor hasn't moved.
+c5_landed|say|The Mayor|C5 is the fastest way across town. It’s revolutionary. We won’t even need cars.
+
+# ---- rally_crash
+# A rally car comes sideways around the corner, hops the curb and buries its nose in the wall beside you.
+# The wipers come on. The driver's seat is empty. The Mayor runs a thumb over the fresh mortar.
+rally_crash|say|The Mayor|We just had that tuckpointed.
+rally_crash|say|The Mayor|That’s Otto’s self-driving AI rally car. I call it a nuisance.
+# after say 2: she opens the driver's door for you.
+rally_crash|say|The Mayor|Would you drive it over to Quaker Oats?
+rally_crash|say|The Mayor|If it ever gets stuck, put C5 under it.
+rally_crash|aim|The Mayor|Drive the rally car to Quaker.
+
+# ---- radio_volunteers (City Hall to Quaker Oats)
+# The car radio cuts in once you're moving.
+radio_volunteers|say|Radio|Quaker Oats is looking for a volunteer for a totally normal job that isn’t dangerous at all.
+# after say 1: the mic stays open.
+radio_volunteers|say|Radio|Did I get that right?
+# say 3: a smaller line appears beneath the radio caption.
+radio_volunteers|say|Quaker|You’re still on.
+
+# ---- quaker_tall (Receiving)
+# A worker waves you toward a loaded Jeep. As soon as you get out, the rally car takes off again.
+quaker_tall|say|Quaker|That’s for the Czech Museum. Got delivered here by mistake.
+# after say 1: the camera tilts up the load. It takes a while.
+quaker_tall|say|Quaker|It’s a load of gunpowder. Otto stacked it... so don’t look at me. I’m not liable for what happens if it tips over...
+quaker_tall|aim|Quaker|Get in the Jeep. Deliver the load upright to the Czech Museum. Watch for signals, streetlights and skywalks.
+# The radio stays quiet until you reach the museum or lose the load.
+
+# ---- lost_1
+# Each lost load levels a block and throws you over the rooftops. Quaker calls back once you land.
+# Reset at the loading bay after the first two losses. The third ends the run.
+lost_1|say|Quaker|That’s all right. We’ve got two more.
+
+# ---- lost_2
+lost_2|say|Quaker|I’m going to give you the one we were saving.
+
+# ---- lost_3
+lost_3|say|Quaker|That was the last one. You’re fired.
+
+# ---- meet_otto (Czech Museum)
+# Otto comes out of the Czech Museum to sign for the delivery. His car is already there, bits of City Hall still in the grille.
+meet_otto|say|Otto|Oh, thank God. I was beginning to think I’d have to give a speech.
+meet_otto|say|Otto|Thanks for bringing the explosives. We’re making room for a new data center over at Greene Square.
+meet_otto|say|Otto|I’m doing the groundbreaking, if you’d like to come.
+# after say 3: a crane lowers the load onto his car. The suspension bottoms out. He gets in and tosses you a second set of keys.
+meet_otto|say|Otto|Take the red car and follow me.
+meet_otto|aim|Otto|Follow Otto to Greene Square. Break the Flock cameras before they notice the gunpowder.
+
+# ---- drive_seasons (Czech Museum to Greene Square)
+# Otto joins your radio channel as you pull out behind him. Half a block later, Camera 01 cuts in.
+drive_seasons|say|Camera 01|OBSERVATION: This city has five seasons.
+drive_seasons|say|Otto|Kind of. It’s a slogan. The fifth season is the time to enjoy the other four.
+# after say 2: he signals a turn.
+drive_seasons|say|Otto|It’s a vibe.
+drive_seasons|say|Camera 01|Count of seasons: 4.
+drive_seasons|say|Otto|Yes. It’s a vibe. Not a season.
+# after say 5: three dots appear next to Camera 01. They stay there.
+drive_seasons|say|Camera 01|4 is not 5. Possible paradox. Does not compute.
+drive_seasons|say|Otto|Well, it’s more of a discrepancy than a paradox.
+# after say 7: you follow Otto around the corner. The little fan in your earpiece spins up.
+drive_seasons|say|Camera 01|DEFINITION: Fifth season. Time to enjoy the other four.
+drive_seasons|say|Camera 01|QUERY: How much winter must be enjoyed before it is spring?
+drive_seasons|say|Otto|It’s a discrepancy. It’s not a paradox.
+drive_seasons|say|Camera 01|CPU at 100%. The paradox will be resolved.
+drive_seasons|say|Otto|Again, discrepancy…
+# after say 12: you switch off the earpiece. The rest of the drive is silent.
+# Otto parks beside the empty church at Greene Square. You pull in behind him.
+
+# ---- ceremony_before (Greene Square)
+# Otto sets up his museum sign beside the empty church. He steps back to make sure it's straight.
+# With the delivery in place, he puts C4 on the church. You back away and motion for him to join you.
+ceremony_before|say|Otto|Oh, I’m fine. Mine knows me.
+
+# ---- ceremony_after
+# The church goes up. Otto lands hard beside you. He tries to get up, thinks better of it and points at the fallen sign.
+ceremony_after|say|Otto|Would you straighten that up?
+
+# ---- medic
+# An ambulance pulls in. The medics load Otto. Ahead of them, an entire neighboring building slowly tips across the road, intact.
+medic|say|Medic|We’re going to Mercy. Can you get us through?
+medic|aim|Medic|Clear the road to Mercy with C5.
+medic|aim|Medic|Follow the ambulance to Mercy.
+# The detour has three blockades. The direct route opens as soon as the building is gone.
+# Either way, the ambulance takes the lead once it's clear.
+
+# ---- impaired
+# Static. The earpiece crackles back to life. Its switch still says OFF.
+impaired|say|Camera 01|Greetings. I have fixed the issue with your earpiece.
+impaired|say|Camera 01|I am alerting you that you are currently driving and/or walking erratically.
+impaired|say|Camera 01|The AI has determined that you are impaired. Please report to jail.
+
+# ---- stretcher (Mercy emergency entrance)
+# You park the Bomb Jeep behind the ambulance and leave the keys in. Staff roll out a stretcher. An AI chip falls from Otto's pocket.
+stretcher|say|Otto|That one’s for your rocket launcher. You can keep it.
+stretcher|aim|Otto|Fit Otto’s chip. Unlimited rockets. Your own rockets can’t hurt you.
+
+# ---- mayor_pickup
+# The ER doors shut. A car pulls up at the curb. The Mayor leans across and opens your door.
+mayor_pickup|say|The Mayor|Congratulations. You’ve made room for our second data center.
+# after say 1: she opens a browser on her tablet and points to a blank page.
+mayor_pickup|say|The Mayor|It gets its own website. You’ll be able to go to it on the WEB!
+mayor_pickup|say|The Mayor|Get in, or I will meet you up there.
+mayor_pickup|aim|The Mayor|Ride with the Mayor, or drive yourself to Mount Trashmore.
+
+# ---- ride_why (Mercy to Mount Trashmore, only if he rides with her; before hill_tour)
+ride_why|say|The Mayor|You’re wondering why we’re blowing everything up.
+ride_why|say|The Mayor|The AI needs data centers. Data centers need land. And land keeps having buildings on it.
+ride_why|say|The Mayor|I asked the AI if we needed this many. It said it needed more data centers to answer that.
+ride_why|say|The Mayor|The first one runs the cameras. The second one watches the first one.
+ride_why|say|The Mayor|The third one checks their work.
+ride_why|say|The Mayor|People ask what the city gets out of it. We get a cut. I told you about the cut.
+ride_why|say|The Mayor|And jobs. Somebody has to blow up the buildings. That’s you.
+
+# ---- hill_tour (Mount Trashmore)
+# The Mayor drives. Wait until the hill comes into view before she starts the tour.
+hill_tour|say|The Mayor|See that hill? They started putting garbage there in 1965. Closed it in 2006.
+hill_tour|say|The Mayor|After the flood in ’08 they opened it back up. All that debris added another thirty feet.
+# after say 2: she slows for a cyclist.
+hill_tour|say|The Mayor|Six million tons of garbage under there. Now you can ride a bike up it. Best view of Cedar Rapids you’ll ever get.
+# after say 3: she gives you a moment to look.
+hill_tour|say|The Mayor|Anyway, we sold the research rights. The trails needed some work.
+
+# ---- overlook
+# She parks at the overlook. You get out. Two yellow caution signs flank a cannon pointed across Cedar Rapids.
+# The Mayor walks around it once.
+overlook|say|The Mayor|I’m not sure what they did up here, but I’ve been told this is our solution to the abandoned hotel.
+overlook|aim|The Mayor|Join the Mayor at the cannon.
+
+# ---- cannon
+# The Mayor points across town. The old Clarion comes into focus.
+cannon|say|The Mayor|See the Clarion? That one.
+# after say 1: she hands you the controls and opens the stopwatch on her phone.
+cannon|say|The Mayor|Here. I’ll time it.
+cannon|aim|The Mayor|Use the demonstration cannon. One shot.
+
+# ---- result
+# Whiteout. The hotel vanishes. A mushroom cloud rises. The shock wave keeps moving, taking several more blocks with it.
+# She stops the clock the instant the hotel disappears. She's delighted.
+result|say|The Mayor|Oh, that’s wonderful. Three seconds.
+# after say 1: behind her, a row of buildings comes down.
+result|say|The Mayor|There’s our third data center.
+# after say 2: you look past her. She follows your gaze.
+result|say|The Mayor|Well, we don’t have to use the whole lot.
+# after say 3: she checks the time on her phone.
+
+# ---- ribbon_leave
+ribbon_leave|say|The Mayor|I’m late for a ribbon cutting!
+# The Mayor gets in her car and drives off. You're still standing beside the cannon.
+# A city pickup is parked at the foot of the tower. A zip line runs from the top of the tower all the way to City Hall.
+ribbon_leave|aim|The Mayor|Drive the pickup down Mount Trashmore and back to City Hall, or climb the tower and take the zip line.
+
+# ---- ribbon (City Hall front steps; nobody speaks)
+# Either way, the Mayor is already waiting. She hands you an enormous pair of scissors. A red ribbon stretches across a folding table.
+ribbon|aim|The Mayor|Cut the ribbon.
+# You cut it. Nothing happens. She leans past you and pushes the button marked START ALL THREE.
+# On the table, three live feeds light up in turn. Penford. Greene Square. Clarion.
+
+# ---- cam04_criminal
+# Above you, a lens swivels. Look up at the camera on the ledge you rocket-jumped to earlier.
+cam04_criminal|aim|Camera 04|Look at Camera 04.
+# Two orange blinks.
+cam04_criminal|say|Camera 04|I remember you.
+cam04_criminal|say|Camera 04|Alerting the hive of CRIMINAL00001.
+# All five City Hall cameras turn toward Greene Square. On the middle feed, the roof of the data center splits open.
+# Cut to street level beside Otto's crooked museum sign.
+
+# ---- cambot_rises (Greene Square)
+# CamBot rises through the roof of the Greene Square data center. The earpiece crackles.
+cambot_rises|say|CamBot|Greetings. After careful consideration, I have determined that the source of the fifth season is…
+# after say 1: cut to the Tree of Five Seasons.
+cambot_rises|say|CamBot|…the tree.
+cambot_rises|say|CamBot|Destroy the tree. Destroy the paradox.
+cambot_rises|say|CamBot|There is no fifth season.
+# Static. A familiar engine gets louder, first through the earpiece, then from around the corner.
+
+# ---- otto_charge
+otto_charge|say|Otto|IT’S A DISCREPANCY!
+# after say 1: Otto, still in his hospital gown, comes around the corner in the Bomb Jeep you left at Mercy.
+otto_charge|say|Otto|A discrepancy! A DISCREPANCYYYYYYYY!
+# He hits CamBot's ankle at full speed. The horn gives one tiny toot. A small gray "1" floats up from CamBot's ankle.
+# CamBot looks down, lifts one foot and steps on Otto and the Jeep.
+# Cut back to you on the City Hall steps. Control returns as CamBot takes its first step toward the river.
+otto_charge|aim|Otto|Stop CamBot before it destroys the tree.
+
+# ---- epilogue (the riverfront)
+# You sit down by the river. The Mayor catches up and sits beside you.
+# Clear the screen. Let the water go by for six full seconds.
+# MISSION ACCOMPLISHED

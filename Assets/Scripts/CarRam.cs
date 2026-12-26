@@ -24,12 +24,21 @@ namespace CedarRally
         readonly Dictionary<Piece, float> nextHit = new Dictionary<Piece, float>();
         Rigidbody body;
         Collider[] own;
+        Vector3 bodyCentre = BodyCentre, bodyHalf = BodyHalf;
+        float massLossScale = 1f;
         float ploughUntil;
 
         void Awake()
         {
             body = GetComponent<Rigidbody>();
             own = GetComponentsInChildren<Collider>();
+            if (TryGetComponent(out RallyCar rc) && rc.parkedCarIndex >= 0)
+            {
+                Vector3 vb = rc.vehicleBounds;
+                bodyCentre = new Vector3(0f, vb.y * 0.52f, 0f);
+                bodyHalf = new Vector3(vb.x * 0.5f + 0.06f, Mathf.Max(0.5f, vb.y * 0.36f), vb.z * 0.5f + 0.06f);
+            }
+            massLossScale = Mathf.Clamp(Mathf.Sqrt(1431f / Mathf.Max(body.mass, 500f)), 0.55f, 1.25f);
         }
 
         void FixedUpdate()
@@ -42,13 +51,13 @@ namespace CedarRally
             LookAhead(v / speed, speed);
 
             // The space the body takes up over the next two steps
-            Vector3 centre = body.position + body.rotation * BodyCentre + v * Time.fixedDeltaTime;
-            Vector3 half = BodyHalf + Vector3.one * .05f + new Vector3(0, 0, speed * Time.fixedDeltaTime);
+            Vector3 centre = body.position + body.rotation * bodyCentre + v * Time.fixedDeltaTime;
+            Vector3 half = bodyHalf + Vector3.one * .05f + new Vector3(0, 0, speed * Time.fixedDeltaTime);
             int count = Physics.OverlapBoxNonAlloc(centre, half, near, body.rotation);
             float lost = 0;
             for (int i = 0; i < count; i++)
                 if (near[i] && near[i].enabled && near[i] is not MeshCollider && near[i].TryGetComponent(out Piece piece)) lost += Meet(piece, centre, v);
-            if (lost > 0) body.linearVelocity -= v / speed * Mathf.Min(lost, speed * .6f);
+            if (lost > 0) body.linearVelocity -= v / speed * Mathf.Min(lost * massLossScale, speed * .6f);
         }
 
         void LookAhead(Vector3 direction, float speed)

@@ -271,8 +271,8 @@ namespace AlliantTower
 
         bool LetGo(Fall f)
         {
-            if (Time.time < f.time) return false;
-            if (f.piece && !f.piece.IsBroken)
+            if (Time.time < f.time || !CedarRally.PlantBlast.MayFall()) return false;
+            if (f.piece && !f.piece.IsBroken && !CedarRally.PlantBlast.Lay(f.piece))
             {
                 Vector3 outward = f.piece.transform.position - transform.position;
                 outward.y = 0;

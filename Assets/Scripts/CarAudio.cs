@@ -107,7 +107,59 @@ namespace CedarRally
             return best;
         }
 
+        public enum EngineVoice : byte { RallyBoxer, StreetSedan, MuscleV8, TruckDiesel, ElectricEV }
+
         bool oneEngine;
+        EngineVoice voice = EngineVoice.RallyBoxer;
+        float voicePitchScale = 1f;
+        float voiceGainScale = 1f;
+        float voiceLpfScale = 1f;
+        float voiceRpmCeiling = 8000f;
+        bool voiceTurboFx = true;
+
+        /// <summary>Configures engine sound character for promoted civilian vehicles while keeping RallyBoxer unchanged.</summary>
+        public void ConfigureVoice(EngineVoice newVoice)
+        {
+            voice = newVoice;
+            switch (newVoice)
+            {
+                case EngineVoice.StreetSedan:
+                    voicePitchScale = 0.95f;
+                    voiceGainScale = 0.72f;
+                    voiceLpfScale = 0.62f;
+                    voiceRpmCeiling = 6500f;
+                    voiceTurboFx = false;
+                    break;
+                case EngineVoice.MuscleV8:
+                    voicePitchScale = 0.72f;
+                    voiceGainScale = 1.05f;
+                    voiceLpfScale = 0.85f;
+                    voiceRpmCeiling = 7000f;
+                    voiceTurboFx = false;
+                    break;
+                case EngineVoice.TruckDiesel:
+                    voicePitchScale = 0.58f;
+                    voiceGainScale = 0.95f;
+                    voiceLpfScale = 0.55f;
+                    voiceRpmCeiling = 4500f;
+                    voiceTurboFx = false;
+                    break;
+                case EngineVoice.ElectricEV:
+                    voicePitchScale = 1.0f;
+                    voiceGainScale = 0.55f;
+                    voiceLpfScale = 1.0f;
+                    voiceRpmCeiling = 12000f;
+                    voiceTurboFx = false;
+                    break;
+                default:
+                    voicePitchScale = 1f;
+                    voiceGainScale = 1f;
+                    voiceLpfScale = 1f;
+                    voiceRpmCeiling = 8000f;
+                    voiceTurboFx = true;
+                    break;
+            }
+        }
 
         /// <summary>One recording for the whole range, for a car that is not a rally car.</summary>
         public void OneEngine(AudioClip clip)
@@ -186,10 +238,10 @@ namespace CedarRally
             limiterClock = Mathf.Repeat(limiterClock + dt * 18f, 1f);
             float limiterGain = 1f - limiterAmount * (0.12f + 0.12f * Mathf.Sin(limiterClock * 2f * Mathf.PI));
             float shiftDip = 1f - car.ShiftCutPulse * 0.22f;
-            float rpmNorm = Mathf.InverseLerp(800f, 8000f, smoothRpm);
+            float rpmNorm = Mathf.InverseLerp(800f, voiceRpmCeiling, smoothRpm);
             float lpfCutoff = Mathf.Lerp(Mathf.Lerp(1600f, 3800f, rpmNorm),
-                Mathf.Lerp(5500f, 12000f, rpmNorm), smoothLoad);
-            float masterEngine = on * EngineVolume * Mathf.Lerp(0.62f, 1f, smoothLoad)
+                Mathf.Lerp(5500f, 12000f, rpmNorm), smoothLoad) * voiceLpfScale;
+            float masterEngine = on * EngineVolume * voiceGainScale * Mathf.Lerp(0.62f, 1f, smoothLoad)
                 * Mathf.Lerp(0.78f, 1f, rpmNorm) * limiterGain * shiftDip;
 
             // Add power first so a substitute covering two bands stays at unity gain.
@@ -209,7 +261,8 @@ namespace CedarRally
             {
                 var layer = engine[i];
                 if (!layer.source) continue;
-                layer.source.pitch = oneEngine ? Mathf.Lerp(.9f, 1.6f, rpmNorm) : Mathf.Clamp(smoothRpm / LoopFiles[i].rpm, 0.45f, 2.15f);
+                layer.source.pitch = oneEngine ? Mathf.Lerp(.9f, 1.6f, rpmNorm)
+                    : Mathf.Clamp((smoothRpm / LoopFiles[i].rpm) * voicePitchScale, 0.35f, 2.15f);
                 layer.source.volume = masterEngine * Mathf.Sqrt(enginePower[i]);
                 layer.lpf.cutoffFrequency = lpfCutoff;
             }
@@ -246,17 +299,17 @@ namespace CedarRally
 
         void UpdateOneShots()
         {
-            // Upshift exhaust pop when shifting at high RPM
-            if (car.ShiftCutPulse > 0.7f && prevShiftPulse <= 0.7f && smoothRpm > 4600f && Time.time >= nextPop)
+            // Upshift exhaust pop when shifting at high RPM (rally engines only)
+            if (voiceTurboFx && car.ShiftCutPulse > 0.7f && prevShiftPulse <= 0.7f && smoothRpm > 4600f && Time.time >= nextPop)
             {
                 nextPop = Time.time + 0.25f;
                 oneShotSource.PlayOneShot(exhaustPopClip, on * 0.15f);
             }
             prevShiftPulse = car.ShiftCutPulse;
 
-            // Subtle Subaru lift-off wastegate flutter when lifting from high boost
+            // Subtle Subaru lift-off wastegate flutter when lifting from high boost (rally engines only)
             float boost = car.TurboBoost;
-            if (prevBoost > 0.50f && boost < prevBoost && car.throttle < 0.15f && Time.time >= nextFlutter)
+            if (voiceTurboFx && prevBoost > 0.50f && boost < prevBoost && car.throttle < 0.15f && Time.time >= nextFlutter)
             {
                 nextFlutter = Time.time + 0.60f;
                 oneShotSource.PlayOneShot(flutterOneShotClip, on * Mathf.Lerp(0.07f, 0.16f, prevBoost));

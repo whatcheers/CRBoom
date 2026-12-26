@@ -783,6 +783,7 @@ namespace AlliantTower
 
         public void Blast(Vector3 center, float radius, float pushSpeed, bool summit = false)
         {
+            CedarRally.FlockCameras.Blast(center, radius, pushSpeed);             // each client's own, so clients too
             if (SessionManager.IsReplica) return;
             if (ParkedCarManager.Instance) ParkedCarManager.Instance.Blast(center, radius, pushSpeed);
             if (Pack3FlavorManager.Instance) Pack3FlavorManager.Instance.Blast(center, radius, pushSpeed);

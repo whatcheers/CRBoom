@@ -21,7 +21,7 @@ namespace CedarRally
         const float BuildingReach = 6f, BuildingDamage = 500f, BuildingRest = 1f; // a blow remembered for one not split yet
         const float SkywalkPush = 4f;
         const float FootReach = 12f, FootPush = 14f;                              // the least radius that takes trees and lamps
-        const float FootShake = .5f;
+        const float FootShake = .5f, FootEdge = 1.2f;                             // m past the sole: a car half under it is caught too
         const float KnockLimbSpeed = 1.5f, KnockReach = .6f;                      // m/s, m
         const float Flattened = .6f;                                              // of a blow's radius: closer than this and you are flat for a while
         const float KnockAway = 8f, KnockUp = 5f;
@@ -31,6 +31,8 @@ namespace CedarRally
         public int Broken { get; private set; }
         public int Waiting => queue.Count;
         public int Prepared { get; private set; }
+        /// <summary>Vehicles under his feet and fists so far.</summary>
+        public int CarsFlattened { get; private set; }
         /// <summary>Where he has just broken something.</summary>
         public event System.Action<Vector3> Broke;
 
@@ -209,8 +211,34 @@ namespace CedarRally
             Step(at, radius);
         }
 
+        // Parked cars somebody has driven go back among the parked ones, to be flattened with them
+        void ParkDriven(Vector3 at, float reach)
+        {
+            if (!ParkedCarManager.Instance) return;
+            var player = Player.Instance;
+            for (int i = RallyCar.All.Count - 1; i >= 0; i--)
+            {
+                var car = RallyCar.All[i];
+                if (!car || car.parkedCarIndex < 0 || !ParkedCarManager.Under(car.transform.position, at, reach)) continue;
+                if (player && player.Car == car) player.Eject(way * 6 + Vector3.up * 14);
+                if (car.occupied) continue;                                       // someone else's, over the network
+                Vector3 p = car.transform.position;
+                p.y = at.y;
+                float yaw = car.transform.eulerAngles.y * Mathf.Deg2Rad;
+                if (NetworkVehicle.Instance) NetworkVehicle.Instance.UnregisterDynamicCar(car, true, p, yaw);
+                ParkedCarManager.Instance.DemoteOrDestroyFromNetwork(car.parkedCarIndex, true, p, yaw);
+            }
+        }
+
         void Step(Vector3 at, float radius)
         {
+            // First what is under it, so that the blow round it does not throw that away
+            int flat = 0;
+            ParkDriven(at, radius + FootEdge);
+            if (ParkedCarManager.Instance) flat += ParkedCarManager.Instance.Flatten(at, radius + FootEdge);
+            if (Pack3FlavorManager.Instance) flat += Pack3FlavorManager.Instance.Flatten(at, radius + FootEdge);
+            CarsFlattened += flat;
+            if (flat > 0 && GameAudio.Instance) GameAudio.Instance.Rubble(at, 9000 + 3000 * Mathf.Min(flat, 6));
             if (CityLifeManager.Instance) CityLifeManager.Instance.Blast(at, Mathf.Max(radius, FootReach), FootPush);
             if (CameraShake.Instance) CameraShake.Instance.Shake(FootShake, at, FootShake);
             if (DustEmitter.Instance) DustEmitter.Instance.Impact(at, 25f, 90000f);

@@ -18,6 +18,10 @@ namespace CedarRally
             new(20, 0, 132), new(-60, 0, 121), new(-135, 0, 118),                 // U.S. Bank, then the last blocks
         };
 
+        /// <summary>Another way to the tree, for as long as the story sets one. The first point is where he starts.</summary>
+        public static Vector3[] StoryWay { get; set; }
+        static Vector3[] Leads => StoryWay is { Length: > 1 } ? StoryWay : Way;
+
         // Where he comes from in the campaign: over a kilometre off, no more than a shape against the sky
         static readonly Vector3[] Afar = { new(1520, 0, 210), new(1000, 0, 180) };
         /// <summary>He walks in from the edge of the city.</summary>
@@ -160,12 +164,12 @@ namespace CedarRally
             total = tree.Standing;
 
             // As far back along the way as is clear of the player
-            Vector3 start = Way[0];
+            Vector3 start = Leads[0];
             next = 1;
-            while (!FromAfar && next < Way.Length && Flat(start - me.Position).magnitude < Clear)
+            while (!FromAfar && next < Leads.Length && Flat(start - me.Position).magnitude < Clear)
             {
-                start = Vector3.MoveTowards(start, Way[next], 10);
-                if (start == Way[next]) next++;
+                start = Vector3.MoveTowards(start, Leads[next], 10);
+                if (start == Leads[next]) next++;
             }
 
             Mark(start);
@@ -226,8 +230,8 @@ namespace CedarRally
             districts.Clear();
             Vector3 tree = Flat(FiveSeasonsTree.Position);
             var way = new List<Vector3> { start };
-            for (int i = next; i < Way.Length; i++) way.Add(Way[i]);
-            way.Add(tree - (tree - Way[Way.Length - 1]).normalized * Reach);
+            for (int i = next; i < Leads.Length; i++) way.Add(Leads[i]);
+            way.Add(tree - (tree - Leads[Leads.Length - 1]).normalized * Reach);
             float length = 0;
             for (int i = 1; i < way.Count; i++) length += Vector3.Distance(way[i - 1], way[i]);
 

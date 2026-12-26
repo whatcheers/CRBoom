@@ -6,13 +6,21 @@ namespace CedarRally
     /// <summary>Where the campaign happens. World metres, x east, z north. Found with downtown-walk/scripts/campaign_places.py and campaign_pairs.py.</summary>
     static class Places
     {
-        // The opening course: a flat strip in the park on Mays Island, south of the 2nd Avenue bridge. The Jeep leaves by its north end
-        public static readonly Vector3 CourseMiddle = new(-198, 1.6f, -129);
-        public const float CourseYaw = 330, WalkHeight = 2.2f, JeepAlong = 29;
-        public static Vector3 OnCourse(float right, float along) => CourseMiddle + Quaternion.Euler(0, CourseYaw, 0) * new Vector3(right, 0, along);
-
-        // The Jeep's way off the island: past the shelter, through the strip of parking and onto 2nd Avenue
-        public static Vector3[] CourseExit => new[] { OnCourse(4, JeepAlong), OnCourse(9, 37), new Vector3(-208, 0, -81), new Vector3(-203, 0, -69) };
+        // City Hall, 101 First Street SE. Measured in downtown-walk/fixes_staging/cambot_draft1/cityhall
+        public static readonly Vector3 CityHallFront = new(-128.8f, .46f, 55.9f), CityDoor = new(-127.78f, .48f, 54.57f), MayorAtDoor = new(-127.4f, .46f, 55.71f), MayorFront = new(-126.17f, .23f, 60.69f),
+            C5Mark = new(-124.24f, .19f, 60.15f), CityJeep = new(-132.67f, -.04f, 79.38f), CrashWall = new(-125.64f, .96f, 51.77f);
+        public const float AlongYaw = 322.6f, OutYaw = 52.6f, CityJeepYaw = 142.6f;
+        public static readonly (Vector3 at, float yaw, Vector3 stand)[] Cameras =
+        {
+            (new(-126.65f, 2.06f, 53.34f), OutYaw, new(-125.98f, .38f, 53.86f)), (new(-133.76f, 4.76f, 62.62f), OutYaw, new(-132.92f, 3.26f, 63.26f)),
+            (new(-131.75f, 9.9f, 60), OutYaw, new(-130.92f, 8.4f, 60.64f)), (new(-132.15f, 17.4f, 59.7f), OutYaw, new(-133.06f, 15.9f, 59)),
+            (new(-150.25f, 17.4f, 39.36f), 232.6f, new(-149.26f, 15.9f, 40.12f))
+        };
+        // Where the story begins: on the front walk, 20 m from the door she holds
+        public static readonly Vector3 CityStart = new(-114.54f, .35f, 40.38f);
+        // Beside the scaffold sheeting, where he is told how to climb it
+        public static readonly Vector3 ScaffoldFoot = new(-130.1f, 1.8f, 59.3f);
+        public const float JeepAlong = 29;
 
         // Where mission 1 begins when it is loaded or started again: beside the Penford plant
         public static readonly Vector3 PenfordStart = new(336, -2.4f, -1134);
@@ -26,18 +34,23 @@ namespace CedarRally
         // Where the museum makes room for its new wing: the turning circle, well clear of the museum
         public static readonly Vector3 NewWing = new(575, -2.2f, -1212);
 
-        // Mission 3: the ambulance waits on 12th Avenue SE by the African American Museum (the third point of its route), he and his Jeep beside it
-        public const int AmbulanceStart = 2;
-        public const float AmbulanceYaw = 51.9f;
-        public static readonly Vector3 AmbulanceJeep = new(666.8f, -.5f, -881.1f), AmbulanceBomb = new(660.5f, -.4f, -886);
-        // The museum's debris lies across the road here: 12th Avenue SE, then the street north of it, then 10th Street SE
-        public static readonly Vector3[] Debris = { new(1012.1f, -1.4f, -602), new(1404.3f, 4.7f, -239.7f), new(1272.2f, 2.2f, -24.8f) };
+        // Mission 3, Greene Square. Measured in downtown-walk/fixes_staging/cambot_draft1/greenesquare
+        public const float AmbulanceYaw = 142.6f;
+        public static readonly Vector3 AmbulanceSpot = new(379.91f, 2.13f, 183.91f), AmbulanceJeep = new(387.43f, 2.18f, 185.92f), AmbulanceBomb = new(377.2f, 2.31f, 199.3f),
+            Church = new(415, 2.55f, 204.8f), OttoDigs = new(398.39f, 2.2f, 181.51f), MuseumSign = new(401.95f, 2.34f, 179.82f), SafeSpot = new(377.5f, 2.54f, 157), OttoLands = new(380.5f, 2.55f, 159), SignLands = new(383, 2.55f, 160);
+        public static readonly (Vector3 at, float yaw)[] ChurchC4 = { (new(405.86f, 3.69f, 178.41f), 52.6f), (new(399.78f, 3.81f, 186.35f), 52.6f), (new(393.09f, 3.75f, 195.09f), 52.6f), (new(384.6f, 3.97f, 208), 128), (new(397.5f, 4.09f, 219.6f), 142) };
+        // The neighbour on the street side of Building 019: it tips over its foot, across all of 5th Street
+        public static readonly Vector3 Tipper = new(432.41f, 12.07f, 157.82f), TipperSize = new(16, 21, 43.6f), TipperRest = new(453.81f, 5.57f, 173.44f), TipperRestSize = new(37, 8, 43.6f), HingeA = new(413.1f, 2.24f, 170.7f), HingeB = new(438.8f, 1.87f, 135.5f);
+        public const float TipperYaw = 143.9f, TipsToward = 233.9f;
+        public static readonly Vector3 FenceA = new(395.2f, 2.06f, 156.6f), FenceB = new(419.5f, 1.8f, 124.5f);
+        // The three blockades on the way round, each in the middle of its road
+        public static readonly Vector3[] Debris = { Beside(new(494.45f, 3.83f, 311.21f), 52.4f, -3.75f), Beside(new(693.29f, 7.79f, 464.78f), 52.1f, -4.75f), Beside(new(921.25f, 6.74f, 433.19f), 142.7f, -2.75f) };
+        public static readonly Vector3 MercyDoor = new(1108.32f, 5.1f, 167.71f), MercyStop = new(1118, 5.06f, 175);
+        public const float MercyDoorYaw = 52.6f;
 
         // The data center stands on the open ground behind the casino (the far side from its entrances), its door to the west
         public static readonly Vector3 DataCentre = new(-657, -.05f, 376), DataDoor = new(-679.6f, 0, 384.4f), RallySpot = new(-680.8f, 0, 377.5f), DataJeep = new(-676, 0, 353);
         public const float DataYaw = 0;                                           // the cars by the door face north
-        // The Flock camera on its pole, beside the way down from the course
-        public static Vector3 CameraPole => OnCourse(-3.6f, 21);
 
         public static readonly Vector3 HillPin = new(1390, 0, -1380), Clarion = new(-601, 5.1788f, -3925);
         public const float ClarionReach = 450;

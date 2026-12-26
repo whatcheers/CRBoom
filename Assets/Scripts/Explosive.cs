@@ -101,6 +101,7 @@ namespace AlliantTower
         internal static void Effects(Vector3 center, float radius)
         {
             CedarRally.MatchOverview.Note(center);
+            CedarRally.FlockCameras.Blast(center, radius, 14);                    // a client only hears of a blast here
             if (DustEmitter.Instance) DustEmitter.Instance.Explosion(center, radius);
             if (CameraShake.Instance) CameraShake.Instance.Shake(.9f, center);
             if (GameAudio.Instance) GameAudio.Instance.Explosion(center);

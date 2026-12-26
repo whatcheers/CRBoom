@@ -14,7 +14,6 @@ namespace CedarRally
         readonly Dictionary<ulong, float> lastTravel = new();
         string notice;
         float until;
-        GUIStyle label;
         readonly HashSet<ulong> present = new();
         readonly List<ulong> departed = new();
         static string NameOf(ulong id) => id == 0 ? "Host" : $"Player {id + 1}";
@@ -96,16 +95,7 @@ namespace CedarRally
             net.CustomMessagingManager.SendNamedMessage(Channel, sender, writer);
         }
 
-        void Tag(Rect rect, string text, Color color)
-        {
-            label ??= new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = 12, fontStyle = FontStyle.Bold };
-            Color old = GUI.color;
-            GUI.color = new Color(.035f, .055f, .08f, .88f);
-            GUI.DrawTexture(rect, Texture2D.whiteTexture);
-            GUI.color = old;
-            label.normal.textColor = color;
-            GUI.Label(rect, text, label);
-        }
+        static void Tag(Rect at, string text, Color color) => Ui.Over(at, text, Ui.Small, color, TextAnchor.MiddleCenter, false);
 
         public static void Map(Rect area, Rect world, bool names)
         {
@@ -123,7 +113,7 @@ namespace CedarRally
                 GUI.color = Tint(p.PlayerId);
                 GUI.DrawTexture(new Rect(x-3,y-3,6,6), Texture2D.whiteTexture);
                 GUI.color = old;
-                if (names) active.Tag(new Rect(Mathf.Clamp(x-39,area.x,area.xMax-78),Mathf.Clamp(y-24,area.y,area.yMax-18),78,18),NameOf(p.PlayerId),Tint(p.PlayerId));
+                if (names) Tag(new Rect(Mathf.Clamp(x-39,area.x,area.xMax-78),Mathf.Clamp(y-24,area.y,area.yMax-18),78,18),NameOf(p.PlayerId),Tint(p.PlayerId));
             }
         }
 
@@ -132,22 +122,21 @@ namespace CedarRally
             if (!active || !active.net || !active.net.IsConnectedClient || !camera || Event.current.type != EventType.Repaint) return;
             var manager = active.net;
             ulong ping = manager.IsServer ? 0 : manager.NetworkConfig.NetworkTransport.GetCurrentRtt(NetworkManager.ServerClientId);
-            string status = manager.IsServer ? "HOST" : ping > 180 ? $"HIGH PING  {ping} ms" : $"{ping} ms";
-            active.Tag(new Rect(w-194,220,180,22), $"{PlayerRegistry.PlayersById.Count} PLAYERS    {status}", ping > 180 ? Color.yellow : Color.white);
-            if (Time.unscaledTime < active.until) active.Tag(new Rect(w/2-130,85,260,24),active.notice,Color.white);
+            if (ping > 180) Ui.Over(new Rect(w - 328, h - 36, 300, 24), $"Slow connection  {ping} ms", Ui.Small, Ui.Red, TextAnchor.MiddleRight);
+            if (Time.unscaledTime < active.until) Tag(new Rect(w / 2 - 200, 120, 400, 28), active.notice, Ui.Cream);
             int row = 0;
             foreach (var p in PlayerRegistry.ConnectedPlayers)
             {
                 if (!p || p.IsLocal) continue;
                 var at = Location(p);
                 var color = Tint(p.PlayerId);
-                string text = NameOf(p.PlayerId) + "   " + Activity(p);
+                string text = NameOf(p.PlayerId);
                 if (Input.GetKey(KeyCode.F2))
-                    active.Tag(new Rect(w-234,246 + 23 * row++,220,21), $"{text}   {at.x:F0}, {at.z:F0}",color);
+                    Ui.Over(new Rect(w - 428, 190 + 27 * row++, 400, 26), $"{text}   {Activity(p)}", Ui.Small, color, TextAnchor.MiddleRight, false);
                 if ((camera.transform.position - at).sqrMagnitude > 22500) continue;
                 var point = camera.WorldToViewportPoint(at + Vector3.up * 2.25f);
                 if (point.z <= 0 || point.x < 0 || point.x > 1 || point.y < 0 || point.y > 1) continue;
-                active.Tag(new Rect(point.x*w-76,(1-point.y)*h-20,152,20),text,color);
+                Tag(new Rect(point.x*w-76,(1-point.y)*h-20,152,20),text,color);
             }
         }
     }
