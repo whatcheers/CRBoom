@@ -73,10 +73,15 @@ namespace CedarRally
         public Legs Now { get; set; }
         /// <summary>Where his hands are, in the world. Left first; null leaves them alone.</summary>
         public Func<(Vector3 left, Vector3 right)> Hands { get; set; }
+        /// <summary>Standing feet-to-grip height with arms nearly extended overhead.</summary>
+        public float ReachHeight { get; private set; } = 1.79f;
+        /// <summary>When true, pulls wrists slightly below the bar center and curls fingers around transform.right.</summary>
+        public bool GripBar { get; set; }
 
         PlayerWalk walk;
         Transform hips;
         readonly Transform[] arm = new Transform[2], elbow = new Transform[2], hand = new Transform[2], thigh = new Transform[2], shin = new Transform[2], foot = new Transform[2];
+        readonly Transform[,,] fingers = new Transform[2, 5, 3];
         Transform[] joints;
         Quaternion[] rest;
         Vector3 origin;
@@ -103,6 +108,27 @@ namespace CedarRally
                 thigh[i] = rig.GetBoneTransform(left ? HumanBodyBones.LeftUpperLeg : HumanBodyBones.RightUpperLeg);
                 shin[i] = rig.GetBoneTransform(left ? HumanBodyBones.LeftLowerLeg : HumanBodyBones.RightLowerLeg);
                 foot[i] = rig.GetBoneTransform(left ? HumanBodyBones.LeftFoot : HumanBodyBones.RightFoot);
+                fingers[i, 0, 0] = rig.GetBoneTransform(left ? HumanBodyBones.LeftIndexProximal : HumanBodyBones.RightIndexProximal);
+                fingers[i, 0, 1] = rig.GetBoneTransform(left ? HumanBodyBones.LeftIndexIntermediate : HumanBodyBones.RightIndexIntermediate);
+                fingers[i, 0, 2] = rig.GetBoneTransform(left ? HumanBodyBones.LeftIndexDistal : HumanBodyBones.RightIndexDistal);
+                fingers[i, 1, 0] = rig.GetBoneTransform(left ? HumanBodyBones.LeftMiddleProximal : HumanBodyBones.RightMiddleProximal);
+                fingers[i, 1, 1] = rig.GetBoneTransform(left ? HumanBodyBones.LeftMiddleIntermediate : HumanBodyBones.RightMiddleIntermediate);
+                fingers[i, 1, 2] = rig.GetBoneTransform(left ? HumanBodyBones.LeftMiddleDistal : HumanBodyBones.RightMiddleDistal);
+                fingers[i, 2, 0] = rig.GetBoneTransform(left ? HumanBodyBones.LeftRingProximal : HumanBodyBones.RightRingProximal);
+                fingers[i, 2, 1] = rig.GetBoneTransform(left ? HumanBodyBones.LeftRingIntermediate : HumanBodyBones.RightRingIntermediate);
+                fingers[i, 2, 2] = rig.GetBoneTransform(left ? HumanBodyBones.LeftRingDistal : HumanBodyBones.RightRingDistal);
+                fingers[i, 3, 0] = rig.GetBoneTransform(left ? HumanBodyBones.LeftLittleProximal : HumanBodyBones.RightLittleProximal);
+                fingers[i, 3, 1] = rig.GetBoneTransform(left ? HumanBodyBones.LeftLittleIntermediate : HumanBodyBones.RightLittleIntermediate);
+                fingers[i, 3, 2] = rig.GetBoneTransform(left ? HumanBodyBones.LeftLittleDistal : HumanBodyBones.RightLittleDistal);
+                fingers[i, 4, 0] = rig.GetBoneTransform(left ? HumanBodyBones.LeftThumbProximal : HumanBodyBones.RightThumbProximal);
+                fingers[i, 4, 1] = rig.GetBoneTransform(left ? HumanBodyBones.LeftThumbIntermediate : HumanBodyBones.RightThumbIntermediate);
+                fingers[i, 4, 2] = rig.GetBoneTransform(left ? HumanBodyBones.LeftThumbDistal : HumanBodyBones.RightThumbDistal);
+            }
+            if (arm[0] && elbow[0] && hand[0])
+            {
+                float upper = Vector3.Distance(arm[0].position, elbow[0].position);
+                float lower = Vector3.Distance(elbow[0].position, hand[0].position);
+                ReachHeight = (arm[0].position.y - transform.position.y) + (upper + lower) * .97f + .045f;
             }
         }
 
@@ -148,18 +174,43 @@ namespace CedarRally
             if (bone && next) bone.rotation = Quaternion.FromToRotation(next.position - bone.position, way) * bone.rotation;
         }
 
-        // The elbow goes down and a little out
+        // The elbow goes down and a little out (slightly forward when reaching overhead)
         void Reach(int i, Vector3 to)
         {
             if (!arm[i] || !elbow[i] || !hand[i]) return;
-            Vector3 from = arm[i].position, way = to - from;
+            Vector3 from = arm[i].position;
+            if (GripBar)
+            {
+                Vector3 toBar = to - from;
+                if (toBar.sqrMagnitude > 1e-4f) to -= toBar.normalized * .038f;
+            }
+            Vector3 way = to - from;
             float a = Vector3.Distance(from, elbow[i].position), b = Vector3.Distance(elbow[i].position, hand[i].position);
             float d = Mathf.Clamp(way.magnitude, Mathf.Abs(a - b) + .01f, a + b - .005f);
             way.Normalize();
             float cos = Mathf.Clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1);
-            Vector3 bend = Vector3.ProjectOnPlane(-transform.up + transform.right * (i == 0 ? -.5f : .5f), way).normalized;
+            Vector3 hint = -transform.up + transform.right * (i == 0 ? -.5f : .5f);
+            if (Vector3.Dot(way, transform.up) > .3f) hint += transform.forward * .35f;
+            Vector3 bend = Vector3.ProjectOnPlane(hint, way);
+            bend = bend.sqrMagnitude > 1e-4f ? bend.normalized : transform.forward;
             Turn(arm[i], elbow[i], way * cos + bend * Mathf.Sqrt(1 - cos * cos));
             Turn(elbow[i], hand[i], from + way * d - elbow[i].position);
+            if (GripBar) CurlFingers(i);
+        }
+
+        // Curl fingers around the handlebar axis (world transform.right) so FBX bone roll never twists them backward
+        void CurlFingers(int i)
+        {
+            Vector3 axis = transform.right;
+            float[] curls = { -45f, -62f, -45f };
+            for (int f = 0; f < 4; f++)
+                for (int j = 0; j < 3; j++)
+                    if (fingers[i, f, j])
+                        fingers[i, f, j].rotation = Quaternion.AngleAxis(curls[j], axis) * fingers[i, f, j].rotation;
+            float[] thumbCurls = { 28f, 38f, 24f };
+            for (int j = 0; j < 3; j++)
+                if (fingers[i, 4, j])
+                    fingers[i, 4, j].rotation = Quaternion.AngleAxis(thumbCurls[j], axis) * fingers[i, 4, j].rotation;
         }
     }
 

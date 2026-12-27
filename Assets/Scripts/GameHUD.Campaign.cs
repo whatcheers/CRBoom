@@ -21,6 +21,13 @@ namespace AlliantTower
             if (Campaign.Accomplished) { DrawAccomplished(sw, sh); return; }
             bool story = DrawStory(sw, sh);                                        // cutscenes talk too
             if (Campaign.Watching) return;
+            if (Campaign.Skippable)
+            {
+                const string Skip = "ENTER  Skip drive";
+                float w = Ui.LineWidth(Skip, 23, false);
+                Ui.Sign(new Rect(sw - w - 40 - MapEdge, MapEdge, w + 40, 46));
+                Ui.Line(sw - w - 20 - MapEdge, MapEdge + 23, Skip, 23, Ui.Navy, false);
+            }
 
             bool brief = now < Campaign.BriefUntil && Campaign.Title != null;
             if (Campaign.Objective != shownAim) { shownAim = Campaign.Objective; shownDetail = Campaign.Detail; aimUntil = now + AimFor; }

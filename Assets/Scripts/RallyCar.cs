@@ -181,11 +181,12 @@ namespace CedarRally
             All.Remove(this);
             if (cabMesh) Destroy(cabMesh);
             if (cabGlass) Destroy(cabGlass);
+            if (cabInterior) Destroy(cabInterior);
         }
 
         Vector3? driverHip;
         Mesh cabMesh;
-        Material cabGlass;
+        Material cabGlass, cabInterior;
         internal Vector3 DriverHip => driverHip ??= PrepareCab();
 
         float? roofOverSeat;
@@ -343,6 +344,19 @@ namespace CedarRally
                 }
             }
             cabMesh = Instantiate(source);
+            var liner = new System.Collections.Generic.List<int>();
+            var innerVert = new System.Collections.Generic.Dictionary<int, int>();
+            int InnerCopy(int idx)
+            {
+                if (innerVert.TryGetValue(idx, out int cached)) return cached;
+                at.Add(at[idx] - normals[idx] * .012f);
+                normals.Add(-normals[idx]);
+                uvs.Add(uvs[idx]);
+                if (bent) tangents.Add(tangents[idx]);
+                int madeIdx = at.Count - 1;
+                innerVert[idx] = madeIdx;
+                return madeIdx;
+            }
             var made = new System.Collections.Generic.List<int>[source.subMeshCount];
             for (int slot = 0; slot < source.subMeshCount; ++slot)
             {
@@ -363,7 +377,13 @@ namespace CedarRally
                             if (low.x < to.x && high.x > from.x && low.y < to.y && high.y > from.y) { over = pane; break; }
                         }
                     }
-                    if (over == null) { solid.Add(tris[i]); solid.Add(tris[i + 1]); solid.Add(tris[i + 2]); continue; }
+                    if (over == null)
+                    {
+                        solid.Add(tris[i]); solid.Add(tris[i + 1]); solid.Add(tris[i + 2]);
+                        int ia = InnerCopy(tris[i]), ib = InnerCopy(tris[i + 1]), ic = InnerCopy(tris[i + 2]);
+                        liner.Add(ic); liner.Add(ib); liner.Add(ia);
+                        continue;
+                    }
                     // What lies outside each side of the outline stays body; what is left over is glass
                     float turn = 0;
                     for (int k = 0; k < over.Length; k++) { Vector2 q = over[k], r = over[(k + 1) % over.Length]; turn += q.x * r.y - r.x * q.y; }
@@ -389,21 +409,61 @@ namespace CedarRally
                     Fill(shape, panes);
                 }
             }
+            if (!cabInterior)
+            {
+                var std = Shader.Find("Standard");
+                cabInterior = new Material(std ? std : cabGlass.shader) { color = new Color(.08f, .085f, .095f) };
+                if (cabInterior.HasProperty("_Glossiness")) cabInterior.SetFloat("_Glossiness", .15f);
+                if (cabInterior.HasProperty("_Metallic")) cabInterior.SetFloat("_Metallic", .05f);
+            }
             if (at.Count > 65000) cabMesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
             cabMesh.Clear();
             cabMesh.SetVertices(at);
             cabMesh.SetNormals(normals);
             if (bent) cabMesh.SetTangents(tangents);
             cabMesh.SetUVs(0, uvs);
-            cabMesh.subMeshCount = source.subMeshCount + 1;
+            cabMesh.subMeshCount = source.subMeshCount + 2;
             for (int slot = 0; slot < source.subMeshCount; slot++) cabMesh.SetTriangles(made[slot], slot, false);
             cabMesh.SetTriangles(panes, source.subMeshCount, false);
+            cabMesh.SetTriangles(liner, source.subMeshCount + 1, false);
             cabMesh.RecalculateBounds();
             var mats = part.sharedMaterials;
             System.Array.Resize(ref mats, cabMesh.subMeshCount);
             mats[source.subMeshCount] = cabGlass;
+            mats[source.subMeshCount + 1] = cabInterior;
             filter.sharedMesh = cabMesh;
             part.sharedMaterials = mats;
+            BuildRallyCabin(model);
+        }
+
+        // Opaque floorpan, bulkheads, console, and bucket seats so clear windows never show the road underneath
+        void BuildRallyCabin(Transform model)
+        {
+            if (model.Find("CabinInterior")) return;
+            var root = new GameObject("CabinInterior").transform;
+            root.SetParent(model, false);
+            void Slab(string name, Vector3 pos, Vector3 scale, Quaternion rot = default)
+            {
+                var g = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                g.name = name;
+                Destroy(g.GetComponent<Collider>());
+                g.transform.SetParent(root, false);
+                g.transform.localPosition = pos;
+                g.transform.localRotation = rot == default ? Quaternion.identity : rot;
+                g.transform.localScale = scale;
+                var mr = g.GetComponent<MeshRenderer>();
+                mr.sharedMaterial = cabInterior;
+                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+            Slab("Floorpan", new Vector3(0, .28f, -.15f), new Vector3(1.32f, .06f, 2.15f));
+            Slab("FirewallDash", new Vector3(0, .68f, .64f), new Vector3(1.30f, .48f, .38f));
+            Slab("RearBulkhead", new Vector3(0, .72f, -1.08f), new Vector3(1.28f, .54f, .44f));
+            Slab("CenterTunnel", new Vector3(0, .44f, -.10f), new Vector3(.20f, .30f, 1.45f));
+            foreach (float x in new[] { -.36f, .36f })
+            {
+                Slab(x < 0 ? "SeatCushion_L" : "SeatCushion_R", new Vector3(x, .42f, -.22f), new Vector3(.44f, .12f, .46f));
+                Slab(x < 0 ? "SeatBack_L" : "SeatBack_R", new Vector3(x, .76f, -.46f), new Vector3(.44f, .62f, .10f), Quaternion.Euler(-12f, 0, 0));
+            }
         }
 
         void Start()

@@ -10,7 +10,7 @@ namespace CedarRally
     public partial class Campaign
     {
         const float PropTower = 11.74f, PropDeck = 10.08f, HookAhead = .9f;       // m, as the tower is modelled: its hook, its deck, and how far in front of its middle the hook is
-        const float HangsBelow = 2.62f, Sag = 1;                                  // m from the cable to his feet; m in the middle of the cable
+        const float GripOffsetY = .575f - .028f, Sag = 1;                         // m from cable to grip bar center; m in the middle of the cable
         const float LineSpeed = 38, SpeedsUp = 5.5f, Brakes = 5;                  // m/s; m/s^2; m/s^2
         const float CutFor = .8f, LookFor = 25;                                   // s on E; s he gets to find the camera
 
@@ -69,7 +69,7 @@ namespace CedarRally
                 bool afoot = you.Now == Player.State.OnFoot && !you.Dead;
                 bool atFoot = afoot && Flat(you.Position - foot).magnitude < 2.2f && you.Position.y < foot.y + 3;
                 bool atHook = afoot && Off(tower.position) < 2.4f && you.Position.y > deck.y - 1;
-                Aim(StoryTalk.Aim("ribbon_leave"), atFoot ? "Hold W + Space to climb" : atHook ? "E  Hang on" : null);
+                Aim(StoryTalk.Aim("ribbon_leave"), atFoot ? "Hold W + Space to climb" : atHook ? "Hold E  Hang on" : null);
                 if (atHook && Use(you)) yield return ZipDown(trolley, deck.y);
             }
             Route = null;
@@ -181,14 +181,19 @@ namespace CedarRally
             var turn = Quaternion.LookRotation(CableEnd - CableTop);
             var upright = Quaternion.Euler(0, turn.eulerAngles.y, 0);
             body.Now = FinaleBody.Legs.Hang;
-            body.Hands = () => (trolley.position + upright * new Vector3(-.21f, .03f, 0), trolley.position + upright * new Vector3(.21f, .03f, 0));
+            float hang = body.ReachHeight > .5f ? body.ReachHeight : 1.79f;
+            body.GripBar = true;
+            body.Hands = () => (trolley.position + upright * new Vector3(-.21f, .028f, 0), trolley.position + upright * new Vector3(.21f, .028f, 0));
             you.GetComponent<PlayerCamera>().Face(upright.eulerAngles.y);
             var hum = StoryStage.Loop(trolley.gameObject, "zipline-loop", 0, 20);
             float whole = Vector3.Distance(CableTop, CableEnd), end = whole - 1.6f, s = 0, v = 0;
             Vector3 from = at.position;
             float lift = 0;
+            bool released = false;
             for (float t = 0; s < end - .05f && t < 180 && Holding; t += Time.deltaTime)
             {
+                if (t > .25f && !GameMenu.Open && !GameHUD.BlocksGameplay && !Use(you)) { released = true; break; }
+                Aim(StoryTalk.Aim("ribbon_leave"), "Hold E to hang on");
                 float dt = Mathf.Min(Time.deltaTime, .1f);
                 v = Mathf.Min(Mathf.Min(v + SpeedsUp * dt, LineSpeed), Mathf.Sqrt(2 * Brakes * Mathf.Max(0, end - s)) + .4f);
                 if (t < .7f) v = 0;                                               // takes hold first
@@ -197,19 +202,33 @@ namespace CedarRally
                 float swing = Mathf.Sin(t * 1.7f) * 2.5f;
                 trolley.SetPositionAndRotation(hook - Vector3.up * .575f, upright * Quaternion.Euler(0, 180, 0));
                 lift = Mathf.SmoothStep(0, 1, (s - .7f) / 2.6f);                  // off the edge of the deck, then his weight comes on
-                Vector3 feet = hook - Vector3.up * HangsBelow;
+                Quaternion bodyRot = upright * Quaternion.Euler(-v * .25f, 0, swing);
+                Vector3 bar = hook - Vector3.up * GripOffsetY;
+                Vector3 feet = bar - bodyRot * (Vector3.up * hang);
                 feet.y = Mathf.Lerp(Mathf.Max(deck + .05f, feet.y), feet.y, lift);
-                at.SetPositionAndRotation(Vector3.Lerp(from, feet, t / .6f), upright * Quaternion.Euler(-v * .25f, 0, swing));
+                at.SetPositionAndRotation(Vector3.Lerp(from, feet, Mathf.Clamp01(t / .5f)), bodyRot);
                 if (hum) { hum.volume = Mathf.Clamp01(v / LineSpeed) * .7f; hum.pitch = .6f + .55f * v / LineSpeed; }
                 yield return null;
             }
             if (hum) hum.Stop();
+            if (released)
+            {
+                Vector3 seg = OnCable(Mathf.Min(1f, (s + 1f) / whole)) - OnCable(s / whole);
+                Vector3 dropVel = seg.sqrMagnitude > 1e-6f ? seg.normalized * Mathf.Min(v, 18f) : Vector3.zero;
+                at.rotation = upright;
+                LetGo();
+                you.GetComponent<PlayerWalk>().Place(at.position, dropVel);
+                trolley.SetPositionAndRotation(OnCable(0) - Vector3.up * .575f, Quaternion.Euler(0, TowerYaw, 0));
+                Aim(StoryTalk.Aim("ribbon_leave"));
+                yield break;
+            }
             bool still = Holding;
             if (still)
             {
                 StoryStage.Sound("zipline-stop", trolley.position);
                 Vector3 high = at.position, low = Places.Floor(Landing).y > Landing.y - 1 ? Places.Floor(Landing) : Landing;
                 low = new Vector3(high.x, low.y + .06f, high.z);
+                body.GripBar = false;
                 body.Hands = null;
                 for (float t = 0; t < 1 && Holding; t += Time.deltaTime / .9f)
                 {

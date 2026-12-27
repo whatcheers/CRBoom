@@ -52,6 +52,9 @@ namespace CedarRally
         public static bool Accomplished { get; private set; }
         /// <summary>When they came up, in unscaled seconds.</summary>
         internal static float AccomplishedAt { get; private set; }
+        /// <summary>True while the player can press Enter to skip the Mayor's drive.</summary>
+        public static bool Skippable { get; private set; }
+        internal static bool SkipDriveRequest;
 
         internal static bool GunOpen => !Active || Now == Mission.Demonstration && me.gunReady && !CamBotRaid.Active;
         internal static bool GunAllows(Vector3 at) => !Active || Flat(at - Places.Clarion).magnitude < Places.ClarionReach;
@@ -63,6 +66,7 @@ namespace CedarRally
             CamBotRaid.StoryWay = null;
             Unseen(false);
             Accomplished = gunReady = touring = toured = mayorThere = ownWay = false;
+            Skippable = SkipDriveRequest = false;
             treeSafe = false;
             seasonsTree = null;
             treePieces = 0;
@@ -386,6 +390,15 @@ namespace CedarRally
             drive.Drift = (Roundabout, RoundLaps + 2.6f, 32, LapSpeed);
             drive.SpinStop = (15, -156);                                          // she comes in the wrong way round for the curb
             drive.Rally = true;
+            Vector3 toRound = Flat(Roundabout - you.Position);
+            if (toRound.sqrMagnitude < .01f) toRound = Vector3.right;
+            toRound.Normalize();
+            Vector3 side = Vector3.Cross(Vector3.up, toRound);
+            you.transform.rotation = Quaternion.Euler(0, Quaternion.LookRotation(toRound).eulerAngles.y, 0);
+            you.GetComponent<PlayerWalk>()?.PoseStanding();
+            var anim = you.GetComponent<Animator>();
+            Transform headBone = anim ? anim.GetBoneTransform(HumanBodyBones.Head) : null;
+            Vector3 Head() => headBone ? headBone.position + Vector3.up * .06f : you.Position + Vector3.up * 1.56f;
             Vector3 last = way[0];
             Vector3 Car() => car ? last = car.transform.position + Vector3.up * .8f : last;
             Vector3 goes = Vector3.right;                                         // which way she goes, for the view from behind
@@ -394,20 +407,27 @@ namespace CedarRally
             yield return Black(false);
             drive.Honk();
             int first = way.FindIndex(p => Flat(p - Roundabout).magnitude < RoundLaps + .7f);
-            float lap = 2 * Mathf.PI * RoundLaps, t = 0, began = first < 1 ? 0 : Length(way.Take(first + 1).ToList());   // m along where the laps begin
+            float lap = 2 * Mathf.PI * RoundLaps, t = 0, began = first < 1 ? 0 : Length(way.Take(first + 1).ToList()), reactStart = 0;   // m along where the laps begin
             int shot = 0;
             for (; t < ArrivesWithin && car && !drive.Arrived && !drive.Stuck; t += Time.deltaTime)
             {
                 float laps = (drive.Gone - began) / lap;
-                int now = laps < .12f ? 0 : laps < 1.1f ? 1 : laps < 2.9f ? 2 : 3;   // the last one: she comes towards him and spins
+                int now = laps < .12f ? 0 : laps < 1.1f ? 1 : laps < 1.5f ? 2 : laps < 1.85f ? 3 : laps < 2.25f ? 4 : laps < 2.9f ? 5 : 6;
                 if (now != shot)
                 {
                     shot = now;
                     if (shot == 1) Shot(Places.Floor(Roundabout) + new Vector3(-5, 8, -5), Car, 50);          // from the middle of it
-                    else if (shot == 2) Shot(() => Car() - Goes() * 7.5f + Vector3.up * 1.6f, () => Car() + Goes() * 3, 60);
-                    else Shot(Places.Floor(new Vector3(1134, 6, 150)) + Vector3.up * 1.6f, Car, 34);   // and beside the way in
-                    drive.Honk();
+                    else if (shot == 2 || shot == 5) Shot(() => Car() - Goes() * 7.5f + Vector3.up * 1.6f, () => Car() + Goes() * 3, 60);
+                    else if (shot == 3)
+                    {
+                        reactStart = t;
+                        Shot(() => Head() + toRound * 6.5f + side * .9f + Vector3.up * .35f, Head, 46);       // fast cut back to him watching
+                    }
+                    else if (shot == 4) Shot(() => Head() + you.transform.forward * 1.15f + Vector3.up * .02f, () => Head() + Vector3.up * .02f, 26);   // deadpan face close-up
+                    else Shot(Places.Floor(new Vector3(1134, 6, 150)) + Vector3.up * 1.6f, Car, 34);          // and beside the way in
+                    if (shot != 3 && shot != 4) drive.Honk();
                 }
+                if (shot == 3 && view) view.Fov = Mathf.Lerp(46f, 22f, Mathf.SmoothStep(0, 1, (t - reactStart) / .45f));
                 yield return null;
             }
             if (!car) { Cut(); Immune = wasImmune; yield break; }
@@ -516,14 +536,37 @@ namespace CedarRally
             float whole = Length(route);
             ride = Her(car, way);
             Aim("Ride to Mount Trashmore");
-            StartCoroutine(Why());
+            Coroutine whyRoutine = StartCoroutine(Why());
+            Coroutine tourRoutine = null;
+            Skippable = true;
+            SkipDriveRequest = false;
             for (float t = 0; ride && t < RideAtMost; t += Time.deltaTime)
             {
                 yield return null;
+                if ((t > .5f && !GameMenu.Open && Input.GetKeyDown(KeyCode.Return)) || SkipDriveRequest)
+                {
+                    SkipDriveRequest = false;
+                    Skippable = false;
+                    if (whyRoutine != null) StopCoroutine(whyRoutine);
+                    if (tourRoutine != null) StopCoroutine(tourRoutine);
+                    StoryTalk.Hush();
+                    yield return Black(true);
+                    if (cyclist) { Destroy(cyclist.gameObject); cyclist = null; }
+                    if (ride) { ride.Release(); ride = null; }
+                    if (car)
+                    {
+                        CampaignCars.Put(car, HillCar, HillCarYaw);
+                        ride = StoryDrive.Along(car, new List<Vector3> { car.transform.position, car.transform.position + car.transform.forward }, 0);
+                        ride.Stop();
+                        if (!you.IsPassenger || you.Car != car) you.BoardPassenger(car);
+                    }
+                    touring = toured = true;
+                    yield break;
+                }
                 if (!car || !ride || AtEnd(car, way)) break;
                 if (you.Dead) continue;
                 if (you.Car != car) you.BoardPassenger(car);                      // whatever threw him out
-                if (!touring && whole - (1 - ride.Progress) * Length(way) >= HillSeen) StartCoroutine(Tour());
+                if (!touring && whole - (1 - ride.Progress) * Length(way) >= HillSeen) tourRoutine = StartCoroutine(Tour());
                 if (!ride.Stuck) continue;
                 Debug.Log($"CAMPAIGN the Mayor was stuck at {car.transform.position}");
                 if (way.Count - ride.WaypointIndex < 6) break;
@@ -532,8 +575,9 @@ namespace CedarRally
                 SetOn(car, way, 4);
                 ride = Her(car, way);
             }
+            Skippable = false;
             if (ride) ride.Stop();
-            if (!touring) StartCoroutine(Tour());
+            if (!touring) tourRoutine = StartCoroutine(Tour());
             yield return Until(() => toured, 120);                                // she finishes what she was saying
         }
 
