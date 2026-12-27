@@ -18,6 +18,12 @@ namespace AlliantTower.EditorTools
         static void BuildWindows(string exe)
         {
             if (!Application.isBatchMode && !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+            if (!Resources.Load<GameObject>("Weapons/Charge"))
+            {
+                CedarRally.EditorTools.WeaponSetup.BuildCharge();
+                if (!Resources.Load<GameObject>("Weapons/Charge"))
+                    throw new UnityEditor.Build.BuildFailedException("Missing Weapons/Charge after C4 setup");
+            }
             ReducedSceneBuilder.Generate();
             bool ok = RealWindows.Build(exe, sourceScene: ReducedSceneBuilder.ScenePath);
             if (Application.isBatchMode) EditorApplication.Exit(ok ? 0 : 1);

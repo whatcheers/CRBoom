@@ -444,13 +444,11 @@ namespace CedarRally
                     GameAudio.Instance.Play(GameAudio.Clip("rocket-launch"), p.at, 1, 1, 25);
                 return shot.transform;
             }
-            bool charge = p.action == Op.Charge;
-            var obj = GameObject.CreatePrimitive(charge ? PrimitiveType.Cube : PrimitiveType.Sphere);
+            if (p.action == Op.Charge) return ChargePlacer.Body(p.at, p.rotation).transform;
+            var obj = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             obj.GetComponent<Collider>().enabled = false;
-            obj.transform.localScale = charge ? new Vector3(.9f,.9f,.4f) : new Vector3(.32f,.32f,.85f);
-            if (charge && ChargePlacer.Instance)
-                obj.GetComponent<Renderer>().sharedMaterial = ChargePlacer.Instance.chargeMaterial;
-            if (!charge && Player.Instance.Gun) Player.Instance.Gun.Recoil();
+            obj.transform.localScale = new Vector3(.32f,.32f,.85f);
+            if (Player.Instance.Gun) Player.Instance.Gun.Recoil();
             return obj.transform;
         }
     }

@@ -24,4 +24,5 @@ Thumbs.db
 # Made again by every game build, about 600 MB
 /Assets/Generated/Rooms/
 /Assets/Generated/Rooms.meta
-/Release/CRBoom-Setup.exe
+/Release/*.exe
+/Release/*.sha256

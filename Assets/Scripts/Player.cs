@@ -158,6 +158,7 @@ namespace CedarRally
             if (!Loadout) Loadout = gameObject.AddComponent<Weapons>();
             if (IsLocal) Gun = SummitGun.Install(this);
             cars = FindObjectsByType<RallyCar>();
+            if (IsLocal && cars.Length > 0) StartCoroutine(AudiE2.FreePlay(this));
             if (IsLocal)
             {
                 // Scene cars default to occupied for standalone driving scenes.

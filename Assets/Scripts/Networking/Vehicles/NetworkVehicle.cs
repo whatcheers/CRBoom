@@ -123,6 +123,7 @@ namespace CedarRally
                 ScriptedInput = _ => new VehicleCommand { Gear = -1, Clutch = 1, Throttle = .85f };
             slots.Clear();
             var sceneCars = FindObjectsByType<RallyCar>()
+                .Where(car => !car.TryGetComponent<AudiE2>(out _))
                 .OrderBy(car => car.name, StringComparer.Ordinal).ToArray();
             for (int i = 0; i < sceneCars.Length; i++)
             {

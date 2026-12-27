@@ -19,6 +19,7 @@ namespace CedarRally
         };
 
         const float EngineVolume = 0.58f;
+        const float FiringOrderCullDistance = 350f;
         const float SquealVolume = 0.30f, GravelVolume = 0.30f;
         const float SoftestBump = 1.5f, CrashThreshold = 7f, HardestBump = 15f;
 
@@ -46,6 +47,12 @@ namespace CedarRally
 
         RallyCar car;
         Rigidbody body;
+        FiringOrderVoice foVoice;
+        AudioListener cachedListener;
+        bool useFiringOrder;
+        bool foCulled;
+        bool legacyEngineReady;
+        static bool loggedLive;
 
         float smoothRpm;
         float smoothLoad;
@@ -71,14 +78,6 @@ namespace CedarRally
             car = GetComponent<RallyCar>();
             body = GetComponent<Rigidbody>();
 
-            for (int i = 0; i < LoopFiles.Length; i++)
-            {
-                string clipName = LoopFiles[i].name;
-                var s = StartLoop(GameAudio.Clip(clipName), clipName, 10f, out var lpf);
-                engine[i] = new LoopLayer { source = s, lpf = lpf };
-            }
-            for (int i = 0; i < engine.Length; i++) engineFallback[i] = ClosestEngineLayer(i);
-
             squeal = StartLoop(GameAudio.Clip("tyre-squeal"), "tyre-squeal", 10f, out squealLpf);
             gravel = StartLoop(GameAudio.Clip("tyre-gravel"), "tyre-gravel", 10f, out gravelLpf);
 
@@ -90,6 +89,53 @@ namespace CedarRally
 
             bumps = GameAudio.Clips("metal");
             crash = GameAudio.Clip("car-crash");
+
+            if (FiringOrderNative.Available)
+            {
+                AttachFiringOrder(FiringOrderNative.PresetSubaruGc8);
+                if (!loggedLive)
+                {
+                    loggedLive = true;
+                    Debug.Log("[CarAudio] Live FiringOrderUnity active; legacy engine WAVs not loaded.");
+                }
+            }
+            else
+            {
+                EnsureLegacyEngineLoops();
+            }
+        }
+
+        void EnsureLegacyEngineLoops()
+        {
+            if (legacyEngineReady || oneEngine) return;
+            legacyEngineReady = true;
+            for (int i = 0; i < LoopFiles.Length; i++)
+            {
+                string clipName = LoopFiles[i].name;
+                var s = StartLoop(GameAudio.Clip(clipName), clipName, 10f, out var lpf);
+                engine[i] = new LoopLayer { source = s, lpf = lpf };
+            }
+            for (int i = 0; i < engine.Length; i++) engineFallback[i] = ClosestEngineLayer(i);
+        }
+
+        void AttachFiringOrder(int presetId)
+        {
+            if (!foVoice)
+            {
+                var foGo = new GameObject("Sound FiringOrder");
+                foGo.transform.SetParent(transform, false);
+                GameAudio.Source(foGo);
+                foVoice = foGo.AddComponent<FiringOrderVoice>();
+            }
+            uint seed = unchecked((uint)GetEntityId().GetHashCode());
+            foVoice.SetPreset(presetId, seed);
+            useFiringOrder = foVoice.CurrentPreset >= 0;
+        }
+
+        void StopLegacyEngine()
+        {
+            foreach (var e in engine)
+                if (e.source && e.source.isPlaying) e.source.Stop();
         }
 
         int ClosestEngineLayer(int band)
@@ -107,7 +153,7 @@ namespace CedarRally
             return best;
         }
 
-        public enum EngineVoice : byte { RallyBoxer, StreetSedan, MuscleV8, TruckDiesel, ElectricEV }
+        public enum EngineVoice : byte { RallyBoxer, StreetSedan, MuscleV8, TruckDiesel, ElectricEV, TruckV8, OldJeep, AudiInlineFive }
 
         bool oneEngine;
         EngineVoice voice = EngineVoice.RallyBoxer;
@@ -117,7 +163,7 @@ namespace CedarRally
         float voiceRpmCeiling = 8000f;
         bool voiceTurboFx = true;
 
-        /// <summary>Configures engine sound character for promoted civilian vehicles while keeping RallyBoxer unchanged.</summary>
+        /// <summary>Configures engine sound character for promoted civilian and campaign vehicles while keeping RallyBoxer unchanged.</summary>
         public void ConfigureVoice(EngineVoice newVoice)
         {
             voice = newVoice;
@@ -125,14 +171,14 @@ namespace CedarRally
             {
                 case EngineVoice.StreetSedan:
                     voicePitchScale = 0.95f;
-                    voiceGainScale = 0.72f;
+                    voiceGainScale = 0.82f;
                     voiceLpfScale = 0.62f;
                     voiceRpmCeiling = 6500f;
                     voiceTurboFx = false;
                     break;
                 case EngineVoice.MuscleV8:
                     voicePitchScale = 0.72f;
-                    voiceGainScale = 1.05f;
+                    voiceGainScale = 1.04f;
                     voiceLpfScale = 0.85f;
                     voiceRpmCeiling = 7000f;
                     voiceTurboFx = false;
@@ -143,6 +189,25 @@ namespace CedarRally
                     voiceLpfScale = 0.55f;
                     voiceRpmCeiling = 4500f;
                     voiceTurboFx = false;
+                    break;
+                case EngineVoice.TruckV8:
+                    voicePitchScale = 0.70f;
+                    voiceGainScale = 0.98f;
+                    voiceLpfScale = 0.78f;
+                    voiceRpmCeiling = 5600f;
+                    voiceTurboFx = false;
+                    break;
+                case EngineVoice.OldJeep:
+                    voicePitchScale = 0.78f;
+                    voiceGainScale = 0.92f;
+                    voiceLpfScale = 0.70f;
+                    voiceRpmCeiling = 4600f;
+                    voiceTurboFx = false;
+                    break;
+                case EngineVoice.AudiInlineFive:
+                    voicePitchScale = voiceGainScale = voiceLpfScale = 1f;
+                    voiceRpmCeiling = 8000f;
+                    voiceTurboFx = false; // Firing Order supplies the flutter and bangs.
                     break;
                 case EngineVoice.ElectricEV:
                     voicePitchScale = 1.0f;
@@ -159,12 +224,37 @@ namespace CedarRally
                     voiceTurboFx = true;
                     break;
             }
+
+            if (FiringOrderNative.Available && !oneEngine)
+            {
+                int preset = FiringOrderNative.PresetForVoice(newVoice);
+                if (preset >= 0)
+                {
+                    AttachFiringOrder(preset);
+                    StopLegacyEngine();
+                    if (playing && !foCulled && foVoice) foVoice.SetPlaying(true);
+                }
+                else
+                {
+                    useFiringOrder = false;
+                    if (foVoice) foVoice.SetPlaying(false);
+                    EnsureLegacyEngineLoops();
+                }
+            }
+            else if (!oneEngine)
+            {
+                EnsureLegacyEngineLoops();
+            }
         }
 
         /// <summary>One recording for the whole range, for a car that is not a rally car.</summary>
         public void OneEngine(AudioClip clip)
         {
-            if (!clip || !engine[0].source) return;
+            if (!clip) return;
+            EnsureLegacyEngineLoops();
+            if (!engine[0].source) return;
+            useFiringOrder = false;
+            if (foVoice) foVoice.SetPlaying(false);
             for (int i = 1; i < engine.Length; i++)
             {
                 if (engine[i].source) Destroy(engine[i].source.gameObject);
@@ -210,8 +300,18 @@ namespace CedarRally
                     prevBoost = car.TurboBoost;
                     prevShiftPulse = car.ShiftCutPulse;
                     bumpStopEngaged = car.BumpStopImpact > 0.12f;
+                    foCulled = false;
                 }
-                foreach (var e in engine) Run(e.source);
+                if (useFiringOrder && foVoice)
+                {
+                    StopLegacyEngine();
+                    foVoice.SetPlaying(playing);
+                }
+                else
+                {
+                    if (foVoice) foVoice.SetPlaying(false);
+                    foreach (var e in engine) Run(e.source);
+                }
                 Run(squeal);
                 Run(gravel);
             }
@@ -234,6 +334,38 @@ namespace CedarRally
 
         void UpdateEngine(float dt, float smoothing)
         {
+            if (useFiringOrder && foVoice)
+            {
+                StopLegacyEngine();
+                bool far = false;
+                if (!car.playerControl)
+                {
+                    if (!cachedListener) cachedListener = FindAnyObjectByType<AudioListener>();
+                    Transform ears = cachedListener ? cachedListener.transform : (Camera.main ? Camera.main.transform : null);
+                    if (ears)
+                        far = (ears.position - transform.position).sqrMagnitude > FiringOrderCullDistance * FiringOrderCullDistance;
+                }
+                if (far != foCulled)
+                {
+                    foCulled = far;
+                    foVoice.SetPlaying(!far);
+                }
+                if (far)
+                {
+                    foVoice.SetState(Mathf.Max(smoothRpm, 500f), 0f, false, false, 0.04f, 0, 0.75f, 0f);
+                    return;
+                }
+
+                float foGain = Time.timeScale < 0.001f ? 0f : on * EngineVolume * voiceGainScale;
+                float rpm = Mathf.Max(smoothRpm, 500f);
+                float thr = Mathf.Clamp01(smoothLoad);
+                bool sparkCut = car.IsRevLimiting || car.ShiftCutPulse > 0.5f;
+                int mic = car.playerControl ? (car.CameraViewIndex == 3 ? 2 : (car.CameraViewIndex == 1 ? 1 : 0)) : 0;
+                float glide = Mathf.Clamp(dt * 1.5f, 0.015f, 0.06f);
+                foVoice.SetState(rpm, thr, sparkCut, car.occupied, glide, mic, 0.88f, foGain);
+                return;
+            }
+
             limiterAmount = Mathf.Lerp(limiterAmount, car.IsRevLimiting ? 1f : 0f, smoothing);
             limiterClock = Mathf.Repeat(limiterClock + dt * 18f, 1f);
             float limiterGain = 1f - limiterAmount * (0.12f + 0.12f * Mathf.Sin(limiterClock * 2f * Mathf.PI));
@@ -299,22 +431,35 @@ namespace CedarRally
 
         void UpdateOneShots()
         {
-            // Upshift exhaust pop when shifting at high RPM (rally engines only)
-            if (voiceTurboFx && car.ShiftCutPulse > 0.7f && prevShiftPulse <= 0.7f && smoothRpm > 4600f && Time.time >= nextPop)
+            if (useFiringOrder && foVoice)
             {
-                nextPop = Time.time + 0.25f;
-                oneShotSource.PlayOneShot(exhaustPopClip, on * 0.15f);
+                if (car.ShiftCutPulse > 0.7f && prevShiftPulse <= 0.7f && Time.time >= nextPop)
+                {
+                    nextPop = Time.time + 0.25f;
+                    foVoice.ShiftClick(8f);
+                }
+                prevShiftPulse = car.ShiftCutPulse;
+                prevBoost = car.TurboBoost;
             }
-            prevShiftPulse = car.ShiftCutPulse;
+            else
+            {
+                // Upshift exhaust pop when shifting at high RPM (rally engines only)
+                if (voiceTurboFx && car.ShiftCutPulse > 0.7f && prevShiftPulse <= 0.7f && smoothRpm > 4600f && Time.time >= nextPop)
+                {
+                    nextPop = Time.time + 0.25f;
+                    oneShotSource.PlayOneShot(exhaustPopClip, on * 0.15f);
+                }
+                prevShiftPulse = car.ShiftCutPulse;
 
-            // Subtle Subaru lift-off wastegate flutter when lifting from high boost (rally engines only)
-            float boost = car.TurboBoost;
-            if (voiceTurboFx && prevBoost > 0.50f && boost < prevBoost && car.throttle < 0.15f && Time.time >= nextFlutter)
-            {
-                nextFlutter = Time.time + 0.60f;
-                oneShotSource.PlayOneShot(flutterOneShotClip, on * Mathf.Lerp(0.07f, 0.16f, prevBoost));
+                // Subtle Subaru lift-off wastegate flutter when lifting from high boost (rally engines only)
+                float boost = car.TurboBoost;
+                if (voiceTurboFx && prevBoost > 0.50f && boost < prevBoost && car.throttle < 0.15f && Time.time >= nextFlutter)
+                {
+                    nextFlutter = Time.time + 0.60f;
+                    oneShotSource.PlayOneShot(flutterOneShotClip, on * Mathf.Lerp(0.07f, 0.16f, prevBoost));
+                }
+                prevBoost = boost;
             }
-            prevBoost = boost;
 
             // Use two thresholds so a sustained compression triggers one thud.
             float impact = car.BumpStopImpact;
@@ -333,6 +478,7 @@ namespace CedarRally
         void ApplySpatial(float blend, float spread)
         {
             foreach (var e in engine) ApplySpatial(e.source, blend, spread);
+            if (foVoice) ApplySpatial(foVoice.Source, blend, spread);
             ApplySpatial(squeal, blend, spread);
             ApplySpatial(gravel, blend, spread);
             ApplySpatial(oneShotSource, blend, spread);

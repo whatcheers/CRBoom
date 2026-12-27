@@ -3,19 +3,16 @@ using UnityEngine;
 
 namespace CedarRally.EditorTools
 {
-    /// <summary>Makes the launcher and rocket prefabs in Assets/Resources/Weapons from rpg7.fbx. Settings already on the Rocket prefab are kept.</summary>
+    /// <summary>Makes the launcher and rocket prefabs in Assets/Resources/Weapons from rpg7.fbx, and the C4 from c4.fbx. Settings already on the Rocket prefab are kept.</summary>
     public static class WeaponSetup
     {
-        const string Dir = "Assets/Resources/Weapons/", Model = Dir + "rpg7.fbx";
+        const string Dir = "Assets/Resources/Weapons/", Model = Dir + "rpg7.fbx", C4 = Dir + "c4.fbx";
 
         [MenuItem("Tools/Cedar Rally/Set Up Weapons")]
         public static void Build()
         {
-            var importer = (ModelImporter)AssetImporter.GetAtPath(Model);
-            importer.importAnimation = importer.importCameras = importer.importLights = false;
-            importer.materialImportMode = ModelImporterMaterialImportMode.None;
-            importer.animationType = ModelImporterAnimationType.None;
-            importer.SaveAndReimport();
+            Import(Model);
+            BuildCharge();
 
             var launcher = Part("launcher");
             var loaded = Part("rocket");
@@ -34,15 +31,42 @@ namespace CedarRally.EditorTools
             AssetDatabase.SaveAssets();
         }
 
-        static GameObject Part(string name)
+        /// <summary>The C4 alone, from c4.fbx, which `cr-destruction/c4_asset/make_c4.py` makes.</summary>
+        public static void BuildCharge()
+        {
+            AssetDatabase.Refresh();
+            Import(C4);
+            var charge = Part("C4", C4);
+            var m = charge.GetComponent<MeshRenderer>().sharedMaterial;
+            m.SetTexture("_EmissionMap", AssetDatabase.LoadAssetAtPath<Texture2D>(Dir + "c4_glow.png"));
+            m.SetColor("_EmissionColor", Color.white);
+            m.EnableKeyword("_EMISSION");
+            m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+            m.enableInstancing = true;
+            EditorUtility.SetDirty(m);
+            PrefabUtility.SaveAsPrefabAsset(charge, Dir + "Charge.prefab");
+            Object.DestroyImmediate(charge);
+            AssetDatabase.SaveAssets();
+        }
+
+        static void Import(string model)
+        {
+            var importer = (ModelImporter)AssetImporter.GetAtPath(model);
+            importer.importAnimation = importer.importCameras = importer.importLights = false;
+            importer.materialImportMode = ModelImporterMaterialImportMode.None;
+            importer.animationType = ModelImporterAnimationType.None;
+            importer.SaveAndReimport();
+        }
+
+        static GameObject Part(string name, string from = Model)
         {
             Mesh mesh = null;
-            foreach (var asset in AssetDatabase.LoadAllAssetsAtPath(Model)) if (asset is Mesh m && m.name == name) mesh = m;
-            if (!mesh) throw new System.Exception($"No {name} in {Model}");
+            foreach (var asset in AssetDatabase.LoadAllAssetsAtPath(from)) if (asset is Mesh m && m.name == name) mesh = m;
+            if (!mesh) throw new System.Exception($"No {name} in {from}");
             Debug.Log($"Weapon part {name}: {mesh.bounds.min:F3} to {mesh.bounds.max:F3}");
             var go = new GameObject(name);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
-            go.AddComponent<MeshRenderer>().sharedMaterial = Surface(name);
+            go.AddComponent<MeshRenderer>().sharedMaterial = Surface(name.ToLower());
             return go;
         }
 

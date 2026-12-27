@@ -31,13 +31,13 @@ namespace CedarRally
             return go;
         }
 
-        public static RallyCar Jeep(Vector3 at, float yaw) => Make("jeep", "Old Jeep", at, yaw, .42f, 11);
-        public static RallyCar Bomb(Vector3 at, float yaw) => Make("bomb_jeep", "Bomb Jeep", at, yaw, .6f, 16);
+        public static RallyCar Jeep(Vector3 at, float yaw) => Make("jeep", "Old Jeep", at, yaw, .42f, 11, CarAudio.EngineVoice.OldJeep);
+        public static RallyCar Bomb(Vector3 at, float yaw) => Make("bomb_jeep", "Bomb Jeep", at, yaw, .6f, 16, CarAudio.EngineVoice.OldJeep);
 
         /// <summary>The city's own pickup on Mount Trashmore: longer and taller than the Jeep, so its shapes are its own.</summary>
         public static RallyCar Pickup(Vector3 at, float yaw)
         {
-            var car = Make("city_pickup", "City Pickup", at, yaw, .42f, 11);
+            var car = Make("city_pickup", "City Pickup", at, yaw, .42f, 11, CarAudio.EngineVoice.TruckV8);
             var box = car.GetComponent<BoxCollider>();
             box.center = new Vector3(0, .5f, 0);
             box.size = new Vector3(1.8f, .34f, 4.7f);
@@ -55,7 +55,8 @@ namespace CedarRally
             return model;
         }
 
-        static RallyCar Make(string model, string name, Vector3 at, float yaw, float power, float top)
+        static RallyCar Make(string model, string name, Vector3 at, float yaw, float power, float top,
+                             CarAudio.EngineVoice voice = CarAudio.EngineVoice.OldJeep)
         {
             var like = Player.Instance.AllCars is { Length: > 0 } all ? all[0] : null;
             var data = like ? like.physics : null;
@@ -72,7 +73,8 @@ namespace CedarRally
             car.occupied = car.playerControl = false;
             var sound = go.GetComponent<CarAudio>();
             if (!sound) sound = go.AddComponent<CarAudio>();
-            sound.OneEngine(GameAudio.Clip("campaign-jeep-idle"));
+            if (FiringOrderNative.Available) sound.ConfigureVoice(voice);
+            else sound.OneEngine(GameAudio.Clip("campaign-jeep-idle"));
             if (like && like.GetComponent<CarRam>() && !go.GetComponent<CarRam>()) go.AddComponent<CarRam>();
             Put(car, at, yaw);
             Player.Instance.AddCar(car);

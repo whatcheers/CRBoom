@@ -27,14 +27,13 @@ namespace AlliantTower.EditorTools
 
             var tower = MakeMaterial("Tower", "Alliant/VertexColor", Color.white);
             var ground = MakeMaterial("Ground", "Alliant/VertexColor", new Color(.36f, .38f, .34f, .1f));
-            var charge = MakeMaterial("Charge", "Alliant/VertexColor", new Color(1f, .12f, .05f, .5f));
             var dust = MakeMaterial("Dust", "Alliant/Dust", Color.white);
 
             var structure = BuildTower(tower);
             BuildSurroundings(ground);
             new GameObject("Debris Manager").AddComponent<DebrisManager>();
             new GameObject("Dust").AddComponent<DustEmitter>().material = dust;
-            BuildPlayer(structure, charge);
+            BuildPlayer(structure);
 
             AssetDatabase.SaveAssets();
             EditorSceneManager.SaveScene(scene, ScenePath);
@@ -138,7 +137,7 @@ namespace AlliantTower.EditorTools
             RenderSettings.ambientGroundColor = new Color(.22f, .21f, .19f);
         }
 
-        static void BuildPlayer(StructureGraph structure, Material charge)
+        static void BuildPlayer(StructureGraph structure)
         {
             var rig = new GameObject("Player");
             rig.transform.position = new Vector3(95, 45, -125);                   // river side, 3rd Ave corner
@@ -156,7 +155,6 @@ namespace AlliantTower.EditorTools
             var placer = rig.AddComponent<ChargePlacer>();
             placer.cam = cam;
             placer.structure = structure;
-            placer.chargeMaterial = charge;
         }
 
         static Material MakeMaterial(string name, string shaderName, Color tint)

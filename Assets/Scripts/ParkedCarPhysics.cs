@@ -195,6 +195,12 @@ namespace CedarRally
                           : t < 0.45f ? Mathf.Lerp(0.90f, 1.00f, (t - 0.15f) / 0.30f)
                           : Mathf.Lerp(1.00f, 0.62f, (t - 0.45f) / 0.55f);
                 }
+                else if (voice == CarAudio.EngineVoice.TruckV8)
+                {
+                    ratio = t < 0.20f ? Mathf.Lerp(0.65f, 0.94f, t / 0.20f)
+                          : t < 0.58f ? Mathf.Lerp(0.94f, 1.00f, (t - 0.20f) / 0.38f)
+                          : Mathf.Lerp(1.00f, 0.74f, (t - 0.58f) / 0.42f);
+                }
                 else if (voice == CarAudio.EngineVoice.MuscleV8)
                 {
                     ratio = t < 0.25f ? Mathf.Lerp(0.62f, 0.90f, t / 0.25f)

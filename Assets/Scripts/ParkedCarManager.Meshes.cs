@@ -115,7 +115,7 @@ namespace AlliantTower
                 Drivable = true,  HalfTrack = 0.78f, FrontAxleZ = 1.30f, RearAxleZ = -1.30f, WheelRadius = 0.32f, Layout = DriveLayout.Fwd, Voice = CarAudio.EngineVoice.StreetSedan,
                 MaxTorqueNm = 210f, RpmLimit = 6800f, TopSpeedMs = 49.0f, PowerScale = 1.0f, RideFreqHz = 1.65f, CogHeight = 0.08f, DragCoeff = 0.34f },
             new CarSpec { Name = "Full-Size Pickup",      Width = 2.03f, Length = 5.88f, Height = 1.92f, Mass = 2350f, SpeedCost = 6.0f, Palette = TruckPalette,
-                Drivable = true,  HalfTrack = 0.88f, FrontAxleZ = 1.92f, RearAxleZ = -1.86f, WheelRadius = 0.41f, Layout = DriveLayout.Rwd, Voice = CarAudio.EngineVoice.TruckDiesel,
+                Drivable = true,  HalfTrack = 0.88f, FrontAxleZ = 1.92f, RearAxleZ = -1.86f, WheelRadius = 0.41f, Layout = DriveLayout.Rwd, Voice = CarAudio.EngineVoice.TruckV8,
                 MaxTorqueNm = 540f, RpmLimit = 5600f, TopSpeedMs = 46.0f, PowerScale = 1.0f, RideFreqHz = 1.35f, CogHeight = 0.14f, DragCoeff = 0.44f,
                 CabinZCenter = 0.45f, CabinZLength = 2.06f },
             new CarSpec { Name = "Compact Crossover",     Width = 1.85f, Length = 4.60f, Height = 1.66f, Mass = 1680f, SpeedCost = 4.6f, Palette = ConsumerPalette,

@@ -13,7 +13,6 @@ namespace AlliantTower
         public static ChargePlacer Instance { get; private set; }
         public Camera cam;
         public StructureGraph structure;
-        public Material chargeMaterial;
         public float secondsBetweenBlasts = .06f;
 
         public int ArmedCount => SessionManager.IsReplica ? NetworkWeapons.LocalCharges : Player.Instance ? Player.Instance.Charges.Count : standalone.Count;
@@ -79,12 +78,7 @@ namespace AlliantTower
             if (NetworkWeapons.Request(false, aim)) return;
             if (!Aimed(aim, owner, out var hit)) return;
             if (hit.collider.TryGetComponent(out Piece piece) && piece.Structure) structure = piece.Structure;
-            var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            DestroyImmediate(go.GetComponent<Collider>());
-            go.name = "Charge";
-            go.GetComponent<MeshRenderer>().sharedMaterial = chargeMaterial;
-            go.transform.SetPositionAndRotation(hit.point + hit.normal * .2f, Quaternion.LookRotation(hit.normal));
-            go.transform.localScale = new Vector3(.9f, .9f, .4f);
+            var go = Body(hit.point + hit.normal * .2f, Facing(hit.normal, aim.direction));
             // Rides along if its piece comes loose. The box of a parked car is only lent to it, so there it waits for the car to be thrown.
             if (!Lent(hit.collider)) go.transform.SetParent(hit.transform, true);
             var charge = go.AddComponent<Explosive>();
@@ -96,6 +90,31 @@ namespace AlliantTower
             foreach (var near in Physics.OverlapSphere(go.transform.position, charge.radius))
                 if (near.TryGetComponent(out BreakableBuilding building)) building.Prepare();   // so it is split by the time Space is pressed
         }
+
+        static GameObject model;
+        static Material paint;                                                    // one for all of them, so they blink together
+
+        /// <summary>The C4 as it looks: .9 x .9 x .4 m, its back at z = -.2 and no collider.</summary>
+        internal static GameObject Body(Vector3 at, Quaternion turned)
+        {
+            if (!model) model = Resources.Load<GameObject>("Weapons/Charge");
+            var go = Instantiate(model, at, turned);
+            go.name = "Charge";
+            var r = go.GetComponent<MeshRenderer>();
+            if (!paint) paint = new Material(r.sharedMaterial);
+            r.sharedMaterial = paint;
+            return go;
+        }
+
+        // Upright on a wall. On a road or a roof the lettering reads from where he stands.
+        static Quaternion Facing(Vector3 normal, Vector3 look) => Quaternion.LookRotation(normal, Mathf.Abs(normal.y) > .8f ? look * Mathf.Sign(normal.y) : Vector3.up);
+
+        // The lamp and the clock flash about once a second
+        void LateUpdate()
+        {
+            if (paint) paint.SetColor(Glow, Color.white * (Mathf.Repeat(Time.time, .9f) < .45f ? 1.8f : .7f));
+        }
+        static readonly int Glow = Shader.PropertyToID("_EmissionColor");
 
         const float OwnCar = 35;                                                  // degrees down from which he means the car he sits in
         static readonly RaycastHit[] hits = new RaycastHit[256];

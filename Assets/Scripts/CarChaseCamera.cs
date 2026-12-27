@@ -97,6 +97,8 @@ namespace CedarRally
                 Vector3 mount = view == RbrControlsConfig.CameraView.Bumper ? new Vector3(0, 0.24f + hExtra * 0.12f, vb.z * 0.5f + 0.175f)
                     : view == RbrControlsConfig.CameraView.Bonnet ? new Vector3(0, 0.86f + hExtra * 0.45f, vb.z * 0.22f)
                     : new Vector3(vb.x * (passenger ? 0.18f : -0.18f), 0.94f + hExtra * 0.55f, 0.18f);
+                if (car.TryGetComponent<AudiE2>(out var audi))
+                    mount = audi.Mount(view, passenger);
                 cam.SetPositionAndRotation(t.position + t.rotation * mount, t.rotation * Quaternion.Euler(Mathf.Clamp(3f + Turned.y, -80, 60), yaw + Turned.x, 0f));
                 if (lens) lens.fieldOfView *= Mathf.Clamp(Zoom, .35f, 1);
                 started = false;

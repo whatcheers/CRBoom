@@ -29,6 +29,7 @@ namespace CedarRally
         public class BodyData
         {
             public float massKg;
+            public float frontWeightFraction;
             public float inverseMass;
             public Vector3 cog;
             public Vector3 inertiaDiagonal;
@@ -41,6 +42,9 @@ namespace CedarRally
         {
             public int typeNgp;
             public int turbo;
+            public int cylinderCount = 4;
+            // Zero keeps imported full-load curves independent of transient turbo state.
+            public float boostTorqueFraction;
             public float displacementPerCylinderM3;
             public float rpmLimit;
             public float idleRpm;
@@ -53,7 +57,7 @@ namespace CedarRally
             public CoolingData cooling;
 
             /// <summary>Total displacement in liters.</summary>
-            public float DisplacementL => displacementPerCylinderM3 * 4f * 1000f;
+            public float DisplacementL => displacementPerCylinderM3 * (cylinderCount > 0 ? cylinderCount : 4) * 1000f;
         }
 
         [Serializable]

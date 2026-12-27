@@ -74,3 +74,7 @@ These clips are original sound synthesis made for CRBoom (fixes_staging/cambot_d
 | story-wipers-loop, story-zipline-loop, story-zipline-stop, story-crane-lower-loop, story-river-loop | Looped motors, cable, wind and water. zipline-stop follows zipline-loop. |
 | story-car-hop-curb, story-car-suspension-bottom, story-giant-foot-lift, story-roof-split | Low thuds, creaks, groaning metal and debris. |
 | story-scissors-snip, story-toy-horn, story-tiny-damage | Blade slide and snap, a tiny toot and a small falling tick. |
+
+## Live engine sound simulation
+
+Vehicle engines are simulated live at 96 kHz via `FiringOrderUnity.dll`, built from [firing-order](https://github.com/Meenic/firing-order) by Meenic (MIT License; source and licence copy in `NativePlugins/FiringOrder/`). Legacy `engine-*.wav` and `campaign-jeep-idle.wav` recordings remain only as fallbacks when the native plugin is unavailable.

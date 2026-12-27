@@ -18,6 +18,8 @@ namespace CedarRally
     {
         // PhysX supplies the actual collision impulse. Engine damage persists until the car is reset.
         public float DebrisDamage { get; private set; }
+        public event System.Action Recovered;
+        [System.NonSerialized] public float steeringPullDeg, frontAeroScale = 1f, rearAeroScale = 1f;
 
         public void DebrisStrike(float damage)
         {
@@ -144,6 +146,11 @@ namespace CedarRally
         readonly WheelState[] ws = new WheelState[4];
         readonly float[] wheelOmegas = new float[4];
         readonly float[] wheelDriveTorques = new float[4];
+        /// <summary>Signed total torque at the four wheels, after gearing and driveline losses.</summary>
+        public float AudiDriveTorqueNm => wheelDriveTorques[0] + wheelDriveTorques[1]
+            + wheelDriveTorques[2] + wheelDriveTorques[3];
+        /// <summary>Compression from full droop in millimetres, indexed FL, FR, RL, RR.</summary>
+        public float AudiSuspensionMm(int index) => index >= 0 && index < ws.Length ? ws[index].compression * 1000f : 0f;
         readonly RaycastHit[] castBuffer = new RaycastHit[16];
 
         float radiusScale = 1f;
@@ -465,7 +472,9 @@ namespace CedarRally
 
             // Set RBR Center of Mass: ~55% front weight distribution, low CoG (~0.34m above ground)
             float midZ = 0.5f * (frontZ + rearZ);
-            float frontBiasZ = midZ + wheelbase * 0.05f; // 55% front / 45% rear (matches GC8 cog = [0, -1.39, 0.34])
+            float frontBiasZ = midZ + wheelbase * 0.05f;
+            if (physics?.body?.frontWeightFraction > 0f)
+                frontBiasZ = Mathf.Lerp(rearZ, frontZ, physics.body.frontWeightFraction);
             rb.centerOfMass = new Vector3(0f, cogHeightOffset, frontBiasZ);
 
             // Calculate static corner weights from CoG position
@@ -880,7 +889,7 @@ namespace CedarRally
             // steer is already fully processed by RbrInputProcessor in Update()
             // (dead zone → saturation → linearity → speed sensitivity → keyboard assist)
             float maxLockDeg = physics.MaxSteeringDeg;
-            float centerSteerDeg = steer * maxLockDeg;
+            float centerSteerDeg = Mathf.Clamp(steer * maxLockDeg + steeringPullDeg, -maxLockDeg, maxLockDeg);
             ApplyAckermann(centerSteerDeg, out ws[0].steerAngleDeg, out ws[1].steerAngleDeg);
             ws[2].steerAngleDeg = 0f;
             ws[3].steerAngleDeg = 0f;
@@ -1236,14 +1245,14 @@ namespace CedarRally
                     float speedSqRatio = (vFwd * vFwd) / (50f * 50f); // reference speed ~180 km/h
                     if (physics.aero.frontDownforceN > 0f)
                     {
-                        Vector3 fDown = -up * (physics.aero.frontDownforceN * speedSqRatio);
+                        Vector3 fDown = -up * (physics.aero.frontDownforceN * speedSqRatio * frontAeroScale);
                         Vector3 frontAxle = transform.TransformPoint(new Vector3(0f, 0.2f, wheelbase * 0.5f));
                         stepForce += fDown;
                         stepTorque += Vector3.Cross(frontAxle - comWorld, fDown);
                     }
                     if (physics.aero.rearDownforceN > 0f)
                     {
-                        Vector3 rDown = -up * (physics.aero.rearDownforceN * speedSqRatio);
+                        Vector3 rDown = -up * (physics.aero.rearDownforceN * speedSqRatio * rearAeroScale);
                         Vector3 rearAxle = transform.TransformPoint(new Vector3(0f, 0.2f, -wheelbase * 0.5f));
                         stepForce += rDown;
                         stepTorque += Vector3.Cross(rearAxle - comWorld, rDown);
@@ -1336,6 +1345,7 @@ namespace CedarRally
             requestedGear = -1;
             recover = false;
             DebrisDamage = 0f;
+            Recovered?.Invoke();
             reverse = shiftUp = shiftDown = false;
             tractionScale = 1f;
             escLeft = escRight = smoothedThrottle = smoothedBrake = smoothedHandbrake = 0f;
@@ -1343,6 +1353,7 @@ namespace CedarRally
             for (int i = 0; i < 4; i++)
             {
                 ws[i].omega = 0f;
+                wheelDriveTorques[i] = 0f;
                 ws[i].compression = ws[i].staticCompression;
                 ws[i].prevCompression = ws[i].staticCompression;
             }

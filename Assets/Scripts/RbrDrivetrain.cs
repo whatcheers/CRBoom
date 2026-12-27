@@ -89,6 +89,7 @@ namespace CedarRally
         float engineBrakeCoeff = 25f;
         float torqueCut = 0.5f;
         float engineInertia = 0.155f;
+        float drivenWheelInertia;
         float drivetrainEfficiency = 0.88f;
         float engageTime = 0.08f;
         float disengageTime = 0.04f;
@@ -107,6 +108,12 @@ namespace CedarRally
         public void Initialize(CarPhysicsData data, float wheelRadiusScale)
         {
             physics = data;
+            drivenWheelInertia = 0f;
+            if (data?.engine?.boostTorqueFraction > 0f && data.wheels?.lf?.inverseMass > 0f)
+            {
+                float radius = data.WheelRadiusM * wheelRadiusScale;
+                drivenWheelInertia = 4f * Mathf.Max(.75f, .5f * radius * radius / data.wheels.lf.inverseMass);
+            }
             radiusScale = Mathf.Max(wheelRadiusScale, 0.2f);
 
             var fwd = new List<float>();
@@ -394,12 +401,25 @@ namespace CedarRally
             float torqueRatio = physics != null ? physics.GetTorqueRatio(curRpm) : 0.7f;
             float combustionTorque = revCutActive ? 0f : (torqueRatio * maxTorqueNm * effThrottle);
 
-            // Dynamic turbo spool/boost model (used for subtle feel + turbo audio)
-            float targetBoost = (!revCutActive && effThrottle > 0.15f)
-                ? Mathf.InverseLerp(2200f, 4500f, curRpm) * effThrottle
-                : 0f;
-            float boostRate = targetBoost > TurboBoost ? 3.5f : 5.5f;
-            TurboBoost = Mathf.MoveTowards(TurboBoost, targetBoost, boostRate * dt);
+            // A full-boost torque envelope. Scale down while off boost, never add
+            // boost on top of peak rated torque. Preserve turbine speed across shifts.
+            if (physics?.engine?.boostTorqueFraction > 0f)
+            {
+                float exhaust = revCutActive ? 0f : Mathf.Clamp01(effThrottle) *
+                    Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(2500f, 4650f, curRpm));
+                float tau = exhaust > TurboBoost ? Mathf.Lerp(.52f, .24f, exhaust) : inShiftCut ? .55f : .21f;
+                TurboBoost = Mathf.Lerp(TurboBoost, exhaust, 1f - Mathf.Exp(-dt / tau));
+                combustionTorque *= 1f - physics.engine.boostTorqueFraction * (1f - TurboBoost);
+            }
+            else
+            {
+                // Imported NGP curves use boost only for audio.
+                float targetBoost = (!revCutActive && effThrottle > 0.15f)
+                    ? Mathf.InverseLerp(2200f, 4500f, curRpm) * effThrottle
+                    : 0f;
+                float boostRate = targetBoost > TurboBoost ? 3.5f : 5.5f;
+                TurboBoost = Mathf.MoveTowards(TurboBoost, targetBoost, boostRate * dt);
+            }
 
             // Engine braking on closed throttle + internal friction
             float rpmFrac = Mathf.Clamp01((curRpm - idleRpm) / Mathf.Max(rpmLimit - idleRpm, 1000f));
@@ -422,6 +442,14 @@ namespace CedarRally
                 float omegaDiff = EngineOmega - transOmega;
                 // Stiffness tuned for 200 Hz stability with engineInertia ~ 0.155
                 float clutchStiffness = 14.0f * ClutchEngagement;
+                if (drivenWheelInertia > 0f)
+                {
+                    // Short rally gears reflect very little wheel inertia to the
+                    // clutch. Limit each impulse so it cannot reverse the slip.
+                    float inverseLoad = totalRatio * totalRatio * drivetrainEfficiency / drivenWheelInertia;
+                    if (hbCenterRelease) inverseLoad *= 1.3f;
+                    clutchStiffness = Mathf.Min(clutchStiffness, 1f / (dt * (1f / engineInertia + inverseLoad)));
+                }
                 clutchTorque = Mathf.Clamp(omegaDiff * clutchStiffness, -maxClutchCap, maxClutchCap);
             }
 
