@@ -21,7 +21,11 @@ namespace AlliantTower
     {
         public static DevWheel Instance { get; private set; }
         public static bool Open { get; private set; }
+#if UNITY_EDITOR
         public static bool ToolsVisible { get; set; } = true;
+#else
+        public static bool ToolsVisible { get; set; } = false;
+#endif
         public static IReadOnlyList<SceneryMark> ActiveMarks => Instance ? Instance.activeMarks : (IReadOnlyList<SceneryMark>)Array.Empty<SceneryMark>();
 
         [Serializable]
@@ -29,7 +33,7 @@ namespace AlliantTower
         {
             public string id;
             public string timestamp;
-            public string status;       // "open", "fixed", "undone"
+            public string status;       // "open", "fixed", "undone", "filed"
             public string category;     // "road", "prop", "generic_building", "facade_texture", "terrain_ground"
             public string label;
             public string note;
