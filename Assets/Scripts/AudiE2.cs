@@ -235,6 +235,7 @@ namespace CedarRally
 
         public void Impact(Vector3 localPoint, float deltaV)
         {
+            if (car && car.Story) return;
             float hit = Mathf.Clamp01((deltaV-4)/20);
             if (hit <= 0) return;
             if (localPoint.y > .54f && hit > .3f)

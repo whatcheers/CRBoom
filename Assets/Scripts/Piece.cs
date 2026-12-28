@@ -155,7 +155,7 @@ namespace AlliantTower
             CedarRally.StructuralReplication.Detached(this);
             if (IsFragment) Wall.FragmentBroke(this);
             var debris = DebrisManager.Instance;
-            if (debris && !SummitDebris && !CedarRally.PlantBlast.Going) debris.ThawAround(Box.bounds);   // with the whole plant coming down the support checks find it
+            if (debris && !SummitDebris && !DebrisManager.HeavyCollapse) debris.ThawAround(Box.bounds);   // with the whole plant coming down the support checks find it
 
             CreateBody();
             Body.linearVelocity = push;
@@ -238,9 +238,11 @@ namespace AlliantTower
                 if (Graph) Graph.OnPieceBroken(this);
             }
             else if (Resting && DebrisManager.Instance) DebrisManager.Instance.Unbatch(this);
+            Bounds b = Box.bounds;
             Box.enabled = false;
             if (Body) Destroy(Body);
             Body = null;                                                          // the debris lists drop it for that
+            if (DebrisManager.Instance) DebrisManager.Instance.ThawAround(b);
             CedarRally.StructuralReplication.Gone(this);
             CedarRally.PlayerRagdoll.OnColliderReplaced(Box);
             return true;

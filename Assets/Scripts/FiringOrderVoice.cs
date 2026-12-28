@@ -17,6 +17,7 @@ namespace CedarRally
         IntPtr handle;
         volatile bool active;
         int currentPreset = -1;
+        float[] renderBuf = new float[2048];
 
         public AudioSource Source { get; private set; }
         public int CurrentPreset => currentPreset;
@@ -31,15 +32,30 @@ namespace CedarRally
             Source.priority = 0;
             Source.volume = 1f;
             Source.minDistance = 10f;
+            Source.maxDistance = 300f;
             Source.dopplerLevel = 0f;
-            Source.rolloffMode = AudioRolloffMode.Logarithmic;
-            Source.maxDistance = 3000f;
+            Source.rolloffMode = AudioRolloffMode.Custom;
+            var curve = new AnimationCurve(
+                new Keyframe(0f, 1f),
+                new Keyframe(10f / 300f, 1f),
+                new Keyframe(30f / 300f, 0.45f),
+                new Keyframe(75f / 300f, 0.18f),
+                new Keyframe(150f / 300f, 0.06f),
+                new Keyframe(240f / 300f, 0.015f),
+                new Keyframe(1f, 0f));
+            for (int i = 0; i < curve.length; i++) curve.SmoothTangents(i, 0f);
+            Source.SetCustomCurve(AudioSourceCurveType.CustomRolloff, curve);
         }
 
         static void EnsureSilentClip()
         {
             if (silentClip) return;
-            silentClip = AudioClip.Create("FO_SilentDrive", 48000, 2, 48000, false);
+            const int frames = 4096;
+            const int ch = 2;
+            silentClip = AudioClip.Create("FO_SilentDrive", frames, ch, 48000, false);
+            var ones = new float[frames * ch];
+            for (int i = 0; i < ones.Length; i++) ones[i] = 1f;
+            silentClip.SetData(ones, 0);
         }
 
         public void SetPreset(int presetId, uint seed)
@@ -111,7 +127,10 @@ namespace CedarRally
                     Array.Clear(data, 0, data.Length);
                     return;
                 }
-                FiringOrderNative.fo_render(handle, data, data.Length / channels, channels);
+                if (renderBuf == null || renderBuf.Length < data.Length)
+                    renderBuf = new float[data.Length];
+                FiringOrderNative.fo_render(handle, renderBuf, data.Length / channels, channels);
+                for (int i = 0; i < data.Length; i++) data[i] *= renderBuf[i];
             }
             finally
             {

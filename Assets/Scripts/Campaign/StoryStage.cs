@@ -79,8 +79,17 @@ namespace CedarRally
             s.loop = true;
             s.volume = volume;
             s.spatialBlend = 1;
-            s.minDistance = reach / 4;
-            s.maxDistance = reach * 4;
+            s.minDistance = reach * 0.25f;
+            s.maxDistance = reach * 3.5f;
+            s.rolloffMode = AudioRolloffMode.Custom;
+            var curve = new AnimationCurve(
+                new Keyframe(0f, 1f),
+                new Keyframe(0.25f / 3.5f, 1f),
+                new Keyframe(0.35f, 0.3f),
+                new Keyframe(0.7f, 0.08f),
+                new Keyframe(1f, 0f));
+            for (int i = 0; i < curve.length; i++) curve.SmoothTangents(i, 0f);
+            s.SetCustomCurve(AudioSourceCurveType.CustomRolloff, curve);
             s.Play();
             return s;
         }

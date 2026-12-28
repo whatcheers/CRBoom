@@ -59,18 +59,22 @@ namespace AlliantTower
         /// <summary>Whole blocks are about to come down: for this long fewer pieces move at once, and what is far off comes to rest sooner.</summary>
         internal static void Ease(float seconds) => easyUntil = Mathf.Max(easyUntil, Time.time + seconds);
         static bool Giant => CedarRally.CamBotRaid.Active || CedarRally.PlantBlast.Going || Time.time < easyUntil;   // so much comes down that less of it may move at once
+        internal static bool HeavyCollapse => CedarRally.PlantBlast.Going || Time.time < easyUntil;
         // The whole plant at once: 14000 pieces, and many more if every wall broke up again where it landed
         const int PlantStructural = 140, PlantFragments = 80, PlantShatters = 110;
         const int SmallGroup = 32, PlantGroup = 128, PlantEnough = 24;            // pieces merged into one mesh; how many must lie in a cell before they are
         const double MergeMilliseconds = 2.5;
         static bool Plant => CedarRally.PlantBlast.Going;
-        static int Enough => Plant ? PlantEnough : 2;
+        static int Enough => Plant ? PlantEnough : HeavyCollapse ? 8 : 2;
         int plantShatters;
         bool leftovers, plantFell;                                                // it lies there, for as long as this city is loaded
         float nextLeftovers;
+        readonly Queue<Piece> skinQueue = new();
+        readonly HashSet<Piece> skinPending = new();
+        const int SkinsPerFrame = 6;
 
-        int StructuralBudget => Plant ? Mathf.Min(activeStructuralBudget, PlantStructural) : Giant ? Mathf.Min(activeStructuralBudget, CedarRally.CamBotLoad.Structural) : activeStructuralBudget;
-        int FragmentBudget => Plant ? Mathf.Min(activeFragmentBudget, PlantFragments) : Giant ? Mathf.Min(activeFragmentBudget, CedarRally.CamBotLoad.Fragments) : activeFragmentBudget;
+        int StructuralBudget => HeavyCollapse ? Mathf.Min(activeStructuralBudget, PlantStructural) : Giant ? Mathf.Min(activeStructuralBudget, CedarRally.CamBotLoad.Structural) : activeStructuralBudget;
+        int FragmentBudget => HeavyCollapse ? Mathf.Min(activeFragmentBudget, PlantFragments) : Giant ? Mathf.Min(activeFragmentBudget, CedarRally.CamBotLoad.Fragments) : activeFragmentBudget;
 
         const float SettleSpeed = 1.5f;                                           // m/s
         int settleCursor;
@@ -152,7 +156,8 @@ namespace AlliantTower
 
         void Update()
         {
-            if (Plant) { plantFell = true; AdvanceFlights(Time.deltaTime, true); }
+            if (Plant) plantFell = true;
+            if (HeavyCollapse) AdvanceFlights(Time.deltaTime, true);
             if (Input.GetKeyDown(KeyCode.F3)) diagnostics = !diagnostics;
             if (!diagnostics) return;
             worstMs = Mathf.Max(worstMs, Time.unscaledDeltaTime * 1000);
@@ -174,7 +179,7 @@ namespace AlliantTower
         {
             if (p.SummitDebris) summit.Add(p);
             else (p.IsFragment ? fragments : debris).Add(p);
-            if (Plant) { shaded = true; Shade(p, true); }                         // ShadeFragments gives it back to those close by
+            if (HeavyCollapse) { shaded = true; Shade(p, true); }                 // ShadeFragments gives it back to those close by
         }
 
         public void RegisterSummitLaunch(Piece p)
@@ -202,7 +207,7 @@ namespace AlliantTower
 
         void FixedUpdate()
         {
-            if (!Plant) AdvanceFlights(Time.fixedDeltaTime, false);
+            if (!HeavyCollapse) AdvanceFlights(Time.fixedDeltaTime, false);
             if (Giant && CedarRally.CamBotLoad.FarSettle > 0)
             {
                 SettleFar(debris, CedarRally.CamBotLoad.FarSettle);
@@ -212,7 +217,7 @@ namespace AlliantTower
             Trim(fragments, Mounted ? Mathf.Min(48, activeFragmentBudget) : FragmentBudget);
             Trim(summit, Mounted ? MountedSummitBudget : SummitBudget, true);
             // All of it is gone over in about ten seconds, so nothing is left hanging in the air for long
-            if (!CedarRally.SessionManager.IsReplica) CheckSupports(Mathf.Clamp(resting.Count / 500, 3, Giant ? 16 : 40));
+            if (!CedarRally.SessionManager.IsReplica) CheckSupports(Mathf.Clamp(resting.Count / 250, 8, Giant ? 32 : 40));
             if (Time.time < nextFreeze) return;
             nextFreeze = Time.time + freezeInterval;
             FreezeResting(debris);
@@ -230,7 +235,7 @@ namespace AlliantTower
             if (hit.normal.y < .45f || IsSkin(hit.collider)) return false;
             var body = hit.rigidbody;
             if (body && CedarRally.CamBotCrush.Owns(body)) return false;    // rubble slides off the giant
-            if (Plant && (body && !body.isKinematic || hit.collider.TryGetComponent(out Piece p) && !p.IsBroken)) return false;   // that is about to go too
+            if ((Plant || Giant) && (body && !body.isKinematic || hit.collider.TryGetComponent(out Piece p) && !p.IsBroken)) return false;   // that is about to go too
             return !body || body.isKinematic || body.IsSleeping();
         }
 
@@ -238,19 +243,22 @@ namespace AlliantTower
         {
             if (!p || !p.Box) return false;
             Bounds b = p.Box.bounds;
-            var start = new Vector3(b.center.x, b.min.y + .35f, b.center.z);
-            var half = new Vector3(b.extents.x * .9f, .02f, b.extents.z * .9f);
+            float inset = Mathf.Min(0.10f, b.extents.y * 0.75f);
+            var start = new Vector3(b.center.x, b.min.y + inset, b.center.z);
+            var half = new Vector3(b.extents.x * .88f, .02f, b.extents.z * .88f);
             Quaternion rotation = Quaternion.identity;
+            float maxHitY = b.min.y + 0.08f;
             if (p.SummitDebris)
             {
-                start = b.center + Vector3.up * .35f;
+                start = b.center + Vector3.up * .15f;
                 half = HalfSize(p.Box) * .98f;
                 rotation = p.transform.rotation;
+                maxHitY = b.center.y;
             }
             int count = Physics.BoxCastNonAlloc(start, half, Vector3.down, hits, rotation,
-                .65f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                .55f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < count; i++)
-                if (hits[i].transform != p.transform && hits[i].distance > 0 && Stable(hits[i])) return true;
+                if (hits[i].transform != p.transform && hits[i].distance > 0 && hits[i].point.y <= maxHitY && Stable(hits[i])) return true;
             return false;
         }
 
@@ -300,7 +308,7 @@ namespace AlliantTower
 
         internal void Laid(Piece p)
         {
-            if (Plant) { shaded = true; Shade(p, true); }
+            if (HeavyCollapse) { shaded = true; Shade(p, true); }
             ReplicaRest(p, true);
         }
 
@@ -313,7 +321,8 @@ namespace AlliantTower
             }
             if (slots.ContainsKey(p)) return;
             p.Resting = true;
-            p.Skin(true);
+            if (HeavyCollapse) { if (skinPending.Add(p)) skinQueue.Enqueue(p); }
+            else p.Skin(true);
             slots.Add(p, resting.Count);
             resting.Add(p);
             Schedule(p);
@@ -334,15 +343,23 @@ namespace AlliantTower
         // The independent box colliders remain in the static broadphase.
         void LateUpdate()
         {
-            for (int n = 0; n < 32 && retire.Count > 0; n++)
+            int retireMax = HeavyCollapse ? 128 : 32;
+            for (int n = 0; n < retireMax && retire.Count > 0; n++)
             {
                 var p = retire.Dequeue();
                 if (p) p.ReleaseBody();
             }
-            if (Plant ? Time.time >= nextLeftovers : leftovers) QueueLeftovers();
-            if (ready.Count > 0) BatchResting();
-            if (Plant)                                                            // thousands come to rest within seconds, and each is a draw call until it is merged
+            for (int n = 0; n < SkinsPerFrame && skinQueue.Count > 0; n++)
             {
+                var p = skinQueue.Dequeue();
+                skinPending.Remove(p);
+                if (p && p.Resting) p.Skin(true);
+            }
+            if (HeavyCollapse ? Time.time >= nextLeftovers : leftovers) QueueLeftovers();
+            if (ready.Count > 0) BatchResting();
+            if (HeavyCollapse)                                                    // thousands come to rest within seconds, and each is a draw call until it is merged
+            {
+                leftovers = true;
                 merging.Restart();
                 while (ready.Count > 0 && merging.Elapsed.TotalMilliseconds < MergeMilliseconds) BatchResting();
             }
@@ -355,7 +372,7 @@ namespace AlliantTower
         // Cells where too few pieces came down to be worth a mesh of their own at once
         void QueueLeftovers()
         {
-            leftovers = Plant;
+            leftovers = HeavyCollapse;
             nextLeftovers = Time.time + 1;
             foreach (var cell in pending)
                 if (cell.Value.Count >= (Plant ? 8 : 2) && queued.Add(cell.Key)) ready.Enqueue(cell.Key);
@@ -367,7 +384,7 @@ namespace AlliantTower
             queued.Remove(cell);
             if (!pending.TryGetValue(cell, out var bucket)) return;
             group.Clear();
-            int most = Plant ? PlantGroup : SmallGroup;
+            int most = HeavyCollapse ? PlantGroup : SmallGroup;
             foreach (var member in bucket)
             {
                 group.Add(member);
@@ -549,7 +566,7 @@ namespace AlliantTower
             if (p.SummitDebris) SummitBallistic++;
             p.Box.enabled = false;
             p.Freeze();
-            if (Plant) body.interpolation = RigidbodyInterpolation.None;
+            if (HeavyCollapse) body.interpolation = RigidbodyInterpolation.None;
         }
 
         static bool SweepSummit(Flight flight, Vector3 start, Vector3 sweep, out RaycastHit nearest)

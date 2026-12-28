@@ -317,9 +317,10 @@ namespace CedarRally
             }
             if (!playing) return;
 
-            // Keep driver's own car rich & centered while drifting; full 3D for remote cars
-            float targetSpatial = car.playerControl ? 0.25f : 1f;
-            float targetSpread = car.playerControl ? 130f : 60f;
+            // Keep driver's (and passenger's) own car rich & centered while drifting; full 3D for remote cars
+            bool inside = car.playerControl || (Player.Instance && Player.Instance.IsPassenger && Player.Instance.Car == car);
+            float targetSpatial = inside ? 0.25f : 1f;
+            float targetSpread = inside ? 130f : 60f;
             ApplySpatial(targetSpatial, targetSpread);
 
             float fast = 1f - Mathf.Exp(-24f * dt);
@@ -327,18 +328,18 @@ namespace CedarRally
             smoothRpm = Mathf.Lerp(smoothRpm, Mathf.Max(car.engineRpm, 700f), fast);
             smoothLoad = Mathf.Lerp(smoothLoad, car.ThrottleLoad, med);
 
-            UpdateEngine(dt, med);
+            UpdateEngine(dt, med, inside);
             UpdateTires(dt, med);
             UpdateOneShots();
         }
 
-        void UpdateEngine(float dt, float smoothing)
+        void UpdateEngine(float dt, float smoothing, bool inside)
         {
             if (useFiringOrder && foVoice)
             {
                 StopLegacyEngine();
                 bool far = false;
-                if (!car.playerControl)
+                if (!inside)
                 {
                     if (!cachedListener) cachedListener = FindAnyObjectByType<AudioListener>();
                     Transform ears = cachedListener ? cachedListener.transform : (Camera.main ? Camera.main.transform : null);
@@ -360,7 +361,7 @@ namespace CedarRally
                 float rpm = Mathf.Max(smoothRpm, 500f);
                 float thr = Mathf.Clamp01(smoothLoad);
                 bool sparkCut = car.IsRevLimiting || car.ShiftCutPulse > 0.5f;
-                int mic = car.playerControl ? (car.CameraViewIndex == 3 ? 2 : (car.CameraViewIndex == 1 ? 1 : 0)) : 0;
+                int mic = inside ? (car.CameraViewIndex == 3 ? 2 : (car.CameraViewIndex == 1 ? 1 : 0)) : 0;
                 float glide = Mathf.Clamp(dt * 1.5f, 0.015f, 0.06f);
                 foVoice.SetState(rpm, thr, sparkCut, car.occupied, glide, mic, 0.88f, foGain);
                 return;

@@ -231,12 +231,16 @@ namespace CedarRally
             foreach (var r in unseen) r.forceRenderingOff = true;
         }
 
-        // An Impreza nobody needs
+        // The Mayor's Audi Sport quattro S1 E2
         RallyCar MayorsCar()
         {
-            var car = you.AllCars.Where(c => c && c != jeep && c != you.Car && c.name.StartsWith("Rally Car") && c.name != "Rally Car Blue" && !c.name.Contains("Reserve"))
-                .OrderBy(c => c.name != "Rally Car Orange").FirstOrDefault();          // the same one every time
-            if (!car) Debug.LogError("CAMPAIGN no car for the Mayor");
+            var controls = you.AllCars?.FirstOrDefault(c => c && c.controls)?.controls
+                           ?? Resources.Load<RbrControlsConfig>("RbrControls");
+            var car = AudiE2.Spawn(MercyCar, Quaternion.Euler(0, MercyCarYaw, 0), controls);
+            if (!car) { Debug.LogError("CAMPAIGN no Audi E2 for the Mayor"); return null; }
+            car.occupied = car.playerControl = false;
+            you.AddCar(car);
+            loose.Add(car.gameObject);
             return car;
         }
 

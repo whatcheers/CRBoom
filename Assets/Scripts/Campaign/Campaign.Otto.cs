@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace CedarRally
 {
-    // Quaker's gunpowder, and Otto: the delivery, the crane, and the drive to Greene Square with the fifth season on the radio
+    // Quaker's gunpowder, and Otto: the delivery, the crane, and the drive to Greene Square
     public partial class Campaign
     {
         static bool delivered;                                                    // a new try starts with Otto, not at the plant
@@ -309,7 +309,6 @@ namespace CedarRally
             var cameras = flock.All.Where(u => u.extra || Places.Along(route, u.Home) <= RouteSide)
                 .Select(u => (unit: u, at: Metres(route, u.Home))).OrderBy(c => c.at).ToList();
             Debug.Log($"CAMPAIGN {cameras.Count} cameras on Otto's way, {added} of them for this drive, {cameras.Count(c => c.unit.wall)} on walls");
-            Coroutine chat = null;
             int tries = 0;
             while (true)                                                          // once, and again each time a camera sees the load
             {
@@ -328,7 +327,6 @@ namespace CedarRally
 
                 var way = route.Skip(head).ToList();
                 var drive = StoryDrive.Along(car, way, OttoSpeed);
-                if (chat == null) { seasons = true; chat = StartCoroutine(Seasons(car)); }   // it goes on over a second try
                 bool there = false;                                               // set down at the end of the way, for he could not get there
                 FlockCameras.Unit seen = null;
                 int reports = 0;
@@ -398,13 +396,6 @@ namespace CedarRally
                 if (other) CampaignCars.Put(other, route[0], Heading(0));
             }
             Aim(null);
-            for (float until = Time.time + 60; seasons && Time.time < until;) yield return null;   // they finish what they were saying
-            if (seasons)
-            {
-                if (chat != null) StopCoroutine(chat);
-                StoryTalk.Thinking("Camera 01", false);
-                seasons = false;
-            }
             StoryTalk.Hush();
             flock.RemoveExtra(you.Position, 220);                                 // the ones round the square stay until he is out of sight of them
             Done();
@@ -553,27 +544,5 @@ namespace CedarRally
             scene.Stop();
             crane.transform.position += aside * 2.5f;                             // out of the way he drives off
         }
-
-        // Otto, camera 01 and he are on one channel
-        IEnumerator Seasons(RallyCar car)
-        {
-            Vector3 from = car.transform.position;
-            while (Flat(car.transform.position - from).magnitude < 50) yield return null;
-            yield return StoryTalk.Run("drive_seasons", 1, 2);
-            yield return new WaitForSeconds(1.5f);
-            yield return StoryTalk.Run("drive_seasons", 3, 5);
-            StoryTalk.Thinking("Camera 01", true);
-            yield return new WaitForSeconds(3);
-            StoryTalk.Thinking("Camera 01", false);
-            yield return StoryTalk.Run("drive_seasons", 6, 7);
-            StoryStage.Sound("fan-spin-up", null, .35f);
-            yield return StoryTalk.Run("drive_seasons", 8, 10);
-            yield return StoryTalk.Run("drive_seasons", 11, 12);
-            yield return new WaitForSeconds(1);
-            StoryStage.Sound("earpiece-off");
-            seasons = false;
-        }
-
-        bool seasons;
     }
 }

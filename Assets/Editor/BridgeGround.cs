@@ -25,7 +25,7 @@ namespace AlliantTower.EditorTools
         [Serializable] class Lift { public float x, z, step; public int w, h; public float[] dy; }
         // paint: out of the painted lines only. rail: the old railway slab, out of its deck and parapets only; with ballast out of what runs on to the banks
         // (Railway strip and the road sheets laid on the slab); with pad out of the road sheets only, over the stone back wall
-        [Serializable] class Drop { public float[] v; public bool paint, rail, ballast, pad, low, road; public string model; }
+        [Serializable] class Drop { public float[] v; public bool paint, rail, ballast, pad, low, road, kerb; public string model; }
         [Serializable] class Ground { public Part[] parts; public Lift[] lifts; public Drop[] drops; }
 
         static Ground Load() => System.IO.File.Exists(Data) ? JsonUtility.FromJson<Ground>(System.IO.File.ReadAllText(Data)) : null;
@@ -83,7 +83,7 @@ namespace AlliantTower.EditorTools
             mesh.normals = Array.ConvertAll(at, p => sum[p].normalized);
         }
 
-        public override uint GetVersion() => 6;
+        public override uint GetVersion() => 7;
         public override int GetPostprocessOrder() => 10;                          // after the paint is cut
 
         void OnPostprocessModel(GameObject model)
@@ -128,6 +128,7 @@ namespace AlliantTower.EditorTools
         static Drop[] For(Drop[] drops, string name) => Array.FindAll(drops, d =>
             // low: the flat lower deck of the old 5-in-1, under I-380, whose own deck stays
             // road: the approaches of the 5-in-1, where a graded slab takes the place of the streets that ran down the banks
+            d.kerb ? name == "Kerbs" :
             d.road ? name is "Roads" or "Sidewalks" or "Kerbs" or "Grass" :
             !string.IsNullOrEmpty(d.model) ? name == "Sidewalks" :
             d.low ? name is "Bridge decks" or "Bridge parapets" :

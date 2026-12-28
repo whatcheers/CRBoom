@@ -157,6 +157,9 @@ namespace AlliantTower
             new CarSpec { Name = "Compact EV Sedan",      Width = 1.85f, Length = 4.70f, Height = 1.44f, Mass = 1780f, SpeedCost = 4.8f, Palette = EvPalette,
                 Drivable = false, HalfTrack = 0.81f, FrontAxleZ = 1.40f, RearAxleZ = -1.36f, WheelRadius = 0.33f, Layout = DriveLayout.Awd, Voice = CarAudio.EngineVoice.ElectricEV,
                 MaxTorqueNm = 520f, RpmLimit = 12000f, TopSpeedMs = 58.0f, PowerScale = 1.0f, RideFreqHz = 1.65f, CogHeight = 0.02f, DragCoeff = 0.26f },
+            new CarSpec { Name = "Subaru Legacy",         Width = 1.84f, Length = 4.78f, Height = 1.46f, Mass = 1580f, SpeedCost = 4.4f, Palette = new[] { ForestGrn, SlateBlue, PearlWhite, SilverMet, Graphite, Burgundy },
+                Drivable = false, HalfTrack = 0.82f, FrontAxleZ = 1.42f, RearAxleZ = -1.36f, WheelRadius = 0.33f, Layout = DriveLayout.Awd, Voice = CarAudio.EngineVoice.StreetSedan,
+                MaxTorqueNm = 340f, RpmLimit = 6800f, TopSpeedMs = 56.0f, PowerScale = 1.0f, RideFreqHz = 1.72f, CogHeight = 0.04f, DragCoeff = 0.32f },
         };
 
         // Shared trim colors

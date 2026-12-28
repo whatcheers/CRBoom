@@ -625,6 +625,11 @@ namespace AlliantTower
                 if (fx * fx + fz * fz < 144f) return; // 12 m clearance around Five Seasons tree
                 if (!IsClearForFlavor(pos, minExistingDist, minAddedDist)) return;
 
+                if (kind == 8)
+                {
+                    if (!SnapScooterToSidewalk(ref pos, yawRad)) return;
+                }
+
                 RecordAdded(new PropItem
                 {
                     Pos = pos,
@@ -642,6 +647,27 @@ namespace AlliantTower
                     HitHeight = hh,
                     SpeedCost = sc
                 });
+            }
+
+            static bool SnapScooterToSidewalk(ref Vector3 pos, float yawRad)
+            {
+                Vector3 towardRoad = new Vector3(Mathf.Sin(yawRad), 0f, Mathf.Cos(yawRad));
+                float[] offsets = { 0f, -0.6f, -1.2f, -1.8f, 0.6f };
+                for (int k = 0; k < offsets.Length; k++)
+                {
+                    Vector3 cand = pos + towardRoad * offsets[k];
+                    if (Physics.Raycast(new Vector3(cand.x, pos.y + 3.5f, cand.z), Vector3.down, out var hit, 9f,
+                            Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                    {
+                        string n = hit.collider ? hit.collider.name : "";
+                        if (n == "Sidewalks" || n == "Plazas")
+                        {
+                            pos = new Vector3(cand.x, hit.point.y, cand.z);
+                            return true;
+                        }
+                    }
+                }
+                return false;
             }
 
             bool NearConstructionZone(float x, float z)

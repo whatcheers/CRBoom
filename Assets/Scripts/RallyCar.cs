@@ -852,7 +852,7 @@ namespace CedarRally
         void OnCollisionEnter(Collision hit)
         {
             if (Replica || SessionManager.IsReplica || !rb || ramProtected || hit.contactCount == 0 ||
-                Time.time < ramCooldown || beforeContact.sqrMagnitude < 100f) return;
+                Time.time < ramCooldown || beforeContact.sqrMagnitude < 1f) return;
             var contact = hit.GetContact(0);
             Vector3 direction = -contact.normal;
             if (Mathf.Abs(direction.y) > .65f) return;
@@ -860,7 +860,16 @@ namespace CedarRally
             direction.Normalize();
             float closing = Mathf.Abs(Vector3.Dot(hit.relativeVelocity, direction));
             float into = Vector3.Dot(beforeContact, direction);
-            if (closing < 10f || into < 5f) return;
+            if (closing < 10f || into < 5f)
+            {
+                if (!hit.rigidbody && closing >= .8f && into >= .5f && ParkedCarManager.Instance)
+                {
+                    Vector3 nudge = direction * Mathf.Clamp(closing * 0.9f, 1.5f, 8f);
+                    if (ParkedCarManager.Instance.Ram(hit.collider, contact.point, nudge, arm: false))
+                        ramCooldown = Time.time + .25f;
+                }
+                return;
+            }
             Vector3 launch = direction * Mathf.Clamp(closing, 15f, 35f)
                            + Vector3.up * Mathf.Clamp(closing * .8f, 13f, 23f);
             if (hit.rigidbody)

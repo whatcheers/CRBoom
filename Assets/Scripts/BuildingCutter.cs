@@ -311,12 +311,12 @@ namespace AlliantTower
 
         /// <param name="detail">Windows and trim, which hang on the walls behind them. Their materials are numbered after the building's own.</param>
         /// <param name="ground">Points on the ground around the walls.</param>
-        public BuildingCutter(CutSource model, CutSource detail, Vector3[] ground) : this(model)
+        public BuildingCutter(CutSource model, CutSource detail, Vector3[] ground, int maxPieces = MaxPieces) : this(model)
         {
             if (detail != null) HangDetail(detail, model.submeshes.Length);
             FindAxes();
             FindLevels(ground.Min(g => g.y));
-            CutWithin(MaxPieces);
+            CutWithin(maxPieces > 0 ? maxPieces : MaxPieces);
             // Under every roof, not only the lowest: a mill's towers stand beside its low halls, not on them
             var laid = new List<CutPolygon>();
             foreach (var p in tiers.SelectMany(t => t.polys))
@@ -577,7 +577,12 @@ namespace AlliantTower
             if (f > 1)
             {
                 p.restsOn.AddRange(on.Where(s => s >= 0).Distinct());
-                if (p.restsOn.Count == 0) p.restsOn.Add(NearestSlab(f - 1, p.center));
+                if (p.restsOn.Count == 0)
+                {
+                    int near = NearestSlab(f - 1, p.center);
+                    if (near >= 0 && new Vector2(Pieces[near].center.x - p.center.x, Pieces[near].center.z - p.center.z).magnitude <= 10f)
+                        p.restsOn.Add(near);
+                }
             }
             Pieces.Add(p);
             return Pieces.Count - 1;
@@ -638,11 +643,17 @@ namespace AlliantTower
             }
             foreach (var (a, b) in new[] { (i, k), (i + 1, k), (i, k + 1), (i + 1, k + 1) })
                 if (columns[a, b] >= 0) p.restsOn.Add(columns[a, b]);
-            if (p.restsOn.Count == 0) p.restsOn.Add(Nearest(f, PieceKind.Column, p.center));
-            if (p.restsOn[0] < 0)
+            if (p.restsOn.Count == 0)
+            {
+                int near = Nearest(f, PieceKind.Column, p.center);
+                if (near >= 0 && new Vector2(Pieces[near].center.x - p.center.x, Pieces[near].center.z - p.center.z).magnitude <= 10f)
+                    p.restsOn.Add(near);
+            }
+            if (p.restsOn.Count == 0)
             {
                 int below = f == 1 ? -1 : NearestSlab(f - 1, p.center);
-                p.restsOn[0] = Column(f, Middle(cell), below < 0 ? null : new[] { below });
+                if (below >= 0 && new Vector2(Pieces[below].center.x - p.center.x, Pieces[below].center.z - p.center.z).magnitude > 10f) below = -1;
+                p.restsOn.Add(Column(f, Middle(cell), below < 0 ? System.Array.Empty<int>() : new[] { below }));
             }
             p.minSupport = p.restsOn.Count >= 3 ? 2 : 1;                          // a full bay stays up on two of its four columns
             Pieces.Add(p);

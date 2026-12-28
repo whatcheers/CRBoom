@@ -223,7 +223,7 @@ namespace CedarRally
             chatter.Clear();
             penfordDown = ended = false;
             StoryProps.Aftermath(false);
-            seasons = volunteers = StoryTalk.Steady = false;
+            volunteers = StoryTalk.Steady = false;
             LeaveCityHall();
             LeaveGreene();
             LeaveOtto();

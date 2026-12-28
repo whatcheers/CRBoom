@@ -7,12 +7,12 @@
 # The sidewalk between you is torn up: two gaps, temporary fencing, a pedestrian detour that points back at itself.
 # She holds the door for the entire tutorial. When you finally reach her, she steps outside.
 mayor_door|aim|The Mayor|Talk to the Mayor.
-mayor_door|say|The Mayor|You’re here about the cameras. Good. We’re out of money.
-mayor_door|say|The Mayor|I had Finance go through the whole budget. They came back wanting to cut things.
-mayor_door|say|The Mayor|So I got a second opinion.
-mayor_door|say|The Mayor|I asked the man from Flock what happens here.
-mayor_door|say|The Mayor|He said, ‘Well, you see, it’s AI.’ And that was good enough for me.
-mayor_door|say|The Mayor|He explained that once we get our systems converted, it would be a lot more clear.
+mayor_door|say|The Mayor|You’re here about the cameras. Good. The city’s out of money.
+mayor_door|say|The Mayor|I had Finance go through the whole budget. They just wanted to cut services.
+mayor_door|say|The Mayor|So I called in the salesman from Flock — the license-plate camera company.
+mayor_door|say|The Mayor|I asked him how cameras are supposed to balance a city budget.
+mayor_door|say|The Mayor|He said, ‘Well, you see, it’s AI.’ And honestly, that was good enough for me.
+mayor_door|say|The Mayor|He promised once we upgrade the cameras to AI, the money will start rolling in.
 
 # ---- mayor_offer
 mayor_offer|say|The Mayor|Anyway, they gave us five AI chips. You get fifty dollars apiece to put them in the cameras on City Hall.
@@ -115,26 +115,6 @@ meet_otto|say|Otto|I’m doing the groundbreaking, if you’d like to come.
 # after say 3: a crane lowers the load onto his car. The suspension bottoms out. He gets in and tosses you a second set of keys.
 meet_otto|say|Otto|Take the red car and follow me.
 meet_otto|aim|Otto|Follow Otto to Greene Square. Break the Flock cameras before they notice the gunpowder.
-
-# ---- drive_seasons (Czech Museum to Greene Square)
-# Otto joins your radio channel as you pull out behind him. Half a block later, Camera 01 cuts in.
-drive_seasons|say|Camera 01|OBSERVATION: This city has five seasons.
-drive_seasons|say|Otto|Kind of. It’s a slogan. The fifth season is the time to enjoy the other four.
-# after say 2: he signals a turn.
-drive_seasons|say|Otto|It’s a vibe.
-drive_seasons|say|Camera 01|Count of seasons: 4.
-drive_seasons|say|Otto|Yes. It’s a vibe. Not a season.
-# after say 5: three dots appear next to Camera 01. They stay there.
-drive_seasons|say|Camera 01|4 is not 5. Possible paradox. Does not compute.
-drive_seasons|say|Otto|Well, it’s more of a discrepancy than a paradox.
-# after say 7: you follow Otto around the corner. The little fan in your earpiece spins up.
-drive_seasons|say|Camera 01|DEFINITION: Fifth season. Time to enjoy the other four.
-drive_seasons|say|Camera 01|QUERY: How much winter must be enjoyed before it is spring?
-drive_seasons|say|Otto|It’s a discrepancy. It’s not a paradox.
-drive_seasons|say|Camera 01|CPU at 100%. The paradox will be resolved.
-drive_seasons|say|Otto|Again, discrepancy…
-# after say 12: you switch off the earpiece. The rest of the drive is silent.
-# Otto parks beside the empty church at Greene Square. You pull in behind him.
 
 # ---- ceremony_before (Greene Square)
 # Otto sets up his museum sign beside the empty church. He steps back to make sure it's straight.

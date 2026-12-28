@@ -109,7 +109,7 @@ namespace AlliantTower
             float bottom = coreBottom;
             int most = maxPieces;
             int clear = GlassIndex();
-            var job = Task.Run(() => solid != null ? new BuildingCutter(solid, model, around, bottom, hole, most, clear) : new BuildingCutter(model, trim, around));
+            var job = Task.Run(() => solid != null ? new BuildingCutter(solid, model, around, bottom, hole, most, clear) : new BuildingCutter(model, trim, around, most));
             while (!job.IsCompleted) yield return null;
             if (job.IsFaulted) { Debug.LogException(job.Exception.InnerException, this); EndTurn(); yield break; }
             var cut = job.Result;

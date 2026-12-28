@@ -272,6 +272,7 @@ namespace AlliantTower
                 byte mid = br.ReadByte(), cidx = br.ReadByte();
                 br.ReadByte(); br.ReadByte();
                 if (mid >= Specs.Length || !PlayableArea.Contains(x, z)) continue;
+                if (mid == 17 && (x - 169.15f) * (x - 169.15f) + (z - 59.21f) * (z - 59.21f) < 4f) continue; // median island picnic table
                 float fx = x - FiveSeasonsTree.Position.x, fz = z - FiveSeasonsTree.Position.z;
                 if (fx * fx + fz * fz < 144f) continue;
 
@@ -539,6 +540,7 @@ namespace AlliantTower
             float reach = radius * 1.4f; float reachSq = reach * reach;
             int cx0 = Mathf.FloorToInt((center.x - reach) / CellSize), cx1 = Mathf.FloorToInt((center.x + reach) / CellSize);
             int cz0 = Mathf.FloorToInt((center.z - reach) / CellSize), cz1 = Mathf.FloorToInt((center.z + reach) / CellSize);
+            bool any = false;
             for (int cx = cx0; cx <= cx1; cx++)
             for (int cz = cz0; cz <= cz1; cz++)
             {
@@ -553,9 +555,11 @@ namespace AlliantTower
                     float f = 1f - dist / reach;
                     if (Specs[it.ModelId].Anchored && f < 0.35f) continue;
                     Vector3 dir = dist > 0.1f ? d / dist : Vector3.forward;
-                    Launch(idx, (dir + Vector3.up * 0.58f) * (pushSpeed * 0.85f * f));
+                    Launch(idx, (dir + Vector3.up * 0.58f) * (pushSpeed * 0.85f * f), true);
+                    any = true;
                 }
             }
+            if (any) RefreshColliderPool();
         }
 
         static bool Rolls(int model) => Specs[model].Name is "Tanker Trailer" or "Roll-Off Dumpster" or "Skid-Steer Loader" or "RV Camper";
@@ -577,11 +581,11 @@ namespace AlliantTower
             return done;
         }
 
-        void Launch(int idx, Vector3 vel)
+        void Launch(int idx, Vector3 vel, bool deferRefresh = false)
         {
             ref var it = ref items[idx];
             it.Broken = true;
-            RefreshColliderPool();
+            if (!deferRefresh) RefreshColliderPool();
             int m = it.ModelId; ref readonly var sp = ref Specs[m];
             Color tone = it.Color;                                                // a ref local cannot go into Part below
 

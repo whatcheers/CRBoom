@@ -51,7 +51,7 @@ namespace AlliantTower.EditorTools
                 var model = AssetDatabase.LoadAssetAtPath<GameObject>(Folder + p[4]);
                 float Off(BreakableBuilding b) { var c = b.GetComponent<MeshRenderer>().bounds.center; return new Vector2(c.x - at.x, c.z - at.z).magnitude; }
                 var old = all.FirstOrDefault(b => p[0].Length > 6 && b.name.Contains(p[0])) ?? all.Where(b => !taken.Contains(b) && !b.core).OrderBy(Off).FirstOrDefault();
-                float yaw = p.Length > 5 ? F(p[5]) : 0;
+                float yaw = (p.Length > 5 ? F(p[5]) : 0) + (p[4].StartsWith("Penford/") ? 180f : 0);
                 bool copy = model && p[0] == "new" && old && Off(old) > Near;
                 if (copy) old = Copy(all.Where(b => !taken.Contains(b) && !b.core).OrderBy(b => b.interior ? 1 : 0).ThenBy(Off).First(), at, model, yaw, scene);
                 if (!model || !old || !copy && Off(old) > Near) { Debug.LogWarning($"CAMPAIGN SITE no place for {p[4]}: model {(bool)model}, nearest {(old ? $"{old.name} {Off(old):0.0} m" : "none")}"); continue; }
@@ -72,7 +72,7 @@ namespace AlliantTower.EditorTools
                 var model = p.Length < 8 ? null : AssetDatabase.LoadAssetAtPath<GameObject>(Folder + "Penford/" + p[0]);
                 if (!model) continue;
                 BreakableBuilding By(float x, float z) => all.OrderBy(b => b.GetComponent<MeshRenderer>().bounds.SqrDistance(new Vector3(x, b.GetComponent<MeshRenderer>().bounds.center.y, z))).First();
-                var go = Object.Instantiate(model, new Vector3(F(p[1]), F(p[2]), F(p[3])), model.transform.rotation);
+                var go = Object.Instantiate(model, new Vector3(F(p[1]), F(p[2]), F(p[3])), Quaternion.Euler(0, 180, 0) * model.transform.rotation);
                 go.name = "Penford conveyor";
                 SceneManager.MoveGameObjectToScene(go, scene);
                 var skin = go.GetComponentInChildren<MeshFilter>();

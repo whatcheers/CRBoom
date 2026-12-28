@@ -73,8 +73,10 @@ namespace CedarRally
             car.occupied = car.playerControl = false;
             var sound = go.GetComponent<CarAudio>();
             if (!sound) sound = go.AddComponent<CarAudio>();
-            if (FiringOrderNative.Available) sound.ConfigureVoice(voice);
-            else sound.OneEngine(GameAudio.Clip("campaign-jeep-idle"));
+            if (voice == CarAudio.EngineVoice.OldJeep || !FiringOrderNative.Available)
+                sound.OneEngine(GameAudio.Clip("campaign-jeep-idle"));
+            else
+                sound.ConfigureVoice(voice);
             if (like && like.GetComponent<CarRam>() && !go.GetComponent<CarRam>()) go.AddComponent<CarRam>();
             Put(car, at, yaw);
             Player.Instance.AddCar(car);
@@ -317,7 +319,9 @@ namespace CedarRally
             Vector3 at = transform.position + Vector3.up;
             if (you && you.Car == car) you.Eject(body.linearVelocity * .5f + Vector3.up * 20 - transform.forward * 9);
             all.Remove(this);
+            if (you) you.RemoveCar(car);
             gameObject.SetActive(false);
+            DebrisManager.Ease(45f);
             CampaignCars.Explode(at, Radius, Damage, you);
             Campaign.LostVehicle();
             Destroy(gameObject);

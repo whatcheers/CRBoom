@@ -712,6 +712,7 @@ namespace AlliantTower
             int cz0 = Mathf.FloorToInt((center.z - reach) / CellSize);
             int cz1 = Mathf.FloorToInt((center.z + reach) / CellSize);
 
+            bool any = false;
             for (int cx = cx0; cx <= cx1; cx++)
             for (int cz = cz0; cz <= cz1; cz++)
             {
@@ -727,9 +728,11 @@ namespace AlliantTower
                     float dist = Mathf.Sqrt(d.sqrMagnitude);
                     float f = 1f - dist / reach;
                     Vector3 dir = dist > 0.1f ? d / dist : Vector3.forward;
-                    LaunchCar(idx, (dir + Vector3.up * 0.55f) * (pushSpeed * 0.85f * f));
+                    LaunchCar(idx, (dir + Vector3.up * 0.55f) * (pushSpeed * 0.85f * f), false, true);
+                    any = true;
                 }
             }
+            if (any) RefreshColliderPool(true);
         }
 
         const float FlatHeight = .14f, FlatSpread = 1.18f;                        // of the car's own
@@ -837,7 +840,9 @@ namespace AlliantTower
             rb.linearVelocity = launchVel;
             if (rammed) RamLanding.Arm(go);
             Vector3 axisDir = launchVel.sqrMagnitude > 1e-4f ? launchVel.normalized : Vector3.forward;
-            rb.angularVelocity = Vector3.Cross(Vector3.up, axisDir) * 2.4f + UnityEngine.Random.insideUnitSphere * 1.4f;
+            rb.angularVelocity = (!rammed && launchVel.sqrMagnitude < 100f)
+                ? Vector3.Cross(Vector3.up, axisDir) * 0.35f
+                : Vector3.Cross(Vector3.up, axisDir) * 2.4f + UnityEngine.Random.insideUnitSphere * 1.4f;
 
             while (dynamicQueue.Count >= MaxActiveDynamic)
             {
