@@ -102,23 +102,25 @@ namespace CedarRally
             float half = Vector3.Distance(armL.position, armR.position) / 2;
 
             // Skull
-            Vector3 H(float x, float y, float z) => head.position + (right * x + up * y + ahead * z) * k;
+            float hs = head.localScale.y > .01f ? head.localScale.y : 1f;
+            float hk = k * hs;
+            Vector3 H(float x, float y, float z) => head.position + (right * x + up * y + ahead * z) * hk;
             var skull = On(head);
-            Ball(skull, H(0, .125f, 0), right * .073f * k, up * .083f * k, ahead * .092f * k, Bone);
-            Ball(skull, H(0, .07f, .045f), right * .052f * k, up * .058f * k, ahead * .048f * k, Bone);        // face
-            Tube(skull, new[] { H(-.05f, .055f, -.005f), H(-.046f, .018f, .03f), H(0, .004f, .085f), H(.046f, .018f, .03f), H(.05f, .055f, -.005f) }, new[] { .011f * k, .013f * k, .014f * k, .013f * k, .011f * k }, Bone);
+            Ball(skull, H(0, .125f, 0), right * .073f * hk, up * .083f * hk, ahead * .092f * hk, Bone);
+            Ball(skull, H(0, .07f, .045f), right * .052f * hk, up * .058f * hk, ahead * .048f * hk, Bone);        // face
+            Tube(skull, new[] { H(-.05f, .055f, -.005f), H(-.046f, .018f, .03f), H(0, .004f, .085f), H(.046f, .018f, .03f), H(.05f, .055f, -.005f) }, new[] { .011f * hk, .013f * hk, .014f * hk, .013f * hk, .011f * hk }, Bone);
             foreach (float side in new[] { -1f, 1f })
             {
-                Ball(skull, H(side * .029f, .092f, .083f), right * .021f * k, up * .019f * k, ahead * .017f * k, Hollow);
-                Tube(skull, new[] { H(side * .045f, .072f, .072f), H(side * .069f, .072f, .03f), H(side * .066f, .08f, -.01f) }, new[] { .009f * k, .007f * k, .006f * k }, Bone);
+                Ball(skull, H(side * .029f, .092f, .083f), right * .021f * hk, up * .019f * hk, ahead * .017f * hk, Hollow);
+                Tube(skull, new[] { H(side * .045f, .072f, .072f), H(side * .069f, .072f, .03f), H(side * .066f, .08f, -.01f) }, new[] { .009f * hk, .007f * hk, .006f * hk }, Bone);
             }
-            Ball(skull, H(0, .06f, .092f), right * .009f * k, up * .014f * k, ahead * .008f * k, Hollow);
-            Ball(skull, H(0, .029f, .083f), right * .031f * k, up * .006f * k, ahead * .014f * k, Hollow);      // between the teeth
+            Ball(skull, H(0, .06f, .092f), right * .009f * hk, up * .014f * hk, ahead * .008f * hk, Hollow);
+            Ball(skull, H(0, .029f, .083f), right * .031f * hk, up * .006f * hk, ahead * .014f * hk, Hollow);      // between the teeth
             for (int i = -3; i <= 3; i++)
             {
                 float z = .096f - .0016f * i * i;
-                Ball(skull, H(i * .0088f, .037f, z), right * .0042f * k, up * .008f * k, ahead * .004f * k, Bone);
-                Ball(skull, H(i * .0086f, .021f, z - .001f), right * .0041f * k, up * .007f * k, ahead * .004f * k, Bone);
+                Ball(skull, H(i * .0088f, .037f, z), right * .0042f * hk, up * .008f * hk, ahead * .004f * hk, Bone);
+                Ball(skull, H(i * .0086f, .021f, z - .001f), right * .0041f * hk, up * .007f * hk, ahead * .004f * hk, Bone);
             }
 
             // Backbone, a lump for each bone in it

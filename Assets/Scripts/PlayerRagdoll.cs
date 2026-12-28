@@ -94,7 +94,7 @@ namespace CedarRally
             ball.center = head.InverseTransformVector(transform.up * .10f);
             ball.radius = .128f / Mathf.Abs(head.lossyScale.x);
             // Scale after sizing the local sphere so the collision volume grows with the mesh.
-            head.localScale *= 1.3f;
+            head.localScale *= HeadBobble.HeadScale;
             var neck = skull.gameObject.AddComponent<ConfigurableJoint>();
             neck.connectedBody = chest;
             neck.axis = Local(skull, -Vector3.right);
@@ -106,7 +106,7 @@ namespace CedarRally
             neck.angularYLimit = new SoftJointLimit { limit = 42 };
             neck.angularZLimit = new SoftJointLimit { limit = 36 };
             neck.rotationDriveMode = RotationDriveMode.Slerp;
-            neck.slerpDrive = new JointDrive { positionSpring = 36, positionDamper = 1.55f, maximumForce = 65 };
+            neck.slerpDrive = new JointDrive { positionSpring = 36, positionDamper = 1.15f, maximumForce = 65 };
             neck.projectionMode = JointProjectionMode.PositionAndRotation;
             neck.projectionDistance = .035f;
             neck.projectionAngle = 10;

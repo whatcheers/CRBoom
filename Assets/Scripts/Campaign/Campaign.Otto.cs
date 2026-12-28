@@ -278,6 +278,14 @@ namespace CedarRally
             if (!other) Debug.LogWarning("CAMPAIGN no red car");
             if (other && you.Car == other) you.Eject(Vector3.zero);
             if (other) CampaignCars.Put(other, route[0], Heading(0));
+            var second = you.AllCars.FirstOrDefault(c => c && c != car && c != other && c != jeep && c.parkedCarIndex < 0 && c.name.StartsWith("Rally Car"));
+            if (second)
+            {
+                Vector3 sideSpot = Places.Floor(route[0] + Quaternion.Euler(0, Heading(0), 0) * new Vector3(-3.2f, 0, -5.5f));
+                if (you.Car != second && !Physics.CheckBox(sideSpot + Vector3.up * 1.2f, new Vector3(1.1f, .7f, 2.3f), Quaternion.Euler(0, Heading(0), 0), Player.World, QueryTriggerInteraction.Ignore))
+                    CampaignCars.Put(second, sideSpot, Heading(0));
+                else second = null;
+            }
             home = Places.Floor(Places.Beside(Places.Dropoff, 125.4f, -2.6f)) + Vector3.up * .1f;
             homeYaw = 215;
 
@@ -315,13 +323,14 @@ namespace CedarRally
                 foreach (var c in cameras) flock.StandUp(c.unit);
                 int most = Mathf.CeilToInt(cameras.Count * Mathf.Min(.8f, MayReport + Lenient * tries++));
                 if (you.Car == car) you.Eject(Vector3.zero);
-                ClearRoad(route, car, other);                                     // the empty Jeep too
+                ClearRoad(route, car, other, second);                             // keep Otto + staged rally cars clear; any blocking Jeep is moved beside the curb
                 StoryDrive.Along(car, new List<Vector3> { car.transform.position, car.transform.position + car.transform.forward }, 0).Stop();   // nobody else drives it
                 while (you.Dead || you.Now != Player.State.InCar || you.Car == car)
                 {
                     Marks.Clear();
-                    Aim(StoryTalk.Aim("meet_otto"));
-                    if (other) Point(other.transform.position + Vector3.up * 2, "THE RED CAR", true);
+                    Aim(StoryTalk.Aim("meet_otto"), "Get in any car");
+                    if (other) Point(other.transform.position + Vector3.up * 2, "RALLY CAR", true);
+                    if (second) Point(second.transform.position + Vector3.up * 2, "RALLY CAR", true);
                     yield return null;
                 }
 

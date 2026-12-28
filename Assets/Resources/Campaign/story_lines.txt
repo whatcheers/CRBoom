@@ -113,7 +113,7 @@ meet_otto|say|Otto|Oh, thank God. I was beginning to think I’d have to give a 
 meet_otto|say|Otto|Thanks for bringing the explosives. We’re making room for a new data center over at Greene Square.
 meet_otto|say|Otto|I’m doing the groundbreaking, if you’d like to come.
 # after say 3: a crane lowers the load onto his car. The suspension bottoms out. He gets in and tosses you a second set of keys.
-meet_otto|say|Otto|Take the red car and follow me.
+meet_otto|say|Otto|Pick a car and follow me.
 meet_otto|aim|Otto|Follow Otto to Greene Square. Break the Flock cameras before they notice the gunpowder.
 
 # ---- ceremony_before (Greene Square)

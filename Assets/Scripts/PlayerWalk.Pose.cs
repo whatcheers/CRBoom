@@ -27,9 +27,12 @@ namespace CedarRally
         Quaternion armatureRestRot = Quaternion.identity;
         Vector3 splatNormal = Vector3.up;
         float splatAge, splatPop;
-        Vector2 neckAngle, neckSpeed;
+        HeadBobble headBobble;
+        RallyCar riderCar;
+        Vector3 riderLastVel;
+        float riderLastYaw;
         Vector3 hipScale;
-        float crown;
+        float crown, crownBaseScale;
         float lastYaw, effort, sprint, flight, landing, duck, pivot, sway, adjustment;
 
         void BindPose()
@@ -45,6 +48,7 @@ namespace CedarRally
             float top = head.position.y;                                          // hair and hat stand above the head bone
             foreach (var skin in GetComponentsInChildren<SkinnedMeshRenderer>()) top = Mathf.Max(top, skin.bounds.max.y);
             crown = top - head.position.y;
+            crownBaseScale = head && head.localScale.y > 0.01f ? head.localScale.y : 1f;
             if (hips && hips.parent && hips.parent != transform)
             {
                 armature = hips.parent;
@@ -81,7 +85,9 @@ namespace CedarRally
         {
             jumpBuffer = pace = phase = effort = sprint = flight = landing = duck = pivot = sway = adjustment = 0;
             travel = lastTravel = direction = lean = Vector3.zero;
-            neckAngle = neckSpeed = Vector2.zero;
+            headBobble.Reset();
+            riderCar = null;
+            riderLastVel = Vector3.zero;
             lastYaw = transform.eulerAngles.y;
             foreach (var l in limbs) if (l != null) l.planted = false;
         }
@@ -212,12 +218,37 @@ namespace CedarRally
             Rotate(spine, -8, 0, 0);
             Rotate(head, 8, 0, 0);
             // Under a low roof he slides down in the seat, then shrinks a little
-            float tall = head.position.y - hips.position.y + crown;
-            float over = Mathf.Max(0, seat.y + tall - vehicle.RoofOverSeat + .02f);
-            float drop = Mathf.Min(over, .14f), size = Mathf.Clamp(1 - (over - drop) / tall, .85f, 1);
-            drop = Mathf.Min(over - (1 - size) * tall, .2f);
+            float headRatio = head && crownBaseScale > 0.01f ? head.localScale.y / crownBaseScale : 1f;
+            float effectiveCrown = crown * Mathf.Max(1f, headRatio);
+            float tall = head.position.y - hips.position.y + effectiveCrown;
+            float over = Mathf.Max(0, seat.y + tall - vehicle.RoofOverSeat + .03f);
+            float drop = Mathf.Min(over, .18f), size = Mathf.Clamp(1 - (over - drop) / tall, .76f, 1);
+            drop = Mathf.Min(over - (1 - size) * tall, .24f);
             hips.localScale = hipScale * size;
             hips.position -= frame.up * drop;
+            float dt = Time.deltaTime;
+            var rb = vehicle.GetComponent<Rigidbody>();
+            if (riderCar != vehicle)
+            {
+                riderCar = vehicle;
+                riderLastVel = rb ? rb.linearVelocity : Vector3.zero;
+                riderLastYaw = frame.eulerAngles.y;
+                headBobble.Reset();
+            }
+            if (dt > 0f && rb)
+            {
+                Vector3 vel = rb.linearVelocity;
+                Vector3 carAccel = frame.InverseTransformDirection(Vector3.ClampMagnitude((vel - riderLastVel) / dt, 40f));
+                float yawRate = Mathf.DeltaAngle(riderLastYaw, frame.eulerAngles.y) / dt;
+                riderLastVel = vel;
+                riderLastYaw = frame.eulerAngles.y;
+                var target = Vector2.ClampMagnitude(new Vector2(-1.25f * carAccel.z, 0.95f * carAccel.x - 0.08f * yawRate), 32f);
+                headBobble.Step(target, dt, 110f, 5.0f, 28f, 28f, 26f);
+            }
+            bool closedRoof = !float.IsPositiveInfinity(vehicle.RoofOverSeat);
+            float pitchWobble = Mathf.Clamp(headBobble.Angle.x * (closedRoof ? 0.35f : 0.65f), closedRoof ? -10f : -20f, closedRoof ? 10f : 20f);
+            float rollWobble = Mathf.Clamp(headBobble.Angle.y * (closedRoof ? 0.40f : 0.70f), closedRoof ? -12f : -22f, closedRoof ? 12f : 22f);
+            Rotate(head, pitchWobble, 0, rollWobble);
             for (int i = 0; i < limbs.Length; ++i)
             {
                 var limb = limbs[i];
@@ -304,18 +335,10 @@ namespace CedarRally
         {
             // Pitch back on launch, roll away from lateral acceleration, then overshoot rest.
             float strideBob = Mathf.Cos(phase * 4 * Mathf.PI) * effort * (1 - flight);
-            var target = new Vector2(-1.55f * acceleration.z + 23 * landing - 11 * flight + 6 * strideBob,
-                acceleration.x - 8 * pivot);
+            var target = new Vector2(-1.65f * acceleration.z + 24 * landing - 12 * flight + 7 * strideBob,
+                1.05f * acceleration.x - 9 * pivot);
             target = Vector2.ClampMagnitude(target, 45);
-            int steps = Mathf.CeilToInt(dt * 120);
-            float h = dt / steps;
-            for (int i = 0; i < steps; i++)
-            {
-                neckSpeed += ((target - neckAngle) * 135 - neckSpeed * 6) * h;
-                neckAngle += neckSpeed * h;
-                neckAngle.x = Mathf.Clamp(neckAngle.x, -42, 35);
-                neckAngle.y = Mathf.Clamp(neckAngle.y, -25, 25);
-            }
+            headBobble.Step(target, dt, 120f, 4.8f, 42f, 35f, 28f);
         }
 
         void Rotate(Transform joint, float x, float y, float z)
@@ -362,7 +385,7 @@ namespace CedarRally
             Rotate(hips, 0, 9 * step, 3 * shift);
             float pitch = 18 * sprint + 15 * lean.z + 28 * duck + 23 * landing;
             Rotate(spine, pitch, -22 * step + 13 * pivot, -10 * pivot - 12 * lean.x - 5 * shift);
-            Rotate(head, -pitch * .72f - 3 * shift + neckAngle.x, 9 * step + 7 * shift, 6 * pivot + neckAngle.y);
+            Rotate(head, -pitch * .72f - 3 * shift + headBobble.Angle.x, 9 * step + 7 * shift, 6 * pivot + headBobble.Angle.y);
             Rotate(hair, 6 * sway, 0, -3 * pivot);
             Rotate(necklace, -5 * sway, 0, 4 * pivot);
             Rotate(hem, -9 * sway, 0, 3 * step);

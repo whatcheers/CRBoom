@@ -29,6 +29,10 @@ namespace CedarRally
         AudioClip[] steps;
         float phase, effort, talk, pace = Pace, seed, seated, lying;
         Vector2 neck;
+        HeadBobble bobble;
+        Vector3 baseHeadScale, lastWorldPos, lastWorldVel;
+        float lastYaw;
+        bool headScaled;
         float[] blend = new float[8];
         float? face;
         bool stepped;
@@ -69,6 +73,9 @@ namespace CedarRally
             }
             rig.enabled = false;                                                  // nothing else moves the bones
             origin = hips.localPosition;
+            HeadBobble.ApplyScale(head, ref baseHeadScale, ref headScaled);
+            lastWorldPos = transform.position;
+            lastYaw = transform.eulerAngles.y;
             joints = hips.GetComponentsInChildren<Transform>(true);
             rest = joints.Select(t => t.localRotation).ToArray();
             steps = GameAudio.Clips("step");
@@ -163,7 +170,38 @@ namespace CedarRally
                 }
             }
             neck = Vector2.Lerp(neck, aim, 1 - Mathf.Exp(-6 * Time.deltaTime));
-            Rotate(head, neck.x + 5 * talk * nod, 0, 3 * talk * Mathf.Sin(t * 2.1f));
+            float dt = Time.deltaTime;
+            if (dt > 0f)
+            {
+                Vector3 pos = transform.position;
+                if ((pos - lastWorldPos).sqrMagnitude > 9f)
+                {
+                    lastWorldPos = pos;
+                    lastWorldVel = Vector3.zero;
+                    lastYaw = transform.eulerAngles.y;
+                    bobble.Reset();
+                }
+                else
+                {
+                    Vector3 vel = (pos - lastWorldPos) / dt;
+                    Vector3 accel = transform.InverseTransformDirection(Vector3.ClampMagnitude((vel - lastWorldVel) / dt, 35f));
+                    float turnRate = Mathf.DeltaAngle(lastYaw, transform.eulerAngles.y) / dt;
+                    lastWorldPos = pos;
+                    lastWorldVel = vel;
+                    lastYaw = transform.eulerAngles.y;
+                    float strideBob = Mathf.Cos(phase * 4f * Mathf.PI) * effort;
+                    float talkBob = talk * (5f * nod + 2.5f * Mathf.Sin(t * 7.2f));
+                    float idleBobX = still * 2.2f * Mathf.Sin(t * 1.9f);
+                    float idleBobZ = still * 2.6f * Mathf.Sin(t * 1.4f + .7f);
+                    Vector2 target = new(
+                        -1.5f * accel.z + 6.5f * strideBob + talkBob + idleBobX,
+                        1.1f * accel.x - .04f * turnRate + 4f * talk * Mathf.Sin(t * 3.8f) + idleBobZ);
+                    target = Vector2.ClampMagnitude(target, 40f);
+                    bobble.Step(target, dt, 120f, 4.8f, 42f, 35f, 28f);
+                }
+            }
+            float wobbleMask = 1f - lie;
+            Rotate(head, neck.x + 5 * talk * nod + bobble.Angle.x * wobbleMask, 0, 3 * talk * Mathf.Sin(t * 2.1f) + bobble.Angle.y * wobbleMask);
             head.rotation = Quaternion.AngleAxis(neck.y, Vector3.up) * head.rotation;
 
             for (int i = 0; i < 2; i++)

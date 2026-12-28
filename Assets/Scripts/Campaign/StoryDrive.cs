@@ -67,9 +67,10 @@ namespace CedarRally
         const float Slowest = 2.4f, Gets = 2.6f, RamGets = 6, Brakes = 2.4f;      // m/s in the tightest bend; m/s^2
         const float RallyGrip = 8, RallySlide = 8.5f, RallyGets = 7, RallyBrakes = 6;   // m/s^2, for whoever drives it like a stage
         const float RallyWide = 2, RallyInside = .5f, RallyBend = 55, RallySlides = 6;   // m either side of the way; m farther in at a corner; degrees and m/s that want the handbrake
-        const float RallyFor = .6f, RallyLock = .75f, RallyLeft = 45;             // s on the handbrake; share of the wheel; degrees still to turn when it lets go
+        const float RallyFor = .35f, RallyLock = .68f, RallyLeft = 38;             // s on the handbrake; share of the wheel; degrees still to turn when it lets go
         const float LeftBy = 1.2f;                                                // m
-        const float FlickFor = .28f, Flick = .3f;                                 // s and share of the wheel, away from the corner before it is thrown in
+        const float FlickFor = .18f, Flick = .22f;                                // s and share of the wheel, away from the corner before it is thrown in
+        const float RallySlipBrake = 20f;                                         // deg of body slip at which the handbrake releases into power-slide
         const float StuckMove = 1.5f, StuckFor = 4, BackAfter = 1.8f, BackFor = 2.4f, BackWay = 4;   // m; s; s; s; m
         const int MostTries = 2;                                                  // times it backs off before it says that it is stuck
         const float SignalAhead = 28, SignalBend = 35;                            // m; degrees
@@ -150,7 +151,7 @@ namespace CedarRally
         float[] limit = Array.Empty<float>();
         float along, length;
 
-        float clock, cruise, pace, push, steer, throttle, brake, maxLock = 57, halfBase = 1.26f, bite = 23;
+        float clock, cruise, pace, push, steer, throttle, brake, maxLock = 57, halfBase = 1.26f, bite = 23, accelScale = 1;
         float slowTo, slowUntil;
         float shift, shiftTo, roundBy, clear = float.MaxValue, stopAt = float.MaxValue, theirPace, honkAt = -99, blockedFor;
         float mark, markAt, hitAt = -99, stillFor, backSteer, backSince, slideAt = -1;
@@ -204,7 +205,12 @@ namespace CedarRally
             if (car.wheels.Length >= 4 && car.wheels[0] && car.wheels[2])
                 d.halfBase = Mathf.Max(.8f, .5f * Mathf.Abs(car.transform.InverseTransformPoint(car.wheels[0].transform.position).z
                     - car.transform.InverseTransformPoint(car.wheels[2].transform.position).z));
-            if (car.physics) { d.maxLock = Mathf.Max(20, car.physics.MaxSteeringDeg); d.bite = Bite(car.physics); }
+            if (car.physics)
+            {
+                d.maxLock = Mathf.Max(20, car.physics.MaxSteeringDeg);
+                d.bite = Bite(car.physics);
+                d.accelScale = AccelScale(car.physics);
+            }
             d.lastSpot = d.markSpot = car.transform.position;
             d.lastSpeed = d.body.linearVelocity;
             d.cruise = d.pace = Mathf.Max(0, Vector3.Dot(d.body.linearVelocity, car.transform.forward));
@@ -220,6 +226,14 @@ namespace CedarRally
             float rear = Or(p.defaultSetup?.brakePressureRear, 3720000) * Or(p.brakes?.rearCorner?.pistonArea, .003177f) * Or(p.brakes?.rearCorner?.radiusEff, .127f);
             float torque = (front + rear) * Or(p.brakes?.cofMid, .445f) * 4;
             return Mathf.Clamp(torque / (Mathf.Max(.2f, p.WheelRadiusM) * Or(p.body?.massKg, 1431)), 8, 40);
+        }
+
+        // Normalized against the Subaru GC8 baseline (440 Nm / 1431 kg) so Group B power gets proportional throttle control
+        static float AccelScale(CarPhysicsData p)
+        {
+            float torque = p.engine != null && p.engine.maxTorqueNm > 50f ? p.engine.maxTorqueNm : 440f;
+            float mass = p.body != null && p.body.massKg > 200f ? p.body.massKg : 1431f;
+            return Mathf.Clamp((440f / 1431f) / (torque / mass), .45f, 1.35f);
         }
 
         // ---------------------------------------------------------------- What a mission asks
@@ -472,7 +486,8 @@ namespace CedarRally
                 if (rally && Careful != null) foreach (var c in Careful) if (Flat(way[i] - c.at).magnitude < c.within) grip = Holds * c.share;
                 limit[i] = bend < .002f ? 99 : Mathf.Max(Slowest, Mathf.Sqrt(grip / bend));
             }
-            for (int i = limit.Length - 2; i >= 0; i--) limit[i] = Mathf.Min(limit[i], Mathf.Sqrt(limit[i + 1] * limit[i + 1] + 2 * Slows * Step));
+            float brakePlan = Mathf.Min(Slows, bite * .62f);
+            for (int i = limit.Length - 2; i >= 0; i--) limit[i] = Mathf.Min(limit[i], Mathf.Sqrt(limit[i + 1] * limit[i + 1] + 2 * brakePlan * Step));
         }
 
         // Taken on the handbrake: the last corner of the way, or in a rally every sharp one
@@ -581,13 +596,27 @@ namespace CedarRally
             Vector3 to = Flat(aim - rear), ahead = Flat(transform.forward);
             far = Mathf.Max(1.5f, to.magnitude);
             float angle = Vector3.SignedAngle(ahead, to, Vector3.up);
+            float speedGain = rally ? 1f + Mathf.Min(.45f, .0006f * speed * speed) : 1f + .0015f * speed * speed;
             float wheel = Mathf.Abs(angle) > 90 ? Mathf.Sign(angle) * maxLock
-                : Mathf.Atan(4 * halfBase * Mathf.Sin(angle * Mathf.Deg2Rad) / far) * Mathf.Rad2Deg * (1 + .0015f * speed * speed);
+                : Mathf.Atan(4 * halfBase * Mathf.Sin(angle * Mathf.Deg2Rad) / far) * Mathf.Rad2Deg * speedGain;
             float bend = Mathf.Tan(Mathf.Min(Mathf.Abs(wheel), 60) * Mathf.Deg2Rad) / (2 * halfBase);
+
+            // Chassis slip angle and yaw rate for closed-loop AWD rally countersteer & boost modulation
+            Vector3 localV = transform.InverseTransformDirection(body.linearVelocity);
+            float slipDeg = localV.z > 3f ? Mathf.Atan2(localV.x, localV.z) * Mathf.Rad2Deg : 0f;
+            float yawRate = Vector3.Dot(body.angularVelocity, transform.up);
+            float desiredYaw = Mathf.Clamp(Mathf.Abs(speed) * bend * Mathf.Sign(angle), -1.8f, 1.8f);
+            bool catching = false;
+            if (rally && speed > 5f)
+            {
+                float counterDeg = slipDeg * .72f - (yawRate - desiredYaw) * Mathf.Rad2Deg * .14f;
+                wheel += counterDeg;
+                catching = Mathf.Abs(slipDeg) > 6f || Mathf.Abs(yawRate - desiredYaw) > .35f;
+            }
 
             // How fast it would like to go
             if (Spins(ref c, dt) || Drifts(ref c, speed, dt)) return;
-            bool sideways = Slide(speed);
+            bool sideways = Slide(speed, slipDeg);
             float want = targetSpeed;
             if (clock < slowUntil) want = Mathf.Min(want, slowTo);
             Wait(ref want);
@@ -595,16 +624,17 @@ namespace CedarRally
             if (!chasing)
             {
                 cap = Mathf.Min(limit[Mathf.Clamp((int)((along + speed * .2f) / Step), 0, limit.Length - 1)], limit[Mathf.Clamp((int)(along / Step), 0, limit.Length - 1)]);
-                if (StopAtEnd) cap = Mathf.Min(cap, Mathf.Sqrt(2 * Slows * .85f * Mathf.Max(0, length - along - .15f)));
+                if (StopAtEnd) cap = Mathf.Min(cap, Mathf.Sqrt(2 * Mathf.Min(Slows, bite * .62f) * .85f * Mathf.Max(0, length - along - .15f)));
             }
             if (slideAt < 0 && bend > .01f) cap = Mathf.Min(cap, Mathf.Max(Slowest, Mathf.Sqrt(Holds * 1.35f / bend)));
             if (probeIn-- <= 0) { probeIn = ProbeEvery; Probe(speed); }
             if (stopAt < float.MaxValue) clear = Behind(stopAt - along, theirPace);   // it gets nearer between two looks
             cap = Mathf.Min(cap, clear);
-            Pedals(want, cap, speed, dt);
+            Pedals(want, cap, speed, slipDeg, dt);
 
-            float rate = (sideways ? 240 : Mathf.Lerp(95, 40, Mathf.Clamp01(speed / 20)) * (rally ? 1.7f : 1)) / maxLock;
-            steer = Mathf.MoveTowards(steer, Mathf.Clamp(wheel / maxLock, -.95f, .95f), dt * rate);
+            float rate = (sideways || catching ? 300f : Mathf.Lerp(95, 40, Mathf.Clamp01(speed / 20)) * (rally ? 1.7f : 1)) / maxLock;
+            float maxSteer = rally ? .98f : .95f;
+            steer = Mathf.MoveTowards(steer, Mathf.Clamp(wheel / maxLock, -maxSteer, maxSteer), dt * rate);
             c.Steering = steer;
             c.Throttle = throttle;
             c.Brake = brake;
@@ -612,9 +642,9 @@ namespace CedarRally
             {
                 bool flick = rally && clock < slideAt + FlickFor;
                 float turn = Mathf.Sign(corners[sliding].angle);
-                c.Steering = steer = Mathf.MoveTowards(steer, turn * (flick ? -Flick : rally ? RallyLock : .6f), dt * 5);
+                c.Steering = steer = Mathf.MoveTowards(steer, turn * (flick ? -Flick : rally ? RallyLock : .6f), dt * 5.5f);
                 if (flick) { Watch(want, speed, dt); return; }                    // the pendulum: away from it first
-                c.Throttle = throttle = 0;
+                c.Throttle = throttle = rally ? .18f : 0;                         // light turbo maintenance for AWD Group B transition
                 c.Brake = brake = 0;
                 c.Handbrake = 1;
             }
@@ -701,10 +731,11 @@ namespace CedarRally
         }
 
         // Speed is followed the way a foot does it: gas, nothing, or brake, never both
-        void Pedals(float want, float cap, float speed, float dt)
+        void Pedals(float want, float cap, float speed, float slipDeg, float dt)
         {
             float gets = Pulls;
-            cruise = Mathf.MoveTowards(cruise, want, dt * (want > cruise ? gets : Slows));
+            float slows = Mathf.Min(Slows, bite * .62f);
+            cruise = Mathf.MoveTowards(cruise, want, dt * (want > cruise ? gets : slows));
             cruise = Mathf.Min(cruise, Mathf.Max(0, speed) + 2.5f);
             float next = Mathf.Min(cruise, cap);
             if (next > pace) next = Mathf.Min(next, pace + gets * dt);
@@ -718,18 +749,28 @@ namespace CedarRally
             float gas = 0, stop = 0;
             if (get > -.35f && pace > .1f)
             {
-                push = Mathf.Clamp(push + off * .16f * dt, 0, .6f);
-                gas = Mathf.Clamp01(push + (get + .4f) * .13f / Mathf.Clamp(car.power, .35f, 1));
-                if (car.MaxLongitudinalSlip > .35f && speed > 7) gas *= .6f;      // below that the wheels always chatter a little
+                push = Mathf.Clamp(push + off * .16f * dt, 0, .6f * accelScale);
+                gas = Mathf.Clamp01(push + (get + .4f) * .13f * accelScale / Mathf.Clamp(car.power, .35f, 1));
+                if (rally)
+                {
+                    // Group B boost modulation: keep power through moderate AWD drift, taper before spinning out
+                    float absSlip = Mathf.Abs(slipDeg);
+                    if (absSlip > 35f) gas *= .1f;
+                    else if (absSlip > 16f) gas *= Mathf.Lerp(1f, .28f, Mathf.InverseLerp(16f, 34f, absSlip));
+                    if (car.MaxLateralSlip > .50f) gas *= Mathf.Lerp(1f, .55f, Mathf.InverseLerp(.50f, 1.1f, car.MaxLateralSlip));
+                }
+                if (car.MaxLongitudinalSlip > .35f && speed > 7) gas *= rally ? Mathf.Lerp(1f, .62f, Mathf.InverseLerp(.35f, .7f, car.MaxLongitudinalSlip)) : .6f;
             }
             else
             {
                 push = Mathf.MoveTowards(push, 0, dt * .3f);
-                if (get < -.7f || pace < .1f) stop = Mathf.Clamp((-get - .4f) / bite, .02f, speed < 1.2f ? .1f : rally ? .5f : .34f);
-                if (car.MaxLongitudinalSlip > .35f && speed > 7) stop *= .6f;
+                if (get < -.7f || pace < .1f)
+                    stop = Mathf.Clamp((-get - .4f) / bite, .02f, speed < 1.2f ? .1f : rally ? .90f : .34f);
+                if (car.MaxLongitudinalSlip > .28f && speed > 7)
+                    stop *= rally ? Mathf.Lerp(1f, .55f, Mathf.InverseLerp(.28f, .65f, car.MaxLongitudinalSlip)) : (car.MaxLongitudinalSlip > .35f ? .6f : 1f);
             }
             throttle = Mathf.MoveTowards(throttle, gas, dt * (gas > throttle ? 2.5f : 8));
-            brake = Mathf.MoveTowards(brake, stop, dt * (stop > brake ? rally ? 3.5f : 1.6f : 5));
+            brake = Mathf.MoveTowards(brake, stop, dt * (stop > brake ? rally ? 5.0f : 1.6f : 5));
         }
 
         // Nobody should have to race after it, and nobody should lose it
@@ -753,7 +794,14 @@ namespace CedarRally
             OnArrived?.Invoke();
         }
 
-        bool Slide(float speed)
+        bool InCarefulZone(Vector3 pos)
+        {
+            if (Careful == null) return false;
+            foreach (var c in Careful) if (Flat(pos - c.at).magnitude < c.within) return true;
+            return false;
+        }
+
+        bool Slide(float speed, float slipDeg)
         {
             if (!handbrakeTurn && !rally || corners.Count == 0) return false;
             float before = rally ? FlickFor : 0;
@@ -763,6 +811,7 @@ namespace CedarRally
                     var next = corners[i];
                     if (along + speed * (.3f + before) <= next.from) break;
                     if (along >= next.to || !Slid(next) || speed <= (rally ? RallySlides : SlideSpeed)) continue;
+                    if (rally && InCarefulZone(At(next.from))) continue;
                     slid = sliding = i;
                     slideAt = clock;
                     break;
@@ -771,6 +820,7 @@ namespace CedarRally
             if (clock > slideAt + 2) { slideAt = -1; return false; }
             var k = corners[sliding];
             float left = Vector3.SignedAngle(Flat(transform.forward), Heading(k.to + 2), Vector3.up) * Mathf.Sign(k.angle);
+            if (rally && clock >= slideAt + before && Mathf.Abs(slipDeg) >= RallySlipBrake) { slideAt = -1; return false; }
             return clock < slideAt + before + (rally ? RallyFor : SlideFor) && left > (rally ? RallyLeft : 30);
         }
 
