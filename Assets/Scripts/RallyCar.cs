@@ -223,12 +223,16 @@ namespace CedarRally
                     if (y > seat.y + .55f) roof = Mathf.Min(roof, y);
                 }
             }
-            return roof;
+            return float.IsPositiveInfinity(roof)
+                ? (model ? model.localPosition.y : -RallyCarSpawner.RideHeight) + vehicleBounds.y - .06f
+                : roof;
         }
 
         Vector3 PrepareCab()
         {
             var model = transform.Find("Model");
+            if (TryGetComponent<AudiE2>(out _))
+                return (model ? model.localPosition : Vector3.down * RallyCarSpawner.RideHeight) + new Vector3(-.365f, .48f, -.25f);
             var anchor = model ? model.Find("Seat") : null;
             var shader = Shader.Find("CRBoom/Room Glass");
             if (shader)

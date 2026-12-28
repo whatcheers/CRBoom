@@ -26,3 +26,9 @@ Thumbs.db
 /Assets/Generated/Rooms.meta
 /Release/*.exe
 /Release/*.sha256
+
+# Native plugin build intermediates
+/NativePlugins/FiringOrder/*.obj
+/NativePlugins/FiringOrder/*.exp
+/NativePlugins/FiringOrder/*.lib
+/NativePlugins/FiringOrder/test_presets.exe

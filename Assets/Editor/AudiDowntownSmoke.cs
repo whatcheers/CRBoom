@@ -70,9 +70,9 @@ public static class AudiDowntownSmoke
                 foreach (var candidate in player.AllCars)
                     if (candidate) Debug.Log($"AudiDowntownSmoke {candidate.name} transform={candidate.transform.position} physics={candidate.GetComponent<Rigidbody>().position}");
             }
-            if (Time.fixedTime - firstSeen < 2f) return;
             if (!seated)
             {
+                if (Time.fixedTime - firstSeen < 2f) return;
                 float distance = Vector3.Distance(player.transform.position, car.transform.position);
                 Debug.Log($"AudiDowntownSmoke cars={player.AllCars.Length} distance={distance:F2} m position={car.transform.position} grounded={car.GroundedWheelCount} speed={car.speedKmh:F2}");
                 Capture(car);
@@ -83,12 +83,98 @@ public static class AudiDowntownSmoke
                 firstSeen = Time.fixedTime;
                 return;
             }
+            if (Time.fixedTime - firstSeen < 0.35f) return;
             if (player.Car != car || !car.occupied || !car.playerControl)
                 throw new Exception("Failed to take control");
+            CheckSeatedClearance(player, car);
             Debug.Log("AudiDowntownSmoke PASS");
             Finish(0);
         }
         catch (Exception ex) { Debug.LogException(ex); Finish(1); }
+    }
+
+    static void CheckSeatedClearance(Player player, RallyCar car)
+    {
+        var model = car.transform.Find("Model");
+        float floorY = model ? model.localPosition.y : -RallyCarSpawner.RideHeight;
+        var roofProp = typeof(RallyCar).GetProperty("RoofOverSeat", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
+        float roofOverSeat = (float)roofProp.GetValue(car);
+        float roofLocalY = roofOverSeat - floorY;
+        float minLocalY = float.PositiveInfinity, maxLocalY = float.NegativeInfinity;
+        int vertCount = 0;
+        var baked = new Mesh();
+        try
+        {
+            foreach (var skin in player.GetComponentsInChildren<SkinnedMeshRenderer>())
+            {
+                if (!skin || !skin.enabled || !skin.gameObject.activeInHierarchy) continue;
+                baked.Clear();
+                skin.BakeMesh(baked, false);
+                var verts = baked.vertices;
+                for (int i = 0; i < verts.Length; i++)
+                {
+                    float y = car.transform.InverseTransformPoint(skin.transform.TransformPoint(verts[i])).y - floorY;
+                    if (y < minLocalY) minLocalY = y;
+                    if (y > maxLocalY) maxLocalY = y;
+                    vertCount++;
+                }
+            }
+        }
+        finally
+        {
+            UnityEngine.Object.Destroy(baked);
+        }
+        CaptureSeated(car);
+        Debug.Log($"AudiDowntownSmoke seated verts={vertCount} roofLocalY={roofLocalY:F3} maxLocalY={maxLocalY:F3} minLocalY={minLocalY:F3}");
+        if (!float.IsFinite(roofOverSeat))
+            throw new Exception($"Expected finite RoofOverSeat, got {roofOverSeat}");
+        if (vertCount == 0)
+            throw new Exception("No active SkinnedMeshRenderer vertices baked for seated player");
+        if (maxLocalY >= 1.29f)
+            throw new Exception($"Seated head clears roof failed: maxLocalY={maxLocalY:F3} >= 1.290");
+        if (minLocalY <= 0.17f)
+            throw new Exception($"Seated feet clearance failed: minLocalY={minLocalY:F3} <= 0.170");
+    }
+
+    static void CaptureSeated(RallyCar car)
+    {
+        const int w = 800, h = 500;
+        var sheet = new Texture2D(2 * w, h, TextureFormat.RGB24, false);
+        var camera = new GameObject("Audi seated camera").AddComponent<Camera>();
+        camera.enabled = false;
+        camera.fieldOfView = 35f;
+        camera.nearClipPlane = .05f;
+        var prev = RenderTexture.active;
+        var rt = RenderTexture.GetTemporary(w, h, 24);
+        try
+        {
+            camera.targetTexture = rt;
+            var t = car.transform;
+            Vector3 target = t.TransformPoint(new Vector3(0f, 0.62f, -0.15f));
+            Vector3[] offsets =
+            {
+                new Vector3(-2.5f, 1.05f, 2.2f),
+                new Vector3(-3.8f, 0.75f, -0.15f)
+            };
+            for (int i = 0; i < offsets.Length; i++)
+            {
+                camera.transform.position = t.TransformPoint(offsets[i]);
+                camera.transform.LookAt(target);
+                camera.Render();
+                RenderTexture.active = rt;
+                sheet.ReadPixels(new Rect(0, 0, w, h), i * w, 0);
+            }
+            Directory.CreateDirectory("Logs");
+            File.WriteAllBytes("Logs/AudiSeatedSmoke.jpg", sheet.EncodeToJPG(94));
+        }
+        finally
+        {
+            RenderTexture.active = prev;
+            camera.targetTexture = null;
+            RenderTexture.ReleaseTemporary(rt);
+            UnityEngine.Object.Destroy(camera.gameObject);
+            UnityEngine.Object.Destroy(sheet);
+        }
     }
 
     static void Capture(RallyCar car)

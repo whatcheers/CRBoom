@@ -222,8 +222,8 @@ namespace CedarRally
             {
                 var limb = limbs[i];
                 int side = i == 0 ? -1 : 1;
-                Rotate(limb.thigh, -94, 0, side * 6);
-                Rotate(limb.shin, 70 - 220 * drop, 0, 0);                  // legs out, the feet stay above the floor
+                Rotate(limb.thigh, -94 - 70 * drop, 0, side * 6);
+                Rotate(limb.shin, Mathf.Max(22, 70 - 300 * drop), 0, 0);   // legs out, the feet stay above the floor
                 limb.foot.rotation = transform.rotation * limb.neutralFoot;
                 Rotate(limb.arm, 0, 0, -side * 82);
                 Rotate(limb.arm, passenger ? -8 : -41 - 90 * drop, 0, 0);    // the hands stay up at the wheel
