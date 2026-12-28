@@ -24,6 +24,12 @@ Thumbs.db
 # Made again by every game build, about 600 MB
 /Assets/Generated/Rooms/
 /Assets/Generated/Rooms.meta
+
+# The playable scene and its edge meshes, also made again by every game build, about 320 MB
+/Assets/Generated/Reduced/DowntownWalk.unity
+/Assets/Generated/Reduced/DowntownWalk.unity.meta
+/Assets/Generated/Reduced/PerimeterMeshes.asset
+/Assets/Generated/Reduced/PerimeterMeshes.asset.meta
 /Release/*.exe
 /Release/*.sha256
 

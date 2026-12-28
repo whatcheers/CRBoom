@@ -85,6 +85,8 @@ Internet/WAN play is not yet supported. See [Tools/Multiplayer.md](Tools/Multipl
 3. To build the Windows player, run **Alliant Tower > Build Windows Game** (writes to `Build/CRBoom/`).
 4. To package the installer, run `ISCC.exe CRBoom.iss` from this folder (writes `Release/CRBoom-Alpha-1.1-Setup.exe`). Pass `/DBuildDir=Build\CRBoomAlpha11` to package from an alternate build directory.
 
+The scene the built game uses, `Assets/Generated/Reduced/DowntownWalk.unity`, is not in the repository. **Build Windows Game** makes it. Before a headless network build on a fresh copy, make it with **Alliant Tower > Generate Reduced Downtown Scene**.
+
 For headless network builds and loopback verification, see [Tools/Multiplayer.md](Tools/Multiplayer.md).
 
 ## Credits & Licenses
