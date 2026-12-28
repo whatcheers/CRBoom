@@ -9,7 +9,7 @@ using UnityEngine.SceneManagement;
 
 namespace AlliantTower
 {
-    // Opt-in standalone smoke test. Run with -reducedMapCheck and Unity's -logFile flag.
+    // Opt-in standalone smoke test. Add -wave4Check for the northeast expansion checks.
     public sealed class ReducedMapCheck : MonoBehaviour
     {
         bool failed;
@@ -65,10 +65,18 @@ namespace AlliantTower
                 "roof pin rejected as an exact map click");
             Check(FindRiver(out var water) && !player.TryTeleportTo(water) && player.Position == before,
                 $"Cedar River travel rejected at {water}");
-            foreach (var pin in GameHUD.Landmarks.Where(l => PlayableArea.Contains(l.XZ.x, l.XZ.y)))
+            var pins = GameHUD.Landmarks.Where(l => PlayableArea.Contains(l.XZ.x, l.XZ.y)).ToArray();
+            foreach (var pin in pins)
             {
                 var p = pin.Name == "Alliant Tower" ? player.DowntownStart : new Vector3(pin.XZ.x, 0f, pin.XZ.y);
                 Check(player.TryTeleportTo(p, pin.Yaw, nearLandmark: true), $"landmark arrival {pin.Name} at {player.Position}");
+            }
+            if (Environment.GetCommandLineArgs().Contains("-wave4Check"))
+            {
+                Check(pins.Length == 19, $"visible fast-travel destinations {pins.Length}");
+                yield return Wave4();
+                Finish();
+                yield break;
             }
             player.TryTeleportTo(player.DowntownStart, 320f, nearLandmark: true);
             yield return CaptureMap();
@@ -86,6 +94,109 @@ namespace AlliantTower
                   Vector3.Distance(restarted.Position, start) < 2f && restarted.AllCars.Length == carCount && !GameHUD.MapOpen,
                 "restart restored downtown start, cars and map state");
             Finish();
+        }
+
+        IEnumerator Wave4()
+        {
+            var roots = SceneManager.GetActiveScene().GetRootGameObjects()
+                .Where(g => g.name == "downtown_cedar_rapids" || g.name.StartsWith("CityTile_tile_")).ToArray();
+            var land = new HashSet<Transform>(area.LandingSurfaces.Select(c => c.transform.root));
+            Check(roots.Length == 22 && roots.Select(g => g.name).Distinct().Count() == 22 &&
+                  roots.All(g => g.activeInHierarchy && land.Contains(g.transform)), $"tiles with landing surfaces {roots.Length}");
+            double km2 = area.Shape.Rects.Sum(r => (double)r.width * r.height) / 1e6;
+            Check(Math.Abs(km2 - 52.347995) < .00001, $"playable area {km2:F6} km2");
+            // Counts in the last reduced scene before the perimeter was opened. Check each root separately:
+            // a new building exposed by moving the perimeter must not mask a loss on another tile.
+            var baseline = new (string tile, int count)[]
+            {
+                ("downtown", 523), ("west", 168), ("east", 2609), ("south", 2546), ("southwest", 381),
+                ("southeast", 444), ("jonespark", 848), ("vanvechten", 249), ("prairiepark", 132),
+                ("southridge", 129), ("moyna", 9), ("sacfox", 32), ("oldriver", 0), ("bowlingsw", 1456),
+                ("us30west", 57), ("prairiecreek", 62), ("worthington", 12), ("collegefarms", 0), ("woodmoor", 0)
+            };
+            int Buildings(string tile)
+            {
+                string id = tile == "downtown" ? "downtown_cedar_rapids" : "CityTile_tile_" + tile;
+                var root = roots.FirstOrDefault(g => g.name == id);
+                return root ? root.GetComponentsInChildren<BreakableBuilding>(true).Length : -1;
+            }
+            foreach (var (tile, count) in baseline)
+            {
+                int actual = Buildings(tile);
+                Check(actual >= count, $"{tile} buildings {actual} (previously {count})");
+            }
+            foreach (var tile in new[] { "vernonheights", "erskine", "lincolnheights" })
+            {
+                int actual = Buildings(tile);
+                Check(actual > 0, $"{tile} buildings {actual}");
+            }
+
+            // OSM road centre lines. Travel east along Mount Vernon Road, north on each side street.
+            const float h = PlayableArea.HalfTile;
+            var routes = new (string name, float x, float z, float yaw)[]
+            {
+                ("Mount Vernon Road at East", 3*h, 7.90f, 92.06f),
+                ("Mount Vernon Road at Erskine", 5*h, -16.52f, 91.03f),
+                ("Mount Vernon Road at Lincoln Heights", 7*h, -11.90f, 89.95f),
+                ("26th Street", 3060.65f, -h, -.3f),
+                ("42nd Street", 4902.35f, -h, .02f),
+                ("44th Street", 5699.15f, -h, .08f)
+            };
+            foreach (var route in routes)
+                yield return Traverse(route.name, new Vector3(route.x, 0, route.z), route.yaw, null);
+            var car = player.AllCars.FirstOrDefault(c => c && c.isActiveAndEnabled && !c.occupied);
+            if (!Check(car, "available rally car for northeast drive")) yield break;
+            player.SetSeat(car);
+            foreach (var route in routes)
+                yield return Traverse(route.name, new Vector3(route.x, 0, route.z), route.yaw, car);
+        }
+
+        IEnumerator Traverse(string road, Vector3 seam, float yaw, RallyCar car)
+        {
+            string mode = car ? "drive" : "walk";
+            var heading = Quaternion.Euler(0, yaw, 0);
+            var forward = heading * Vector3.forward;
+            var start = seam - forward * (car ? 12f : 6f);
+            if (!Check(area.TryLanding(start, heading, car, out var ground), $"{mode} approach to {road} at {start}")) yield break;
+            var actor = car ? car.gameObject : player.gameObject;
+            if (!actor.TryGetComponent(out ReducedMapContact contact)) contact = actor.AddComponent<ReducedMapContact>();
+            contact.ResetContact();
+            var body = car ? car.GetComponent<Rigidbody>() : null;
+            if (car)
+            {
+                car.ResetState();
+                body.position = ground + Vector3.up * (RallyCarSpawner.RideHeight + .03f);
+                body.rotation = heading;
+                body.linearVelocity = forward * 11f;
+                body.angularVelocity = Vector3.zero;
+                car.throttle = .6f;
+                car.brake = car.steer = car.handbrake = 0f;
+            }
+            else
+            {
+                if (!Check(player.TryTeleportTo(ground, yaw), $"walk start on {road}")) yield break;
+                walk.move = Vector2.up;
+            }
+            float stop = Time.time + 4f;
+            var tick = new WaitForFixedUpdate();
+            Vector3 position = ground;
+            bool supported = false;
+            while (Time.time < stop && !contact.Hit)
+            {
+                yield return car ? tick : null;
+                position = car ? body.position : player.Position;
+                if (!PlayableArea.Contains(position)) break;
+                float distance = Vector3.Dot(position - seam, forward);
+                if (Mathf.Abs(distance) < 1f)
+                    supported |= car ? car.GroundedWheelCount >= 2 : walk.Grounded;
+                if (distance >= 5f) break;
+            }
+            if (car) car.throttle = 0;
+            else walk.move = Vector2.zero;
+            Check(!contact.Hit && supported && PlayableArea.Contains(position) &&
+                  Vector3.Dot(position - seam, forward) >= 5f &&
+                  (car ? player.Car == car : player.Now == Player.State.OnFoot),
+                  $"{mode} across {road} from {ground} to {position} supported={supported} barrier={contact.Hit}");
         }
 
         bool FindRiver(out Vector3 position)

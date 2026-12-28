@@ -53,6 +53,10 @@ namespace AlliantTower.EditorTools
         {
             foreach (var (oc, ok, lat) in Others(self, pt, 3f))
             {
+                var d = pt - oc.P[ok]; d.y = 0;
+                float along = Vector3.Dot(d, oc.F[ok]);
+                if (along < 0 && (ok == 0 || !oc.valid[ok - 1])) continue;
+                if (along > 0 && (ok == oc.n - 1 || !oc.valid[ok + 1])) continue;
                 float l = oc.W[ok] / 2 + ShL, r = oc.W[ok] / 2 + ShR;
                 // The loser keeps its barrier further in, so the two overlap past the winner's sloped end; on the right
                 // there is a 3 m shoulder to do it in, on the left only 1.2 m
@@ -78,20 +82,26 @@ namespace AlliantTower.EditorTools
                 foreach (bool end in new[] { false, true })
                 {
                     int at = end ? c.n - 1 : 0, dir = end ? -1 : 1;
-                    if (!c.valid[at]) continue;
-                    if (Host(c, at, out var h0, out _) && Mathf.Abs(h0.lat) < 4f) Join(c, at, dir);
+                    if (!c.valid[at])
+                    {
+                        int edge = end ? Array.FindLastIndex(c.valid, v => v) : Array.FindIndex(c.valid, v => v);
+                        if (edge >= 0 && Host(c, edge, out var h0, out _) && Vector3.Dot(h0.c.F[h0.k], c.F[edge]) > .5f
+                            && Mathf.Abs(h0.lat) - h0.c.W[h0.k] / 2 - c.W[edge] / 2 <= ShL + ShR)
+                            Join(c, edge, dir, h0.c);
+                    }
+                    else if (Host(c, at, out var h0, out _) && Mathf.Abs(h0.lat) < 4f) Join(c, at, dir, h0.c);
                     else StreetEnd(c, at, dir);
                     if (end) FillDips(c);
                 }
             foreach (var c in chains) for (int k = 0; k < c.n - 1; k++) c.segOk[k] = c.valid[k] && c.valid[k + 1];
         }
 
-        static bool Host(Chain c, int k, out (Chain c, int k, float lat) host, out float y)
+        static bool Host(Chain c, int k, out (Chain c, int k, float lat) host, out float y, Chain only = null)
         {
             host = default; y = 0; float best = float.MaxValue;
             foreach (var o in Others(c, c.P[k], 4f))
             {
-                if (!Wins(o.c, c)) continue;
+                if (only != null ? o.c != only : !Wins(o.c, c)) continue;
                 float score = Mathf.Abs(o.lat) + Mathf.Abs(Vector3.Dot(c.P[k] - o.c.P[o.k], o.c.F[o.k])) * .1f;
                 if (score < best) { best = score; host = o; y = HeightAt(o.c, o.k, c.P[k]); }
             }
@@ -106,12 +116,12 @@ namespace AlliantTower.EditorTools
             return j == k ? c.P[k].y : Mathf.Lerp(c.P[k].y, c.P[j].y, Mathf.Abs(along) / c.step);
         }
 
-        static void Join(Chain c, int at, int dir)
+        static void Join(Chain c, int at, int dir, Chain target)
         {
             float w = 1; bool open = true;
             for (int k = at; k >= 0 && k < c.n && w > 0; k += dir)
             {
-                if (!Host(c, k, out var h, out float hy)) break;
+                if (!Host(c, k, out var h, out float hy, target)) break;
                 float gap = Mathf.Abs(h.lat) - h.c.W[h.k] / 2 - c.W[k] / 2;
                 if (gap > ShL + ShR) w -= c.step / 30f;            // clear of each other's shoulders first, then 30 m from the interstate's height to its own
                 if (open && gap < GoreWidth) { c.merge[k] = true; if (h.lat > 0) c.gap[k] = gap; } else open = false;
@@ -251,10 +261,24 @@ namespace AlliantTower.EditorTools
             };
         }
 
+        // A pole can start below a flyover and pass through its lanes. Test its entire
+        // vertical extent against the other roads, including vehicle clearance above them.
+        static bool ClearColumn(Chain c, Vector3 at, float bottom, float top, float margin)
+        {
+            foreach (var (other, k, lat) in Others(c, at, Mathf.Max(-bottom + StreetClear, top) + 1f))
+            {
+                if (lat < -other.W[k] / 2 - ShL - margin || lat > other.W[k] / 2 + ShR + margin) continue;
+                float y = HeightAt(other, k, at) + (other.mainline ? .12f : .10f) - at.y;
+                if (bottom < y + StreetClear && top > y - DeckT) return false;
+            }
+            return true;
+        }
+
         static bool PostsClear(Chain c, float s)
         {
             var e = Eval(c, s);
-            return !Over(c, e.p - e.r * (e.w / 2 + ShL + .45f), .6f, false, null, true) && !Over(c, e.p + e.r * (e.w / 2 + ShR + .6f), .6f, false, null, true);
+            return ClearColumn(c, e.p - e.r * (e.w / 2 + ShL + .45f), -.8f, 9.6f, .6f)
+                && ClearColumn(c, e.p + e.r * (e.w / 2 + ShR + .6f), -.8f, 9.6f, .6f);
         }
 
         // where a ramp's pavement lies over a carriageway that wins there, it is 1 cm under it at every point, not
@@ -293,11 +317,12 @@ namespace AlliantTower.EditorTools
         static bool Falls(Chain c, int k, int side)
         {
             float edge = c.W[k] / 2 + (side < 0 ? ShL : ShR), top = c.P[k].y + .1f;
-            foreach (float d in new[] { .6f, 1.3f, 2f })
+            foreach (float d in new[] { .6f, 1.5f, 2f })
             {
                 var p = c.P[k] + c.R[k] * (side * (edge + d));
-                if (Over(c, p, 0, false, null)) continue;
-                if (!Physics.RaycastAll(new Vector3(p.x, top + 1.5f, p.z), Vector3.down, 40).Any(h => !Mine(h.collider) && h.point.y > top - 1.5f)) return true;
+                if (Others(c, p, 1.5f).Any(o => o.lat >= -o.c.W[o.k] / 2 - ShL && o.lat <= o.c.W[o.k] / 2 + ShR)) continue;
+                if (!Physics.RaycastAll(new Vector3(p.x, top + 2.5f, p.z), Vector3.down, 4f)
+                    .Any(h => !Mine(h.collider) && h.normal.y > .3f)) return true;
             }
             return false;
         }

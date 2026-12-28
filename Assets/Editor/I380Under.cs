@@ -53,7 +53,6 @@ namespace AlliantTower.EditorTools
         static void Under(Scene scene, List<Chain> chains)
         {
             all = chains;                              // near: filled by Junctions
-            CutOldDecks(scene);
             CutOldPaint(scene);
             var water = new List<MeshCollider>();      // the river has no collider of its own: lend it one while building
             foreach (var go in scene.GetRootGameObjects())
@@ -167,6 +166,12 @@ namespace AlliantTower.EditorTools
             }
         }
 
+        static bool NearBridge(Chain c, int k)
+        {
+            for (int j = Mathf.Max(0, k - 2); j <= Mathf.Min(c.n - 1, k + 2); j++) if (c.bridge[j]) return true;
+            return false;
+        }
+
         static bool UnderI380(Vector3 p, float top)
         {
             var (cx, cz) = Square(p);
@@ -175,7 +180,7 @@ namespace AlliantTower.EditorTools
                     if (near.TryGetValue((cx + dx, cz + dz), out var l))
                         foreach (var (c, k) in l)
                         {
-                            if (!c.bridge[k] || !c.valid[k] || top < c.raw[k] - 2.2f || top > c.P[k].y + .35f) continue;
+                            if (!NearBridge(c, k) || !c.valid[k] || top < c.raw[k] - 2.2f || top > c.P[k].y + .85f) continue;
                             var d = p - c.P[k]; d.y = 0;
                             float lat = Vector3.Dot(d, c.R[k]);
                             if (lat > -(c.W[k] / 2 + ShL + 3f) && lat < c.W[k] / 2 + ShR + 3f && Mathf.Abs(Vector3.Dot(d, c.F[k])) <= c.step / 2 + .3f) return true;
@@ -577,7 +582,8 @@ namespace AlliantTower.EditorTools
                     else if (h.kind == Under0.Blocked || h.kind == Under0.River) ok = false;
                     if (y == float.MaxValue) ok = false; else gy = Mathf.Min(gy, y);
                 }
-                if (ok && p.capBot - gy >= 1.8f) p.cols.Add((at, gy));
+                if (ok && p.capBot - gy >= 1.8f && ClearColumn(c, at, gy - .3f - at.y, p.capBot - at.y, ColR + .3f))
+                    p.cols.Add((at, gy));
             }
             if (p.cols.Count < (want == 3 ? 2 : 1)) return null;
             p.score = p.cols.Count * 100 + (walk ? 0 : 20);

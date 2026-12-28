@@ -86,6 +86,9 @@ namespace AlliantTower.EditorTools
             Junctions(chains);
             MarkBarriers(chains);
             Suppress(chains);
+            // Measure the ground that will remain after replacing the old decks.
+            CutOldDecks(scene);
+            Physics.SyncTransforms();
             MarkFalls(chains);
             DumpHeights(chains);
             foreach (var c in chains) { Dress(c); statSamples += c.n; }
@@ -136,7 +139,15 @@ namespace AlliantTower.EditorTools
             while (w != null && used.Add(w.id))
             {
                 seq.Add(w);
-                w = byStart[w.n1].FirstOrDefault(x => !used.Contains(x.id));
+                // An off-ramp and the opposite on-ramp can share a node on a cross street.
+                // Do not sweep one mesh round a hairpin at that node.
+                var incoming = w.pts;
+                int n = incoming.Length;
+                var tangent = new Vector2(incoming[n - 2] - incoming[n - 4], incoming[n - 1] - incoming[n - 3]).normalized;
+                float Alignment(JWay next) => Vector2.Dot(tangent,
+                    new Vector2(next.pts[2] - next.pts[0], next.pts[3] - next.pts[1]).normalized);
+                w = byStart[w.n1].Where(x => !used.Contains(x.id) && (x.hw == "motorway" || Alignment(x) > 0))
+                    .OrderByDescending(Alignment).FirstOrDefault();
             }
             return seq;
         }
@@ -232,10 +243,12 @@ namespace AlliantTower.EditorTools
         static void Heights(Chain c)
         {
             float prev = float.NaN;
+            int gapStart = -1;
             for (int k = 0; k < c.n; k++)
             {
                 var p = c.P[k];
                 c.valid[k] = Inside(p);
+                if (k > 0 && c.valid[k] && !c.valid[k - 1]) prev = float.NaN;
                 float y = float.NaN;
                 if (float.IsNaN(prev))
                 {
@@ -251,24 +264,44 @@ namespace AlliantTower.EditorTools
                     var road = hits.FirstOrDefault(h => IsRoadish(h.collider.name));
                     if (road.collider) y = road.point.y;
                     else if (hits.Count > 0) y = hits[0].point.y;
+                    // The old road has deliberate cutouts over the Five-in-One. A street,
+                    // the lower deck or the riverbed is not a continuation of the freeway.
+                    if (c.bridge[k] && c.valid[k])
+                    {
+                        float tolerance = gapStart < 0 ? .6f : Mathf.Min(3, .6f + (k - gapStart) * c.step * MaxGrade);
+                        var deck = hits.FirstOrDefault(h => h.collider.name.StartsWith("Roads") &&
+                            Mathf.Abs(h.point.y - prev) <= tolerance);
+                        y = deck.collider ? deck.point.y : float.NaN;
+                    }
+                }
+                if (float.IsNaN(y) && c.bridge[k] && c.valid[k] && !float.IsNaN(prev))
+                {
+                    if (gapStart < 0) gapStart = k;
+                }
+                else if (gapStart >= 0)
+                {
+                    if (c.valid[k] && !float.IsNaN(y) && Mathf.Abs(y - prev) <= 3f)
+                        for (int j = gapStart; j < k; j++)
+                            c.raw[j] = Mathf.Lerp(prev, y, (j - gapStart + 1f) / (k - gapStart + 1f));
+                    gapStart = -1;
                 }
                 if (float.IsNaN(y)) { if (c.valid[k]) statMisses++; y = prev; }
                 c.raw[k] = y; if (!float.IsNaN(y)) prev = y;
             }
-            // a ramp that starts under or beside a deck first lands on it, then "drops" off its edge: no road does
+            // a road that starts under or beside a deck first lands on it, then "drops" off its edge: no road does
             // that within 2 m, so walk back from below the edge
-            if (!c.mainline)
-                for (int k = 1; k < c.n; k++)
+            for (int k = 1; k < c.n; k++)
+            {
+                if (!c.valid[k] || !c.valid[k - 1] || !(c.raw[k - 1] - c.raw[k] > 2f)) continue;
+                for (int j = k - 1; j >= 0 && c.valid[j]; j--)
                 {
-                    if (!(c.raw[k - 1] - c.raw[k] > 2f)) continue;
-                    for (int j = k - 1; j >= 0; j--)
-                    {
-                        var p = c.P[j];
-                        var hits = Physics.RaycastAll(new Vector3(p.x, c.raw[j + 1] + 1.5f, p.z), Vector3.down, 60).Where(h => !Mine(h.collider) && h.normal.y > .3f).OrderBy(h => h.distance).ToList();
-                        var road = hits.FirstOrDefault(h => IsRoadish(h.collider.name));
-                        c.raw[j] = road.collider ? road.point.y : hits.Count > 0 ? hits[0].point.y : c.raw[j + 1];
-                    }
+                    if (c.raw[j] - c.raw[j + 1] <= 1.5f) break;
+                    var p = c.P[j];
+                    var hits = Physics.RaycastAll(new Vector3(p.x, c.raw[j + 1] + 1.5f, p.z), Vector3.down, 60).Where(h => !Mine(h.collider) && h.normal.y > .3f).OrderBy(h => h.distance).ToList();
+                    var road = hits.FirstOrDefault(h => IsRoadish(h.collider.name));
+                    c.raw[j] = road.collider ? road.point.y : hits.Count > 0 ? hits[0].point.y : c.raw[j + 1];
                 }
+            }
             int first = Array.FindIndex(c.raw, v => !float.IsNaN(v));
             if (first < 0) { for (int k = 0; k < c.n; k++) { c.raw[k] = 0; c.valid[k] = false; } first = 0; }
             for (int k = 0; k < first; k++) c.raw[k] = c.raw[first];
@@ -277,13 +310,16 @@ namespace AlliantTower.EditorTools
             for (int k = 0; k < c.n; k++)
             {
                 int h = Mathf.Min(5, Mathf.Min(k, c.n - 1 - k)); float a = 0;
+                for (int j = 1; j <= h; j++)
+                    if (!c.valid[k - j] || !c.valid[k + j]) { h = j - 1; break; }
                 for (int j = -h; j <= h; j++) a += c.raw[k + j];
                 y2[k] = a / (2 * h + 1);
             }
             float g = MaxGrade * c.step;
-            for (int k = 1; k < c.n; k++) y2[k] = Mathf.Clamp(y2[k], y2[k - 1] - g, y2[k - 1] + g);
-            for (int k = c.n - 2; k >= 0; k--) y2[k] = Mathf.Clamp(y2[k], y2[k + 1] - g, y2[k + 1] + g);
-            for (int k = 0; k < c.n; k++) { y2[k] = Mathf.Max(y2[k], c.raw[k]); c.P[k].y = y2[k]; }
+            for (int k = 0; k < c.n; k++) y2[k] = Mathf.Max(y2[k], c.raw[k]);
+            for (int k = 1; k < c.n; k++) if (c.valid[k-1] && c.valid[k]) y2[k] = Mathf.Max(y2[k], y2[k-1] - g);
+            for (int k = c.n - 2; k >= 0; k--) if (c.valid[k+1] && c.valid[k]) y2[k] = Mathf.Max(y2[k], y2[k+1] - g);
+            for (int k = 0; k < c.n; k++) c.P[k].y = y2[k];
             for (int k = 0; k < c.n - 1; k++) c.segOk[k] = c.valid[k] && c.valid[k + 1];
             // a bridge segment is any segment touching a bridge sample
         }
@@ -630,12 +666,13 @@ namespace AlliantTower.EditorTools
         {
             float off = side > 0 ? ShR : ShL;
             var (a2, b2) = Reach(c, a, b, fall);
-            Sweep(c, a2, b2, Rail, e => side * (e.w / 2 + off + .35f), null, up, M.Steel, true, Sloped(c, a, b, sup, fall));
+            // Use the same alignment as Suppress and the adjoining concrete parapet.
+            Sweep(c, a2, b2, Rail, e => side * (e.w / 2 + off - .30f), null, up, M.Steel, true, Sloped(c, a, b, sup, fall));
             statGuardM += Mathf.RoundToInt(b - a);
             for (float s = Mathf.Ceil(a / 2f) * 2f; s <= b; s += 2f)
             {
                 var e = Eval(c, s);
-                var ctr = e.p + e.r * (side * (e.w / 2 + off + .45f)) + Vector3.up * (up + .02f);
+                var ctr = e.p + e.r * (side * (e.w / 2 + off - .20f)) + Vector3.up * (up + .04f);
                 Box(B(c, s, M.Steel), ctr, e.r, Vector3.up, e.f, new Vector3(.06f, .5f, .06f));
             }
         }
@@ -652,7 +689,7 @@ namespace AlliantTower.EditorTools
                 bool centre = c.barL[k];
                 float lat = centre ? -(e.w / 2 + ShL) + .3f : e.w / 2 + ShR + .9f;
                 float dir = centre ? 1 : -1;
-                if (Over(c, e.p + e.r * lat, .4f, false, null)) continue;      // not in a ramp
+                if (!ClearColumn(c, e.p + e.r * lat, centre ? -.2f : -2.5f, 12.2f, .4f)) continue;
                 var b = B(c, s, M.Steel); var lamp = B(c, s, M.Lamp);
                 float sink = centre ? .2f : 2.5f;
                 var bottom = e.p + e.r * lat + Vector3.up * (Up - sink);

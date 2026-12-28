@@ -100,6 +100,21 @@
       "name": "woodmoor",
       "tx": 4,
       "ty": -3
+    },
+    {
+      "name": "vernonheights",
+      "tx": 2,
+      "ty": 0
+    },
+    {
+      "name": "erskine",
+      "tx": 3,
+      "ty": 0
+    },
+    {
+      "name": "lincolnheights",
+      "tx": 4,
+      "ty": 0
     }
   ]
 }
