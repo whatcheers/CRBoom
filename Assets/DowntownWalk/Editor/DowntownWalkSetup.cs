@@ -12,6 +12,8 @@ using UnityEngine.Rendering;
 
 public class DowntownWalkImport : AssetPostprocessor
 {
+    internal const int MapSize = 4096;           // the city map is 3072 across with the southeast tiles
+
     static bool InDowntownFolder(string path, out string root)
     {
         path = path.Replace('\\', '/');
@@ -28,7 +30,7 @@ public class DowntownWalkImport : AssetPostprocessor
             ui.npotScale = TextureImporterNPOTScale.None;
             ui.wrapMode = TextureWrapMode.Clamp;
             ui.mipmapEnabled = false;
-            ui.maxTextureSize = 2048;
+            ui.maxTextureSize = MapSize;
             return;
         }
         if (assetPath.Replace('\\', '/').Contains("/Resources/CityLife/"))
@@ -92,11 +94,19 @@ public static class DowntownWalkSetup
     [System.Serializable] class SpecList { public Spec[] materials; }
 
     [MenuItem("Tools/Downtown Walk/Set Up Materials")]
-    public static void Setup()
+    public static void Setup() => Setup(false);
+    /// <summary>Only for models that have no materials yet; the others keep theirs.</summary>
+    public static void SetupNew() => Setup(true);
+
+    static void Setup(bool onlyNew)
     {
         var rp = GraphicsSettings.currentRenderPipeline;
         string pipe = rp == null ? "builtin" : rp.GetType().Name.Contains("Universal") ? "urp" : rp.GetType().Name.Contains("HD") ? "hdrp" : "builtin";
         int totalMats = 0, totalModels = 0;
+        // A picture imported under the old 2048 limit keeps it until it is imported again
+        const string map = "Assets/Resources/UI/cedar_rapids_map.png";
+        if (AssetImporter.GetAtPath(map) is TextureImporter ui && ui.maxTextureSize != DowntownWalkImport.MapSize)
+            AssetDatabase.ImportAsset(map, ImportAssetOptions.ForceUpdate);
 
         foreach (var guid in AssetDatabase.FindAssets("unity_materials t:TextAsset"))
         {
@@ -110,6 +120,8 @@ public static class DowntownWalkSetup
                 break;
             }
             if (fbx == null) continue;
+
+            if (onlyNew && AssetImporter.GetAtPath(fbx) is ModelImporter known && known.GetExternalObjectMap().Count > 0) continue;
 
             var json = AssetDatabase.LoadAssetAtPath<TextAsset>(jsonPath);
             var list = JsonUtility.FromJson<SpecList>(json.text);
@@ -135,7 +147,7 @@ public static class DowntownWalkSetup
             totalModels++;
             Debug.Log($"Downtown Walk: set up {n} materials for {fbx} ({pipe})");
         }
-        if (totalModels == 0)
+        if (totalModels == 0 && !onlyNew)
             EditorUtility.DisplayDialog("Downtown Walk", "Couldn't find any FBX + unity_materials.json in Assets.", "OK");
     }
 

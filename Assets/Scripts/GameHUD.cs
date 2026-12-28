@@ -20,8 +20,10 @@ namespace AlliantTower
         public static bool BlocksGameplay => MapOpen || DevWheel.Open || MatchOverview.Active || Campaign.Watching;
 
         // Bounds of the source GIS texture, including the area beyond the reduced scene.
+        // make_minimap_texture.py writes them beside the picture; without that file, the six first tiles.
         const float TileH = 804.672f;
-        static readonly Rect GisBounds = Rect.MinMaxRect(-3f * TileH, -3f * TileH, 3f * TileH, TileH);
+        static Rect GisBounds = Rect.MinMaxRect(-3f * TileH, -3f * TileH, 3f * TileH, TileH);
+        [Serializable] class MapMeta { public float min_x, min_z, max_x, max_z; }
         static Rect MapBounds => PlayableArea.Active ? PlayableArea.ReducedBounds : GisBounds;
         const float MinimapSpanM = 680f;
 
@@ -59,6 +61,15 @@ namespace AlliantTower
             new Landmark("ImOn Ice / Kingston",      "Southwest",   -1715f, -1225f, 350f),
             new Landmark("Roosevelt School",         "West Side",   -1820f,  -175f, 350f),
             new Landmark("Mount Trashmore",          "Southeast",    1390f, -1380f, 145f),
+            // Southeast expansion: car parks and roads from the map, so there is room to land. Shown once their tile is built
+            new Landmark("Van Vechten Park",         "Southeast",    2248f,  -678f, 160f),
+            new Landmark("Jones Park",               "Southwest",    1259f, -2977f,   0f),
+            new Landmark("Tait Cummins",             "Southwest",    2379f, -3498f, 330f),
+            new Landmark("Prairie Park Fishery",     "Southeast",    2793f, -2720f, 135f),
+            new Landmark("Sac & Fox Trail",          "Southeast",    3857f, -3273f,  60f),
+            new Landmark("C.J. Moyna Quarry",        "Southeast",    4894f, -3706f, 110f),
+            new Landmark("Prairie Creek Park",       "Southwest",     861f, -4330f, 270f),
+            new Landmark("US 30 / C Street",         "Southwest",    2531f, -5535f, 180f),
         };
 
         const float MapEdge = 28, MapSize = 168;                                  // the small map: from the corner, and across
@@ -88,6 +99,13 @@ namespace AlliantTower
         {
             mapTex = Resources.Load<Texture2D>("UI/cedar_rapids_map");
             if (mapTex) mapTex.wrapMode = TextureWrapMode.Clamp;
+            var meta = Resources.Load<TextAsset>("UI/cedar_rapids_map_meta");
+            if (meta)
+            {
+                var m = JsonUtility.FromJson<MapMeta>(meta.text);
+                if (m != null && m.max_x > m.min_x && m.max_z > m.min_z) GisBounds = Rect.MinMaxRect(m.min_x, m.min_z, m.max_x, m.max_z);
+                else Debug.LogWarning("[GameHUD] cedar_rapids_map_meta.json has no usable bounds; using the six first tiles.");
+            }
             run.Load();
         }
 

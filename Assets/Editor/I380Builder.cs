@@ -12,7 +12,8 @@ namespace AlliantTower.EditorTools
     // Lays a clean, dressed interstate over the existing I-380 road surface: carriageways, markings, barriers,
     // bridge decks and piers, lights and overhead signs. Everything hangs under one root, "Landscape I-380",
     // so it is solid scenery (never breakable). Source data: Assets/DowntownWalk/i380_ways.json
-    // (made by Assets/DowntownWalk/Tools~/extract_i380.py from the OSM snapshot).
+    // (made by Assets/DowntownWalk/Tools~/extract_i380.py from the OSM snapshots). US 30 is dressed the same way where it
+    // is a freeway and lies on built tiles, with the ramps between the two.
     // The space under the bridges (girders, piers, abutments, ground) is in I380Under.cs.
     public static partial class I380Builder
     {
@@ -33,7 +34,7 @@ namespace AlliantTower.EditorTools
 
         class Chain
         {
-            public int index; public string name; public bool mainline, north;
+            public int index; public string name, road; public bool mainline, north;
             public int n; public float length, step;
             public Vector3[] P, R, F;
             public float[] W, raw;
@@ -161,7 +162,7 @@ namespace AlliantTower.EditorTools
             for (int i = 1; i < pts.Count; i++) cum[i] = cum[i - 1] + Vector2.Distance(pts[i - 1], pts[i]);
             float len = cum[pts.Count - 1];
             if (len < 6) return;
-            var c = new Chain { index = outList.Count, mainline = mainline };
+            var c = new Chain { index = outList.Count, mainline = mainline, road = mainline && !seq[0].road_ref.Contains("380") ? "US30" : "I380" };
             c.n = Mathf.Max(3, Mathf.CeilToInt(len / Step) + 1);
             c.step = len / (c.n - 1); c.length = len;
             c.P = new Vector3[c.n]; c.R = new Vector3[c.n]; c.F = new Vector3[c.n];
@@ -199,13 +200,29 @@ namespace AlliantTower.EditorTools
             }
             c.W = ws;
             c.north = c.P[c.n - 1].z > c.P[0].z;
-            c.name = (mainline ? (c.north ? "NB" : "SB") : "ramp") + "-" + outList.Count;
+            c.name = (!mainline ? "ramp" : c.road == "US30" ? (East(c) ? "EB" : "WB") : c.north ? "NB" : "SB") + "-" + outList.Count;
             for (int k = 0; k < c.n; k++)
             {
                 var f = (c.P[Mathf.Min(k + 1, c.n - 1)] - c.P[Mathf.Max(k - 1, 0)]); f.y = 0; f.Normalize();
                 c.F[k] = f; c.R[k] = Vector3.Cross(Vector3.up, f);
             }
             outList.Add(c);
+        }
+
+        static bool East(Chain c) => c.P[c.n - 1].x > c.P[0].x;
+
+        // How far along this chain the northbound I-380 of the six first tiles began, 0 for every other chain. Lights and
+        // signs are spaced from there, so that a longer interstate leaves the ones downtown where they were
+        static float Origin(Chain c)
+        {
+            var old = new Vector3(-197.32f, 0, -3524.96f);
+            int at = 0; float best = 9;
+            for (int k = 0; k < c.n && c.mainline && c.road == "I380" && c.north; k++)
+            {
+                float d = new Vector2(c.P[k].x - old.x, c.P[k].z - old.z).sqrMagnitude;
+                if (d < best) { best = d; at = k; }
+            }
+            return at * c.step;
         }
 
         // ---------------------------------------------------------------- heights
@@ -323,7 +340,7 @@ namespace AlliantTower.EditorTools
                             if (grid.TryGetValue((cx + dx, cz + dz), out var l))
                                 foreach (var (oc, ok) in l)
                                 {
-                                    if (oc.north == c.north) continue;
+                                    if (Vector3.Dot(oc.F[ok], c.F[k]) > -.5f) continue;        // only traffic the other way
                                     var q = oc.P[ok];
                                     if (Mathf.Abs(q.y - c.P[k].y) < 4f && new Vector2(q.x - le.x, q.z - le.z).magnitude < cell) { near = true; break; }
                                 }
@@ -627,7 +644,7 @@ namespace AlliantTower.EditorTools
         static void Lights(Chain c)
         {
             float first = c.north ? 30f : 60f;
-            for (float s = first; s < c.length - 10; s += 60f)
+            for (float s = Mathf.Repeat(first + Origin(c), 60f); s < c.length - 10; s += 60f)
             {
                 int k = Mathf.Clamp(Mathf.RoundToInt(s / c.step), 0, c.n - 1);
                 if (!c.valid[k]) continue;
@@ -652,7 +669,9 @@ namespace AlliantTower.EditorTools
         static void Gantries(Chain c)
         {
             string l1 = c.north ? "380 NORTH" : "380 SOUTH", l2 = c.north ? "WATERLOO" : "IOWA CITY";
-            for (float s = 350f; s < c.length - 120; s += 700f)
+            if (c.road == "US30") (l1, l2) = East(c) ? ("US 30 EAST", "US 151 NORTH") : ("US 30 WEST", "US 151 SOUTH");
+            float phase = Mathf.Repeat(350f + Origin(c), 700f);
+            for (float s = phase < 60 ? phase + 700f : phase; s < c.length - 120; s += 700f)
             {
                 float sp = FreeSpot(c, s); if (sp < 0) continue;
                 Gantry(c, sp, l1, l2, "sign");

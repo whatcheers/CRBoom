@@ -1,0 +1,105 @@
+{
+  "min_x": -2414.016,
+  "min_z": -5632.704,
+  "max_x": 7242.048,
+  "max_z": 804.672,
+  "width": 3072,
+  "height": 2048,
+  "tiles": [
+    {
+      "name": "downtown",
+      "tx": 0,
+      "ty": 0
+    },
+    {
+      "name": "west",
+      "tx": -1,
+      "ty": 0
+    },
+    {
+      "name": "east",
+      "tx": 1,
+      "ty": 0
+    },
+    {
+      "name": "south",
+      "tx": 0,
+      "ty": -1
+    },
+    {
+      "name": "southwest",
+      "tx": -1,
+      "ty": -1
+    },
+    {
+      "name": "southeast",
+      "tx": 1,
+      "ty": -1
+    },
+    {
+      "name": "jonespark",
+      "tx": 1,
+      "ty": -2
+    },
+    {
+      "name": "vanvechten",
+      "tx": 2,
+      "ty": -1
+    },
+    {
+      "name": "prairiepark",
+      "tx": 2,
+      "ty": -2
+    },
+    {
+      "name": "southridge",
+      "tx": 3,
+      "ty": -1
+    },
+    {
+      "name": "moyna",
+      "tx": 3,
+      "ty": -2
+    },
+    {
+      "name": "sacfox",
+      "tx": 4,
+      "ty": -1
+    },
+    {
+      "name": "oldriver",
+      "tx": 4,
+      "ty": -2
+    },
+    {
+      "name": "bowlingsw",
+      "tx": 0,
+      "ty": -2
+    },
+    {
+      "name": "us30west",
+      "tx": 0,
+      "ty": -3
+    },
+    {
+      "name": "prairiecreek",
+      "tx": 1,
+      "ty": -3
+    },
+    {
+      "name": "worthington",
+      "tx": 2,
+      "ty": -3
+    },
+    {
+      "name": "collegefarms",
+      "tx": 3,
+      "ty": -3
+    },
+    {
+      "name": "woodmoor",
+      "tx": 4,
+      "ty": -3
+    }
+  ]
+}

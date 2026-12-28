@@ -8,8 +8,23 @@ namespace AlliantTower
     /// <summary>The boundary and valid travel surfaces of the reduced DowntownWalk scene.</summary>
     public sealed class PlayableArea : MonoBehaviour
     {
-        public static Rect ReducedBounds { get; } = Rect.MinMaxRect(-975f, -1960f, 2414.016f, 804.672f);
+        /// <summary>Half a tile, m. Tile (tx, ty) runs from (2t - 1) to (2t + 1) times this; see downtown-walk/SYNC.md.</summary>
+        public const float HalfTile = 804.672f;
+        /// <summary>Downtown and what is near it: the whole game until more tiles are built.</summary>
+        public static readonly Rect Core = Rect.MinMaxRect(-975f, -1960f, 3f * HalfTile, HalfTile);
+        static readonly PlayableRegion CoreRegion = new(new[] { Core });
+
         public static PlayableArea Active { get; private set; }
+        /// <summary>The shape of the playable ground: the core alone, or the core with the expansion tiles.</summary>
+        public static PlayableRegion Region => Active ? Active.Shape : CoreRegion;
+        /// <summary>The rectangle around the region. Parts of it can be out of bounds: ask Contains.</summary>
+        public static Rect ReducedBounds => Region.Bounds;
+
+        [Tooltip("Written by ReducedSceneBuilder. Empty means the core alone.")]
+        public Rect[] Parts = Array.Empty<Rect>();
+        PlayableRegion shape;
+        public PlayableRegion Shape => shape ??= Parts is { Length: > 0 } ? new PlayableRegion(Parts) : CoreRegion;
+
         public Collider[] LandingSurfaces = Array.Empty<Collider>();
 
         HashSet<Collider> landing;
@@ -31,14 +46,21 @@ namespace AlliantTower
         public static bool Contains(Vector3 position) => Contains(position.x, position.z);
 
         public static bool Contains(float x, float z) =>
-            !Active || ReducedBounds.Contains(new Vector2(x, z));
+            !Active || Region.Contains(x, z);
 
-        public static Vector3 Clamp(Vector3 position, float clearance)
+        public static Vector3 Clamp(Vector3 position, float clearance) => Region.Clamp(position, clearance);
+
+        /// <summary>The playable parts for these built tiles: the core, reaching down to the tiles' edge once there are any beyond it.</summary>
+        public static Rect[] PartsFor(IEnumerable<Vector2Int> tiles)
         {
-            Rect rect = ReducedBounds;
-            position.x = Mathf.Clamp(position.x, rect.xMin + clearance, rect.xMax - clearance);
-            position.z = Mathf.Clamp(position.z, rect.yMin + clearance, rect.yMax - clearance);
-            return position;
+            var parts = new List<Rect> { Core };
+            foreach (var t in tiles)
+            {
+                if (Mathf.Abs(t.x) <= 1 && (t.y == 0 || t.y == -1)) continue;     // the six first tiles, which the core is cut from
+                parts.Add(Rect.MinMaxRect((2 * t.x - 1) * HalfTile, (2 * t.y - 1) * HalfTile, (2 * t.x + 1) * HalfTile, (2 * t.y + 1) * HalfTile));
+            }
+            if (parts.Count > 1) parts[0] = Rect.MinMaxRect(Core.xMin, -3f * HalfTile, Core.xMax, Core.yMax);
+            return parts.ToArray();
         }
 
         public bool TryLanding(Vector3 target, Quaternion heading, RallyCar car, out Vector3 ground)

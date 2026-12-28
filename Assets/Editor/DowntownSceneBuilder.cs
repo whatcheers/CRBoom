@@ -16,7 +16,7 @@ namespace AlliantTower.EditorTools
     {
         const string City = "Assets/DowntownWalk/downtown_cedar_rapids.fbx";
         const string TilesRoot = "Assets/DowntownWalk/Tiles";
-        const string TilePrefix = "CityTile_";
+        internal const string TilePrefix = "CityTile_";
         const string DemoScene = "Assets/Generated/AlliantTowerDemo.unity";
         const string MeshPath = "Assets/Generated/Downtown/Meshes.asset";
         const string LandmarkPath = "Assets/DowntownWalk/landmarks.json";         // outlines of the detailed buildings, from downtown-walk/data/world.bin
@@ -168,10 +168,18 @@ namespace AlliantTower.EditorTools
         }
 
         // downtown-walk/data/world_manifest.json: the one list of world areas (see downtown-walk/SYNC.md)
-        [System.Serializable] class ManifestArea { public string name; public string status; public string unity_fbx; }
+        [System.Serializable] class ManifestArea { public string name; public string status; public string unity_fbx; public int tx, ty; }
         [System.Serializable] class Manifest { public ManifestArea[] areas; }
         static readonly string ManifestPath = System.IO.Path.GetFullPath(System.IO.Path.Combine(
             Application.dataPath, "..", "..", "..", "downtown-walk", "data", "world_manifest.json"));
+
+        /// <summary>The built tiles in the manifest beside downtown: the model of each and its place in the grid.</summary>
+        internal static IEnumerable<(string fbx, Vector2Int tile)> ManifestTiles()
+        {
+            if (!System.IO.File.Exists(ManifestPath)) yield break;
+            foreach (var a in JsonUtility.FromJson<Manifest>(System.IO.File.ReadAllText(ManifestPath)).areas ?? System.Array.Empty<ManifestArea>())
+                if (a.status == "built" && !string.IsNullOrEmpty(a.unity_fbx)) yield return (a.unity_fbx, new Vector2Int(a.tx, a.ty));
+        }
 
         static string[] FindTileFbxs()
         {
@@ -196,11 +204,41 @@ namespace AlliantTower.EditorTools
                 .ToArray();
         }
 
-        static List<GameObject> InstantiateTiles(Scene scene)
+        /// <summary>
+        /// Batch and menu: brings in the built tiles that are not in DowntownWalk.unity yet and dresses the interstate again.
+        /// Everything already in the scene stays as it is, unlike Build and RefreshTilesInOpenScene, which make it anew.
+        /// </summary>
+        [MenuItem("Alliant Tower/Add Missing City Tiles")]
+        public static void AddMissingTiles()
+        {
+            if (EditorApplication.isPlaying) { Debug.LogWarning("Leave play mode first."); return; }
+            if (!Application.isBatchMode && !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+            DowntownWalkSetup.SetupNew();
+            var scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+            var roots = scene.GetRootGameObjects();
+            var city = roots.First(r => r.name.StartsWith("downtown_cedar_rapids")).transform;
+            var store = AssetDatabase.LoadAssetAtPath<MeshStore>(MeshPath);
+            if (!store) throw new System.InvalidOperationException("No mesh store at " + MeshPath + ": build the downtown scene first.");
+            var there = new HashSet<string>(roots.Select(r => r.name));
+            var tiles = InstantiateTiles(scene, fbx => !there.Contains(TilePrefix + System.IO.Path.GetFileNameWithoutExtension(fbx)));
+            if (tiles.Count > 0)
+            {
+                Physics.SyncTransforms();
+                SetupExtraTiles(tiles, city, store);
+            }
+            I380Builder.Build(scene);
+            EditorSceneManager.MarkSceneDirty(scene);
+            if (!EditorSceneManager.SaveScene(scene)) throw new System.InvalidOperationException("Could not save " + ScenePath);
+            AssetDatabase.SaveAssets();
+            Debug.Log($"Downtown Walk: added {tiles.Count} tile(s): {string.Join(", ", tiles.Select(t => t.name))}");
+        }
+
+        static List<GameObject> InstantiateTiles(Scene scene, System.Func<string, bool> wanted = null)
         {
             var list = new List<GameObject>();
             foreach (var fbx in FindTileFbxs())
             {
+                if (wanted != null && !wanted(fbx)) continue;
                 var imp = (ModelImporter)AssetImporter.GetAtPath(fbx);
                 if (imp && !imp.isReadable) { imp.isReadable = true; imp.SaveAndReimport(); }
                 var tile = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(fbx), scene);

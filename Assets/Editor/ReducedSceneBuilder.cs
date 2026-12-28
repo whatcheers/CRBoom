@@ -34,7 +34,12 @@ namespace AlliantTower.EditorTools
         internal static void Generate()
         {
             var scene = EditorSceneManager.OpenScene(DowntownSceneBuilder.ScenePath, OpenSceneMode.Single);
-            var bounds = PlayableArea.ReducedBounds;
+            Reduce(scene, new PlayableRegion(PlayableArea.PartsFor(BuiltTiles(scene))), ScenePath, MeshPath);
+        }
+
+        // Cuts the open scene down to the region and saves it under the given names
+        internal static void Reduce(Scene scene, PlayableRegion region, string scenePath, string meshPath)
+        {
             var worldRoots = scene.GetRootGameObjects().Where(IsWorldRoot).ToArray();
             if (worldRoots.Length == 0) throw new InvalidOperationException("DowntownWalk has no city roots.");
             foreach (var root in worldRoots)
@@ -50,7 +55,7 @@ namespace AlliantTower.EditorTools
                 var renderer = building.GetComponent<Renderer>();
                 Vector3 center = building.footprint ? building.footprint.bounds.center :
                     renderer ? renderer.bounds.center : building.transform.position;
-                if (Inside(bounds, center))
+                if (region.Covers(center))
                 {
                     keep.Add(building.transform);
                     if (building.details) keep.Add(building.details.transform);
@@ -64,15 +69,15 @@ namespace AlliantTower.EditorTools
             }
 
             foreach (var car in Object.FindObjectsByType<RallyCar>(FindObjectsInactive.Include, FindObjectsSortMode.None))
-                if (car.gameObject.scene == scene && !Inside(bounds, car.transform.position))
+                if (car.gameObject.scene == scene && !region.Covers(car.transform.position))
                     Object.DestroyImmediate(car.gameObject);
             foreach (var player in Object.FindObjectsByType<Player>(FindObjectsInactive.Include, FindObjectsSortMode.None))
-                if (player.gameObject.scene == scene && !Inside(bounds, player.transform.position))
+                if (player.gameObject.scene == scene && !region.Covers(player.transform.position))
                     throw new InvalidOperationException("The existing downtown start lies outside the playable area.");
 
             var meshes = new List<Mesh>();
             var landing = new List<Collider>();
-            var exits = new RoadExits(bounds);
+            var exits = new RoadExits(region);
             int removedMeshes = 0;
             foreach (var root in worldRoots)
             {
@@ -85,12 +90,12 @@ namespace AlliantTower.EditorTools
                     if (!filter.gameObject.activeInHierarchy)
                     {
                         // Preserve disabled source placeholders that still sit in the retained city.
-                        if (renderer && !Overlaps(bounds, renderer.bounds))
+                        if (renderer && !region.Overlaps(renderer.bounds))
                             Object.DestroyImmediate(filter.gameObject);
                         continue;
                     }
 
-                    if (renderer && !Overlaps(bounds, renderer.bounds))
+                    if (renderer && !region.Overlaps(renderer.bounds))
                     {
                         Object.DestroyImmediate(filter.gameObject);
                         removedMeshes++;
@@ -98,13 +103,13 @@ namespace AlliantTower.EditorTools
                     }
 
                     bool road = name == "Roads" || name == "Bridge decks" || name == I380Builder.RootName + " Asphalt";
-                    bool crosses = !renderer || !Encloses(bounds, renderer.bounds);
+                    bool crosses = !renderer || !region.Encloses(renderer.bounds);
                     if (road || crosses)
                     {
                         Mesh source = filter.sharedMesh;
                         if (!source.isReadable)
                             throw new InvalidOperationException($"Mesh {name} must be CPU-readable to generate the perimeter.");
-                        var clip = new PerimeterMeshClip(source, filter.transform, bounds);
+                        var clip = new PerimeterMeshClip(source, filter.transform, region);
                         Mesh clipped = clip.Build(road ? exits.AddTriangle : null);
                         if (!clipped)
                         {
@@ -131,28 +136,29 @@ namespace AlliantTower.EditorTools
 
                 foreach (var renderer in root.GetComponentsInChildren<Renderer>(true))
                     if (!renderer.GetComponent<MeshFilter>() && !HasKeptAncestor(renderer.transform, keep)
-                        && !Inside(bounds, renderer.bounds.center))
+                        && !region.Covers(renderer.bounds.center))
                         Object.DestroyImmediate(renderer.gameObject);
             }
 
             if (!AssetDatabase.IsValidFolder(Folder)) AssetDatabase.CreateFolder("Assets/Generated", "Reduced");
             var edgeRoot = new GameObject("Playable perimeter");
             var area = edgeRoot.AddComponent<PlayableArea>();
+            area.Parts = region.Rects;
             area.LandingSurfaces = landing.ToArray();
-            BuildWalls(bounds, edgeRoot.transform);
+            BuildWalls(region, edgeRoot.transform);
             int closureCount = exits.Build(edgeRoot.transform, ClosureMaterial());
 
             if (landing.Count == 0 || closureCount == 0)
                 throw new InvalidOperationException("Reduced scene has no landing surfaces or road closures.");
 
             var store = ScriptableObject.CreateInstance<MeshStore>();
-            AssetDatabase.DeleteAsset(MeshPath);
-            AssetDatabase.CreateAsset(store, MeshPath);
+            AssetDatabase.DeleteAsset(meshPath);
+            AssetDatabase.CreateAsset(store, meshPath);
             foreach (var mesh in meshes) AssetDatabase.AddObjectToAsset(mesh, store);
             AssetDatabase.SaveAssets();
-            if (!EditorSceneManager.SaveScene(scene, ScenePath))
+            if (!EditorSceneManager.SaveScene(scene, scenePath))
                 throw new InvalidOperationException("Could not save the reduced DowntownWalk scene.");
-            Debug.Log($"[ReducedScene] Retained {buildings.Length - removedBuildings} buildings, removed {removedBuildings} buildings and {removedMeshes} meshes, clipped {meshes.Count} meshes, added {closureCount} road closures and {landing.Count} landing surfaces.");
+            Debug.Log($"[ReducedScene] Retained {buildings.Length - removedBuildings} buildings, removed {removedBuildings} buildings and {removedMeshes} meshes, clipped {meshes.Count} meshes, added {closureCount} road closures and {landing.Count} landing surfaces. Region: {region.Rects.Length} rectangles, {region.Edges.Length} outside edges, {string.Join(" | ", region.Rects.Select(r => $"x {r.xMin:F0}..{r.xMax:F0} z {r.yMin:F0}..{r.yMax:F0}"))}.");
         }
 
         static bool IsWorldRoot(GameObject root) =>
@@ -160,10 +166,13 @@ namespace AlliantTower.EditorTools
             root.name.StartsWith("CityTile_", StringComparison.Ordinal) ||
             root.name == I380Builder.RootName;
 
-        internal static bool Inside(Rect r, Vector3 p) => p.x >= r.xMin && p.x <= r.xMax && p.z >= r.yMin && p.z <= r.yMax;
-        static bool Encloses(Rect r, Bounds b) => Inside(r, b.min) && Inside(r, b.max);
-        static bool Overlaps(Rect r, Bounds b) =>
-            b.max.x >= r.xMin && b.min.x <= r.xMax && b.max.z >= r.yMin && b.min.z <= r.yMax;
+        // Only tiles that stand in the scene: a tile listed as built but not imported would leave a hole to fall through
+        static IEnumerable<Vector2Int> BuiltTiles(Scene scene)
+        {
+            var roots = new HashSet<string>(scene.GetRootGameObjects().Select(g => g.name));
+            foreach (var (fbx, tile) in DowntownSceneBuilder.ManifestTiles())
+                if (roots.Contains(DowntownSceneBuilder.TilePrefix + System.IO.Path.GetFileNameWithoutExtension(fbx))) yield return tile;
+        }
 
         static bool HasKeptAncestor(Transform t, HashSet<Transform> keep)
         {
@@ -172,22 +181,20 @@ namespace AlliantTower.EditorTools
             return false;
         }
 
-        static Vector3 EdgePosition(int edge, float plane, float along, float y) =>
-            edge < 2 ? new Vector3(plane, y, along) : new Vector3(along, y, plane);
+        static Vector3 EdgeSize(int side, float across, float along, float y) =>
+            side < 2 ? new Vector3(across, y, along) : new Vector3(along, y, across);
 
-        static void BuildWalls(Rect bounds, Transform parent)
+        static void BuildWalls(PlayableRegion region, Transform parent)
         {
-            string[] directions = { "West", "East", "South", "North" };
-            for (int edge = 0; edge < directions.Length; edge++)
+            const float thickness = 4f;
+            foreach (var edge in region.Edges)
             {
-                const float thickness = 4f;
-                float plane = PerimeterMeshClip.Edge(bounds, edge) - PerimeterMeshClip.Sign(edge) * thickness * 0.5f;
-                float length = edge < 2 ? bounds.height : bounds.width;
-                float along = edge < 2 ? bounds.center.y : bounds.center.x;
-                var wall = new GameObject(directions[edge] + " collision boundary");
+                // Past an outward corner to close it, but not past an inward one: that would stand in the playable part
+                float start = edge.Start - (edge.OuterStart ? thickness : 0), end = edge.End + (edge.OuterEnd ? thickness : 0);
+                var wall = new GameObject(edge.Name + " collision boundary");
                 wall.transform.SetParent(parent, false);
-                wall.transform.position = EdgePosition(edge, plane, along, 125f);
-                wall.AddComponent<BoxCollider>().size = EdgePosition(edge, thickness, length + 2f * thickness, 650f);
+                wall.transform.position = edge.Point((start + end) * .5f, -thickness * .5f, 125f);
+                wall.AddComponent<BoxCollider>().size = EdgeSize(edge.Side, thickness, end - start, 650f);
             }
         }
 
@@ -205,16 +212,18 @@ namespace AlliantTower.EditorTools
 
         sealed class RoadExits
         {
-            readonly Rect bounds;
+            const float LongestClosure = 60f;                                     // m: a road that runs along the edge gets a row of them, each at its own height
+            readonly PlayableRegion.Edge[] edges;
             readonly List<(int edge, float start, float end, float y)> spans = new();
-            public RoadExits(Rect bounds) => this.bounds = bounds;
+            public RoadExits(PlayableRegion region) => edges = region.Edges;
 
             public void AddTriangle(Vector3 a, Vector3 b, Vector3 c)
             {
                 if (Vector3.Cross(b - a, c - a).normalized.y < .55f) return;
-                for (int edge = 0; edge < 4; edge++)
+                for (int i = 0; i < edges.Length; i++)
                 {
-                    float plane = PerimeterMeshClip.Edge(bounds, edge) + PerimeterMeshClip.Sign(edge) * RoadSampleInset;
+                    int edge = edges[i].Side;
+                    float plane = edges[i].Plane + edges[i].Inward * RoadSampleInset;
                     float da = PerimeterMeshClip.Axis(a, edge) - plane;
                     float db = PerimeterMeshClip.Axis(b, edge) - plane;
                     float dc = PerimeterMeshClip.Axis(c, edge) - plane;
@@ -225,9 +234,9 @@ namespace AlliantTower.EditorTools
                     Intersect(a, b, da, db);
                     Intersect(b, c, db, dc);
                     Intersect(c, a, dc, da);
-                    min = Mathf.Max(min, edge < 2 ? bounds.yMin : bounds.xMin);
-                    max = Mathf.Min(max, edge < 2 ? bounds.yMax : bounds.xMax);
-                    if (max > min) spans.Add((edge, min, max, sumY / count));
+                    min = Mathf.Max(min, edges[i].Start);
+                    max = Mathf.Min(max, edges[i].End);
+                    if (max > min) spans.Add((i, min, max, sumY / count));
 
                     void Intersect(Vector3 from, Vector3 to, float first, float last)
                     {
@@ -247,7 +256,8 @@ namespace AlliantTower.EditorTools
                 var merged = new List<(int edge, float start, float end, float y)>();
                 foreach (var span in spans.OrderBy(s => s.edge).ThenBy(s => s.start))
                 {
-                    int match = merged.FindLastIndex(m => m.edge == span.edge && m.end + .6f >= span.start && Mathf.Abs(m.y - span.y) < .7f);
+                    int match = merged.FindLastIndex(m => m.edge == span.edge && m.end + .6f >= span.start && Mathf.Abs(m.y - span.y) < .7f
+                        && Mathf.Max(m.end, span.end) - m.start <= LongestClosure);
                     if (match < 0) merged.Add(span);
                     else
                     {
@@ -260,13 +270,12 @@ namespace AlliantTower.EditorTools
                 foreach (var span in merged)
                 {
                     if (span.end - span.start < 1f) continue;
-                    float plane = PerimeterMeshClip.Edge(bounds, span.edge) +
-                                  PerimeterMeshClip.Sign(span.edge) * RoadSampleInset;
+                    var edge = edges[span.edge];
                     var closure = GameObject.CreatePrimitive(PrimitiveType.Cube);
                     closure.name = $"Road closure {++count}";
                     closure.transform.SetParent(parent, false);
-                    closure.transform.position = EdgePosition(span.edge, plane, (span.start + span.end) * .5f, span.y + .35f);
-                    closure.transform.localScale = EdgePosition(span.edge, .75f, span.end - span.start, 1.15f);
+                    closure.transform.position = edge.Point((span.start + span.end) * .5f, RoadSampleInset, span.y + .35f);
+                    closure.transform.localScale = EdgeSize(edge.Side, .75f, span.end - span.start, 1.15f);
                     closure.GetComponent<MeshRenderer>().sharedMaterial = material;
                 }
                 return count;

@@ -666,6 +666,13 @@ namespace AlliantTower
                 carBodyMeshes[14] = b.ToMesh("CarBody_CompactEV");
                 carTrimMeshes[14] = t.ToMesh("CarTrim_CompactEV");
             }
+
+            // a type with no simple model of its own (the Legacy) borrows the midsize sedan's: a missing mesh stops all the drawing
+            for (int m = 0; m < Specs.Length; m++)
+            {
+                if (!carBodyMeshes[m]) carBodyMeshes[m] = carBodyMeshes[0];
+                if (!carTrimMeshes[m]) carTrimMeshes[m] = carTrimMeshes[0];
+            }
         }
     }
 }

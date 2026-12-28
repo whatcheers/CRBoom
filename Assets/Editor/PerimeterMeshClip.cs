@@ -5,7 +5,7 @@ using UnityEngine.Rendering;
 
 namespace AlliantTower.EditorTools
 {
-    /// <summary>Clips a static triangle mesh against vertical world-space planes while preserving its local frame and attributes.</summary>
+    /// <summary>Clips a static triangle mesh against the vertical sides of a playable region while preserving its local frame and attributes.</summary>
     internal sealed class PerimeterMeshClip
     {
         readonly Mesh source;
@@ -22,7 +22,7 @@ namespace AlliantTower.EditorTools
         readonly List<Color> outputColors = new();
         readonly int[] remap;
         readonly Transform frame;
-        readonly Rect bounds;
+        readonly PlayableRegion region;
 
         struct Vertex
         {
@@ -30,11 +30,11 @@ namespace AlliantTower.EditorTools
             public int Original;
         }
 
-        public PerimeterMeshClip(Mesh source, Transform frame, Rect bounds)
+        public PerimeterMeshClip(Mesh source, Transform frame, PlayableRegion region)
         {
             this.source = source;
             this.frame = frame;
-            this.bounds = bounds;
+            this.region = region;
             local = source.vertices;
             world = Array.ConvertAll(local, frame.TransformPoint);
             normals = source.normals;
@@ -72,22 +72,33 @@ namespace AlliantTower.EditorTools
                 {
                     int a = input[i], b = input[i + 1], c = input[i + 2];
                     roadTriangle?.Invoke(world[a], world[b], world[c]);
-                    polygon[0] = new Vertex { World = world[a], Weights = Vector3.right, Original = a };
-                    polygon[1] = new Vertex { World = world[b], Weights = Vector3.up, Original = b };
-                    polygon[2] = new Vertex { World = world[c], Weights = Vector3.forward, Original = c };
-                    int count = 3;
-                    for (int edge = 0; edge < 4 && count != 0; edge++)
+                    var box = new Bounds(world[a], Vector3.zero);
+                    box.Encapsulate(world[b]);
+                    box.Encapsulate(world[c]);
+                    // Wholly inside, seams or not: leave it in one piece. Otherwise one piece for each rectangle it reaches.
+                    if (region.Encloses(box)) { Emit(null); continue; }
+                    foreach (var rect in region.Rects)
+                        if (box.max.x >= rect.xMin && box.min.x <= rect.xMax && box.max.z >= rect.yMin && box.min.z <= rect.yMax) Emit(rect);
+
+                    void Emit(Rect? rect)
                     {
-                        count = ClipPlane(polygon, scratch, count, edge);
-                        (polygon, scratch) = (scratch, polygon);
-                    }
-                    for (int k = 1; k < count - 1; k++)
-                    {
-                        if (Vector3.Cross(polygon[k].World - polygon[0].World,
-                            polygon[k + 1].World - polygon[0].World).sqrMagnitude < 1e-12f) continue;
-                        output.Add(Add(polygon[0], a, b, c));
-                        output.Add(Add(polygon[k], a, b, c));
-                        output.Add(Add(polygon[k + 1], a, b, c));
+                        polygon[0] = new Vertex { World = world[a], Weights = Vector3.right, Original = a };
+                        polygon[1] = new Vertex { World = world[b], Weights = Vector3.up, Original = b };
+                        polygon[2] = new Vertex { World = world[c], Weights = Vector3.forward, Original = c };
+                        int count = 3;
+                        for (int edge = 0; rect.HasValue && edge < 4 && count != 0; edge++)
+                        {
+                            count = ClipPlane(polygon, scratch, count, edge, rect.Value);
+                            (polygon, scratch) = (scratch, polygon);
+                        }
+                        for (int k = 1; k < count - 1; k++)
+                        {
+                            if (Vector3.Cross(polygon[k].World - polygon[0].World,
+                                polygon[k + 1].World - polygon[0].World).sqrMagnitude < 1e-12f) continue;
+                            output.Add(Add(polygon[0], a, b, c));
+                            output.Add(Add(polygon[k], a, b, c));
+                            output.Add(Add(polygon[k + 1], a, b, c));
+                        }
                     }
                 }
                 indexCount += output.Count;
@@ -113,7 +124,7 @@ namespace AlliantTower.EditorTools
             return result;
         }
 
-        int ClipPlane(Vertex[] from, Vertex[] to, int count, int edge)
+        static int ClipPlane(Vertex[] from, Vertex[] to, int count, int edge, Rect bounds)
         {
             int written = 0;
             float limit = Edge(bounds, edge);

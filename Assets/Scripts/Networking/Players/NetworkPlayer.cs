@@ -252,7 +252,7 @@ namespace CedarRally
             camera.Yaw = frame.yaw;
             camera.Pitch = frame.pitch;
             bool flight = (frame.flags & 128) != 0 && SessionManager.AllowFlight && p.Now != Player.State.Artillery;
-            if (flight && (!(frame.flight.sqrMagnitude < 25000000f) || frame.flight.y < 0 ||
+            if (flight && (!(frame.flight.sqrMagnitude < 2.25e8f) || frame.flight.y < 0 ||
                 !PlayableArea.Contains(frame.flight))) return;
             p.SetFlight(flight, frame.flight);
             if (p.Loadout && !p.Climbing)

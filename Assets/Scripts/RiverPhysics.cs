@@ -14,10 +14,11 @@ namespace AlliantTower
     {
         public static RiverPhysics Instance { get; private set; }
 
-        // 4-tile world grid at 4 m resolution (1216 x 816 = ~990K floats = ~3.9 MB, built in <15 ms)
-        const float MinX = -2430f, MinZ = -2430f, CellSize = 4f;
-        const int GridW = 1216, GridH = 816;
+        // One 4 m grid over every River mesh in the scene, sized to fit them (about 13 MB with all the southeast tiles)
+        const float CellSize = 4f;
         const float NoWater = -9999f;
+        float MinX, MinZ;
+        int GridW, GridH;
 
         float[] waterGrid;
         bool gridReady;
@@ -121,14 +122,26 @@ namespace AlliantTower
                 }
             }
 
-            if (waterGrid == null) waterGrid = new float[GridW * GridH];
-            for (int i = 0; i < waterGrid.Length; i++) waterGrid[i] = NoWater;
-
-            int riverMeshes = 0;
-            int filledCells = 0;
+            var rivers = new List<MeshRenderer>();
+            var reach = new Bounds();
             foreach (var mr in FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None))
             {
                 if (mr.name != "River") continue;
+                if (rivers.Count == 0) reach = mr.bounds; else reach.Encapsulate(mr.bounds);
+                rivers.Add(mr);
+            }
+            if (rivers.Count == 0) return;                                        // the menu, or a test scene
+            MinX = Mathf.Floor(reach.min.x / CellSize - 1) * CellSize;
+            MinZ = Mathf.Floor(reach.min.z / CellSize - 1) * CellSize;
+            GridW = Mathf.CeilToInt((reach.max.x - MinX) / CellSize) + 1;
+            GridH = Mathf.CeilToInt((reach.max.z - MinZ) / CellSize) + 1;
+            if (waterGrid == null || waterGrid.Length != GridW * GridH) waterGrid = new float[GridW * GridH];
+            System.Array.Fill(waterGrid, NoWater);
+
+            int riverMeshes = 0;
+            int filledCells = 0;
+            foreach (var mr in rivers)
+            {
                 if (riverMat) mr.sharedMaterial = riverMat;
                 riverMeshes++;
 
@@ -174,7 +187,7 @@ namespace AlliantTower
                 }
             }
             gridReady = filledCells > 0;
-            Debug.Log($"[RiverPhysics] Upgraded {riverMeshes} Cedar River meshes, rasterized {filledCells} water cells.");
+            Debug.Log($"[RiverPhysics] Upgraded {riverMeshes} Cedar River meshes, rasterized {filledCells} water cells in a {GridW} x {GridH} grid from ({MinX:F0}, {MinZ:F0}).");
         }
 
         static bool PointInTriXZ(float px, float pz, float ax, float az, float bx, float bz, float cx, float cz)

@@ -12,15 +12,13 @@ namespace AlliantTower
     // Opt-in standalone smoke test. Run with -reducedMapCheck and Unity's -logFile flag.
     public sealed class ReducedMapCheck : MonoBehaviour
     {
-        static readonly string[] EdgeNames = { "west", "east", "south", "north" };
-        static readonly Vector3[] Inward = { Vector3.right, Vector3.left, Vector3.forward, Vector3.back };
-
         bool failed;
         PlayableArea area;
         Player player;
         PlayerWalk walk;
         PlayerCamera view;
         Rect bounds;
+        PlayableRegion.Edge[] edges;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
@@ -45,6 +43,7 @@ namespace AlliantTower
                 yield break;
             }
             bounds = PlayableArea.ReducedBounds;
+            edges = area.Shape.Edges;
             player.keyboard = false;
             walk = player.GetComponent<PlayerWalk>();
             view = player.GetComponent<PlayerCamera>();
@@ -56,6 +55,12 @@ namespace AlliantTower
             Vector3 before = player.Position;
             Check(!player.TryTeleportTo(new Vector3(bounds.xMax + 1f, 0, bounds.center.y)) &&
                   player.Position == before, "out-of-bounds travel rejected without movement");
+            foreach (var edge in edges)
+            {
+                var past = edge.Point(edge.Middle, -3f);
+                Check(!PlayableArea.Contains(past) && !player.TryTeleportTo(past) && player.Position == before &&
+                      PlayableArea.Contains(PlayableArea.Clamp(past, 2.6f)), $"outside the {Name(edge)} edge is out of bounds");
+            }
             Check(!player.TryTeleportTo(new Vector3(-20f, 0, -25f)) && player.Position == before,
                 "roof pin rejected as an exact map click");
             Check(FindRiver(out var water) && !player.TryTeleportTo(water) && player.Position == before,
@@ -69,7 +74,7 @@ namespace AlliantTower
             yield return CaptureMap();
 
             var contact = player.gameObject.AddComponent<ReducedMapContact>();
-            for (int edge = 0; edge < 4; edge++)
+            foreach (var edge in edges)
                 yield return WalkEdge(edge, contact);
             yield return DriveEdges();
             yield return CheckRooms();
@@ -129,24 +134,17 @@ namespace AlliantTower
             finally { Destroy(tex); }
         }
 
-        Vector3 EdgePoint(int edge, float along) => edge switch
-        {
-            0 => new Vector3(bounds.xMin, 0, along),
-            1 => new Vector3(bounds.xMax, 0, along),
-            2 => new Vector3(along, 0, bounds.yMin),
-            _ => new Vector3(along, 0, bounds.yMax)
-        };
+        static string Name(PlayableRegion.Edge edge) => $"{edge.Name.ToLowerInvariant()} ({edge.Plane:F0})";
 
-        IEnumerator WalkEdge(int edge, ReducedMapContact contact)
+        IEnumerator WalkEdge(PlayableRegion.Edge edge, ReducedMapContact contact)
         {
-            float min = edge < 2 ? bounds.yMin : bounds.xMin;
-            float max = edge < 2 ? bounds.yMax : bounds.xMax;
-            var outward = -Inward[edge];
+            float min = edge.Start, max = edge.End;
+            var outward = -edge.InwardWay;
             var heading = Quaternion.LookRotation(outward);
             int attempts = 0;
             for (float along = min + 30f; along < max - 30f; along += 19f)
             {
-                var boundary = EdgePoint(edge, along);
+                var boundary = edge.Point(along);
                 if (!area.TryLanding(boundary - outward * 5f, heading, null, out var ground) ||
                     !area.TryLanding(boundary - outward * .8f, heading, null, out var rim) ||
                     Mathf.Abs(rim.y - ground.y) > 1.5f ||
@@ -168,12 +166,12 @@ namespace AlliantTower
                 walk.run = false;
                 if (inside && contact.Hit && Vector3.Distance(player.Position, ground) > 2f)
                 {
-                    Check(true, $"walk {EdgeNames[edge]} physical contact with {contact.Hit.name} at {player.Position}");
+                    Check(true, $"walk {Name(edge)} physical contact with {contact.Hit.name} at {player.Position}");
                     yield break;
                 }
                 if (++attempts == 4) break;
             }
-            Check(false, $"walk {EdgeNames[edge]} physical contact while staying inside");
+            Check(false, $"walk {Name(edge)} physical contact while staying inside");
         }
 
         IEnumerator DriveEdges()
@@ -191,17 +189,19 @@ namespace AlliantTower
             if (!entered) car.occupied = true;
             var closures = area.GetComponentsInChildren<BoxCollider>().Where(c => c.name.StartsWith("Road closure")).ToArray();
             bool interstate = false;
-            for (int edge = 0; edge < 4; edge++)
+            foreach (var edge in edges)
             {
-                var outward = -Inward[edge];
-                float boundary = edge < 2 ? EdgePoint(edge, 0).x : EdgePoint(edge, 0).z;
-                var exits = closures.Where(c => Mathf.Abs((edge < 2 ? c.bounds.center.x : c.bounds.center.z) - boundary) < 4f)
+                var outward = -edge.InwardWay;
+                bool upright = edge.Side < 2;
+                bool On(Vector3 c) => Mathf.Abs((upright ? c.x : c.z) - edge.Plane) < 4f && (upright ? c.z : c.x) >= edge.Start && (upright ? c.z : c.x) <= edge.End;
+                var exits = closures.Where(c => On(c.bounds.center))
                     .OrderBy(c => Mathf.Abs(c.bounds.center.x + 230f)).ToArray();
+                if (exits.Length == 0) { Debug.Log($"REDUCED MAP NOTE no road leaves by the {Name(edge)} edge"); continue; }
                 bool contacted = false;
                 foreach (var closure in exits)
                 {
                     Vector3 end = closure.bounds.center - Vector3.up * closure.bounds.extents.y;
-                    bool i380 = edge == 2 && end.x > -270f && end.x < -195f;
+                    bool i380 = edge.Side == 2 && end.x > -270f && end.x < -120f;
                     Quaternion heading = Quaternion.LookRotation(outward);
                     if (!area.TryLanding(end - outward * 15f, heading, car, out var ground) ||
                         !area.TryLanding(end - outward * 5f, heading, car, out var approach) ||
@@ -224,12 +224,12 @@ namespace AlliantTower
                     }
                     car.throttle = 0;
                     if (!inside || !contact.Hit || contact.Speed < 10f) continue;
-                    Check(true, $"drive {EdgeNames[edge]} {(i380 ? "I-380 " : "")}contact with {contact.Hit.name} at {contact.Speed:F1} m/s");
+                    Check(true, $"drive {Name(edge)} {(i380 ? "I-380 " : "")}contact with {contact.Hit.name} at {contact.Speed:F1} m/s");
                     interstate |= i380;
                     contacted = true;
                     break;
                 }
-                if (!contacted) Check(false, $"drive {EdgeNames[edge]} physical contact while staying inside");
+                if (!contacted) Check(false, $"drive {Name(edge)} physical contact while staying inside");
             }
             Check(interstate, "I-380 exit contact at speed");
         }
@@ -272,8 +272,9 @@ namespace AlliantTower
 
         IEnumerator Watchdog()
         {
-            yield return new WaitForSecondsRealtime(100f);
-            Check(false, "verification exceeded 100 seconds");
+            float limit = 100f + 15f * Mathf.Max(0, PlayableArea.Region.Edges.Length - 4);
+            yield return new WaitForSecondsRealtime(limit);
+            Check(false, $"verification exceeded {limit:F0} seconds");
             Finish();
         }
 

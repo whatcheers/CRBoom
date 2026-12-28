@@ -87,8 +87,8 @@ namespace CedarRally
             lastTravel[sender] = Time.unscaledTime;
             float yaw = target.y;
             target.y = 0;
-            bool ok = SessionManager.AllowTravel && Mathf.Abs(yaw) <= 360 && Mathf.Abs(target.x) <= 3000 &&
-                Mathf.Abs(target.z) <= 3000 && PlayableArea.Contains(target) && p.TryTeleportTo(target, yaw, true);
+            bool ok = SessionManager.AllowTravel && Mathf.Abs(yaw) <= 360 && float.IsFinite(target.x) && float.IsFinite(target.z) &&
+                Mathf.Abs(target.x) <= 20000 && Mathf.Abs(target.z) <= 20000 && PlayableArea.Contains(target) && p.TryTeleportTo(target, yaw, true);
             var answer = ok ? p.Flying ? p.FlightPosition : new Vector3(0, yaw, 0) : new Vector3(0, float.NaN, 0);
             using var writer = new FastBufferWriter(16, Allocator.Temp);
             writer.WriteValueSafe(answer);
