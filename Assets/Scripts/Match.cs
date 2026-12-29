@@ -119,6 +119,27 @@ namespace CedarRally
             if (CanStart) current.StartRound();
         }
 
+        /// <summary>Restarts the round immediately (host or solo).</summary>
+        public static void Restart()
+        {
+            if (current && !current.replica) current.StartRound();
+        }
+
+        /// <summary>Ends an active solo match and returns cleanly to Free Play.</summary>
+        public static void Leave()
+        {
+            if (!current || current.replica || current.net) return;
+            current.on = false;
+            current.over = false;
+            NewBest = false;
+            current.kills.Clear();
+            current.blasts.Clear();
+            current.lastHit.Clear();
+            if (Rival.Body) Destroy(Rival.Body.gameObject);
+            var me = Player.Instance;
+            if (me) current.people[me.PlayerId] = Fresh(me.PlayerId);
+        }
+
         void StartRound()
         {
             PracticeBot.Clear();

@@ -10,7 +10,7 @@ namespace CedarRally
     public sealed class NetworkWeapons : MonoBehaviour
     {
         readonly string Channel = SessionManager.Channel("cr.combat");
-        enum Op : byte { Rocket, Charge, Detonate, Aim, Fire, Reload, Gun, Blast, Summit, Shell, Remove }
+        enum Op : byte { Rocket, Charge, Detonate, Aim, Fire, Reload, Gun, Blast, Summit, Shell, Remove, RingEars }
         [StructLayout(LayoutKind.Sequential)]
         struct Packet : INetworkSerializeByMemcpy
         {
@@ -147,6 +147,11 @@ namespace CedarRally
             live.Send(new Packet { action = reload ? Op.Reload : Op.Fire, at = gun.Angles });
             return true;
         }
+        internal static void RingEars(ulong owner)
+        {
+            if (live && live.net.IsServer && live.net.ConnectedClients.ContainsKey(owner))
+                live.Send(new Packet { action = Op.RingEars }, owner);
+        }
         internal static void Blast(Vector3 point, float radius, bool summit = false, Player jumper = null, float push = 0)
         {
             if (!live || !live.net.IsServer) return;
@@ -269,6 +274,7 @@ namespace CedarRally
                         gun.Sync(p.at, p.value);
                     }
                     break;
+                case Op.RingEars: GameAudio.RingEars(); break;
                 case Op.Summit: Record(p.action, 0, p.at); SummitBlast.Detonate(p.at); break;
                 case Op.Blast:
                     Record(p.action, 0, p.at);

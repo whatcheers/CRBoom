@@ -14,7 +14,24 @@ namespace AlliantTower
     {
         public static GameHUD Instance { get; private set; }
         public static bool HudVisible { get; set; } = true;
-        public static bool UseMph { get; set; } = true;
+        const string UseMphPref = "CRBoom_UseMph";
+        static bool useMph = true, useMphLoaded;
+        public static bool UseMph
+        {
+            get
+            {
+                if (!useMphLoaded) { useMph = PlayerPrefs.GetInt(UseMphPref, 1) != 0; useMphLoaded = true; }
+                return useMph;
+            }
+            set
+            {
+                useMphLoaded = true;
+                if (useMph == value) return;
+                useMph = value;
+                PlayerPrefs.SetInt(UseMphPref, value ? 1 : 0);
+                PlayerPrefs.Save();
+            }
+        }
         public static bool MapOpen { get; set; }
         public static bool HelpOpen { get; set; }
         public static bool BlocksGameplay => MapOpen || DevWheel.Open || MatchOverview.Active || Campaign.Watching;
@@ -111,7 +128,7 @@ namespace AlliantTower
 
         void Update()
         {
-            if (Input.GetKeyDown(KeyCode.F9) && !DevWheel.Open) HudVisible = !HudVisible;
+            if (Input.GetKeyDown(KeyCode.F9) && !DevWheel.Open && !GameMenu.OnTitle) HudVisible = !HudVisible;
             if (Input.GetKeyDown(KeyCode.H) && !GameMenu.Open && !DevWheel.Open) HelpOpen = !HelpOpen;
             if (Input.GetKeyDown(KeyCode.M) && !GameMenu.Open && !DevWheel.Open)
             {
@@ -475,7 +492,7 @@ namespace AlliantTower
         static readonly (string key, string what)[] Controls =
         {
             ("Shift", "Boost"), ("W + Space", "Climb a wall"), ("T", "Go limp in the air"), ("Hold Space", "Grab on while tumbling"),
-            ("1  2  3", "Rockets, charges, holster"), ("Left click", "Fire, plant"), ("Right click", "Zoom"), ("F", "Set off charges"),
+            ("1  2  3", "Rockets, charges, holster"), ("Left click", "Fire, plant"), ("Right click", "Zoom"), ("Scroll", "Zoom / First person"), ("F", "Set off charges"),
             ("E", "Get in, get out"), ("Space", "Brake"), ("Shift", "Handbrake"), ("C  Q  V  B", "Views from the car"),
             ("Enter", "Start a match"), ("M", "Map"), ("G", "Practice bot"), ("Tab", "Fly"), (".", "Next song"), ("F6", "Time of day"), ("F9", "Hide all this"), ("F7", "Skip to an act"),
         };

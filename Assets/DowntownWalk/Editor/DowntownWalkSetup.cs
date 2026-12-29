@@ -57,7 +57,16 @@ public class DowntownWalkImport : AssetPostprocessor
             ti.wrapMode = TextureWrapMode.Clamp;
             ti.textureCompression = TextureImporterCompression.Uncompressed;
         }
-        if (n.StartsWith("Detail_")) { ti.wrapMode = TextureWrapMode.Repeat; ti.anisoLevel = 8; }
+        if (n.StartsWith("Detail_"))
+        {
+            ti.wrapMode = TextureWrapMode.Repeat;
+            ti.anisoLevel = 8;
+            if (n.EndsWith("_Normal"))
+            {
+                ti.textureType = TextureImporterType.NormalMap;
+                ti.sRGBTexture = false;
+            }
+        }
         if (n.StartsWith("Ground_")) { ti.wrapMode = TextureWrapMode.Repeat; ti.anisoLevel = 8; }
         if (n.StartsWith("Facade_") && !n.EndsWith("_MetallicSmoothness"))
         {
@@ -87,9 +96,9 @@ public static class DowntownWalkSetup
 {
     [System.Serializable] class Spec
     {
-        public string name, albedo, msmap, detail, emission;
+        public string name, albedo, msmap, detail, detail_bump, emission;
         public bool detail_mask;
-        public float metallic, smoothness, emission_strength;
+        public float metallic, smoothness, emission_strength, detail_bump_scale;
     }
     [System.Serializable] class SpecList { public Spec[] materials; }
 
@@ -175,7 +184,7 @@ public static class DowntownWalkSetup
         if (m == null) { m = new Material(sh); AssetDatabase.CreateAsset(m, path); }
         else m.shader = sh;
 
-        var albedo = Tex(dir, s.albedo); var ms = Tex(dir, s.msmap); var det = Tex(dir, s.detail); var em = Tex(dir, s.emission);
+        var albedo = Tex(dir, s.albedo); var ms = Tex(dir, s.msmap); var det = Tex(dir, s.detail); var detN = Tex(dir, s.detail_bump); var em = Tex(dir, s.emission);
         if (sh.name == "DowntownWalk/Facade URP")
         {
             m.SetTexture("_BaseMap", albedo);
@@ -185,6 +194,8 @@ public static class DowntownWalkSetup
             m.SetFloat("_Smoothness", s.smoothness);
             m.SetTexture("_DetailAlbedoMap", det);
             m.SetFloat("_DetailStrength", s.detail_mask ? 1f : 0f);
+            m.SetTexture("_DetailBumpMap", detN);
+            m.SetFloat("_DetailBumpScale", detN != null ? (s.detail_bump_scale > 0f ? s.detail_bump_scale : 0.65f) : 0f);
         }
         else if (pipe == "urp")
         {

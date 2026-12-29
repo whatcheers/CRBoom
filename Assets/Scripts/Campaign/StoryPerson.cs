@@ -14,7 +14,7 @@ namespace CedarRally
         void OnEnable() => All.Add(this);
         void OnDisable() => All.Remove(this);
 
-        public enum Pose { Stand, Hold, HoldDoor, Point, Sit, Lie, Drive, Wave }
+        public enum Pose { Stand, Hold, HoldDoor, Point, Sit, Lie, Drive, Wave, WindUp, Slam }
 
         const float Pace = 1.5f, TurnSpeed = 260, Stride = 1.35f, Ease = 7;       // m/s; degrees a second; m of two steps; 1/s
         const float LookUp = 25, LookAside = 65, SeatDrop = .46f;                  // degrees; m the hips sink on a seat
@@ -33,7 +33,7 @@ namespace CedarRally
         Vector3 baseHeadScale, lastWorldPos, lastWorldVel;
         float lastYaw;
         bool headScaled;
-        float[] blend = new float[8];
+        float[] blend = new float[System.Enum.GetValues(typeof(Pose)).Length];
         float? face;
         bool stepped;
 
@@ -156,7 +156,8 @@ namespace CedarRally
             hips.position += transform.up * (-.02f - .03f * effort * Mathf.Abs(Mathf.Sin(beat)) - SeatDrop * sit * transform.localScale.y) + transform.right * (.02f * Mathf.Sin(t * 1.1f) * still);
             Rotate(hips, 0, 7 * step, 2 * Mathf.Sin(t * 1.1f) * still);
             float nod = Mathf.Sin(t * 5.3f) * Mathf.Sin(t * 1.9f);
-            Rotate(spine, 1.5f * Mathf.Sin(t * 1.6f) * idle + 3 * talk * nod, -14 * step + 4 * talk * Mathf.Sin(t * 1.3f), 0);
+            float windUp = blend[(int)Pose.WindUp], slam = blend[(int)Pose.Slam];
+            Rotate(spine, 1.5f * Mathf.Sin(t * 1.6f) * idle + 3 * talk * nod - 12f * windUp + 26f * slam, -14 * step + 4 * talk * Mathf.Sin(t * 1.3f), 0);
 
             // Eyes
             Vector2 aim = Vector2.zero;
@@ -211,10 +212,11 @@ namespace CedarRally
                 // Down at the sides, then what the pose and the talk make of them
                 float hold = Mathf.Max(blend[(int)Pose.Hold], i == 1 ? blend[(int)Pose.HoldDoor] * .2f : 0);
                 float reach = i == 1 ? blend[(int)Pose.Point] : 0, door = i == 0 ? blend[(int)Pose.HoldDoor] : 0, drive = blend[(int)Pose.Drive], wave = i == 1 ? blend[(int)Pose.Wave] : 0;
-                float beatHand = talk * (1 - Mathf.Max(hold, reach, door, drive, wave)) * (1 - lie) * (.55f + .45f * Mathf.Sin(t * 2.3f + i * 1.9f));
-                Rotate(arm[i], 0, 0, side * (12 + 5 * beatHand + 8 * door - 90));
-                Rotate(arm[i], swing + 6 - 14 * beatHand - 24 * hold - 82 * reach - 74 * door - 58 * drive - 150 * wave - 14 * sit * (1 - drive), 0, 0);
-                Rotate(elbow[i], -14 - 62 * beatHand - 66 * hold - 4 * reach - 6 * door - 34 * drive - 38 * sit * (1 - drive), side * -12 * beatHand, wave * 32 * Mathf.Sin(t * 7));
+                float rWind = i == 1 ? windUp : 0, rSlam = i == 1 ? slam : 0;
+                float beatHand = talk * (1 - Mathf.Max(hold, reach, door, drive, wave, windUp, slam)) * (1 - lie) * (.55f + .45f * Mathf.Sin(t * 2.3f + i * 1.9f));
+                Rotate(arm[i], 0, 0, side * (12 + 5 * beatHand + 8 * door + 14 * rWind - 90));
+                Rotate(arm[i], swing + 6 - 14 * beatHand - 24 * hold - 82 * reach - 74 * door - 58 * drive - 150 * wave - 168 * rWind - 68 * rSlam - 14 * sit * (1 - drive), 0, 0);
+                Rotate(elbow[i], -14 - 62 * beatHand - 66 * hold - 4 * reach - 6 * door - 34 * drive - 22 * rWind - 8 * rSlam - 38 * sit * (1 - drive), side * -12 * beatHand, wave * 32 * Mathf.Sin(t * 7));
                 Rotate(hand[i], -12 * beatHand * Mathf.Sin(t * 4.7f + i), 0, side * 5);
 
                 float leg = Mathf.Repeat(phase + (i == 0 ? 0 : .5f), 1) * Mathf.PI * 2, forward = Mathf.Cos(leg) * effort, bend = Mathf.Max(0, -Mathf.Sin(leg)) * effort;

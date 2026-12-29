@@ -36,6 +36,7 @@ namespace CedarRally
         Transform doorLeaf;
         float doorOpen, doorSwing;                                                // 0 shut to 1 open; degrees about up when open
         Quaternion doorShut;
+        bool mayorAtDoor;
         bool volunteers;
         static bool atPlant;                                                      // he has been to Penford: a new try starts there
 
@@ -73,7 +74,7 @@ namespace CedarRally
                 for (int level = 0; level <= 4; level++) Tube(Bay(-1.1f, .3f + level * 2, z), Bay(1.1f, .3f + level * 2, z));
             for (int level = 1; level <= 3; level++) Bare(Block(root, "Planks", Bay(0, .3f + level * 2, 0), along, new(2.3f, .08f, 3.3f), plank));
             // The second lift, up to the roof: tubes on the street side only, so nothing is in his way up the wall
-            foreach (float z in new[] { -1.56f, 0, 1.56f }) Tube(Bay(1.06f, 9.4f, z), Bay(1.06f, 17, z));
+            foreach (float z in new[] { -1.56f, 0, 1.56f }) Tube(Bay(1.06f, 9.4f, z), Bay(1.06f, 15.5f, z));
             for (int level = 0; level < 3; level++)
             {
                 float y = 10.7f + level * 2, way = level % 2 == 0 ? 1 : -1;
@@ -82,15 +83,19 @@ namespace CedarRally
                 foreach (float z in new[] { -1.56f, 1.56f }) Tube(Bay(-1.1f, y, z), Bay(1.1f, y, z));
             }
 
-            var door = StoryStage.Prop("OfficeDoor", Places.CityDoor + Quaternion.Euler(0, Places.OutYaw, 0) * Vector3.forward * .12f, Places.OutYaw);
-            doorLeaf = StoryStage.Find(door.transform, "DoorLeaf");
+            doorLeaf = null;
             doorOpen = 0;
-            if (doorLeaf && doorLeaf.TryGetComponent(out MeshRenderer glass))
+            if (!CityHallBuilding.Instance)
             {
-                doorShut = doorLeaf.rotation;
-                // Out towards the street: whichever way takes its free edge there
-                Vector3 free = glass.bounds.center - doorLeaf.position, street = Quaternion.Euler(0, Places.OutYaw, 0) * Vector3.forward;
-                doorSwing = Vector3.Dot(Quaternion.Euler(0, 95, 0) * free, street) > Vector3.Dot(Quaternion.Euler(0, -95, 0) * free, street) ? 95 : -95;
+                var door = StoryStage.Prop("OfficeDoor", Places.CityDoor + Quaternion.Euler(0, Places.OutYaw, 0) * Vector3.forward * .12f, Places.OutYaw);
+                doorLeaf = StoryStage.Find(door.transform, "DoorLeaf");
+                if (doorLeaf && doorLeaf.TryGetComponent(out MeshRenderer glass))
+                {
+                    doorShut = doorLeaf.rotation;
+                    // Out towards the street: whichever way takes its free edge there
+                    Vector3 free = glass.bounds.center - doorLeaf.position, street = Quaternion.Euler(0, Places.OutYaw, 0) * Vector3.forward;
+                    doorSwing = Vector3.Dot(Quaternion.Euler(0, 95, 0) * free, street) > Vector3.Dot(Quaternion.Euler(0, -95, 0) * free, street) ? 95 : -95;
+                }
             }
             for (int i = 0; i < cameras.Length; i++)
             {
@@ -107,20 +112,44 @@ namespace CedarRally
 
         static void Bare(GameObject x) { if (x.TryGetComponent(out Collider c)) Destroy(c); }
 
+        static GameObject BuildRadioProp()
+        {
+            var root = new GameObject("Radio").transform;
+            var body = blockMaterial(new Color(.14f, .15f, .17f));
+            var grille = blockMaterial(new Color(.28f, .30f, .33f));
+            var metal = blockMaterial(new Color(.68f, .71f, .74f));
+            var led = blockMaterial(new Color(.15f, 1f, .35f));
+            led.EnableKeyword("_EMISSION");
+            led.SetColor("_EmissionColor", new Color(.15f, 1f, .35f) * 1.4f);
+            Bare(Block(root, "Body", Vector3.zero, Quaternion.identity, new(.065f, .14f, .036f), body));
+            Bare(Block(root, "Grille", new(0, .02f, .019f), Quaternion.identity, new(.048f, .052f, .006f), grille));
+            Bare(Block(root, "Antenna", new(-.022f, .14f, 0), Quaternion.identity, new(.009f, .14f, .009f), body));
+            Bare(Block(root, "Knob", new(.018f, .08f, 0), Quaternion.identity, new(.016f, .022f, .016f), metal));
+            Bare(Block(root, "LED", new(.018f, .056f, .019f), Quaternion.identity, new(.01f, .01f, .006f), led));
+            return root.gameObject;
+        }
+
         void LeaveCityHall()
         {
             if (cityHall) cityHall.sturdy = cityHall.whole = false;
+            CityHallBuilding.Instance?.HoldCampaignDoor(false);
             freeing = null; thrown = false;
             cityHall = null;
             mayor = null;
             doorLeaf = null;
+            mayorAtDoor = false;
         }
 
         // She holds it, steps out, and it swings shut behind her
         void SwingDoor()
         {
+            bool held = mayor && mission == Mission.Course && mayorAtDoor && (mayor.Now == StoryPerson.Pose.HoldDoor || mayor.Walking);
+            if (CityHallBuilding.Instance)
+            {
+                CityHallBuilding.Instance.HoldCampaignDoor(held);
+                return;
+            }
             if (!doorLeaf) return;
-            bool held = mayor && mission == Mission.Course && (mayor.Now == StoryPerson.Pose.HoldDoor || mayor.Walking);
             doorOpen = Mathf.MoveTowards(doorOpen, held ? 1 : 0, Time.deltaTime * 1.6f);
             doorLeaf.rotation = Quaternion.AngleAxis(doorSwing * Mathf.SmoothStep(0, 1, doorOpen), Vector3.up) * doorShut;
         }
@@ -155,6 +184,7 @@ namespace CedarRally
                 yield return Installing();
                 yield break;
             }
+            mayorAtDoor = true;
             mayor.Now = StoryPerson.Pose.HoldDoor;
             while (you.Dead || Off(mayor.transform.position) > Talk)
             {
@@ -172,12 +202,32 @@ namespace CedarRally
             var outside = Places.MayorAtDoor + Quaternion.Euler(0, Places.OutYaw, 0) * Vector3.forward * 1.6f;
             mayor.WalkTo(outside);
             while (mayor.Walking) yield return null;
+            mayorAtDoor = false;
             mayor.Face(you.Position);
             yield return StoryTalk.Run("mayor_door", 1, 6);
             yield return StoryTalk.Run("mayor_offer", 1, 2);
             Pick();
+            var radio = BuildRadioProp();
+            mayor.Give(radio, new Vector3(-.08f, .02f, .10f), new Vector3(12, 180, 0));
+            mayor.Now = StoryPerson.Pose.Hold;
             yield return StoryTalk.Run("mayor_offer", 3, 3);
+            if (radio)
+            {
+                radio.transform.SetParent(null, true);
+                Vector3 from = radio.transform.position, baseScale = radio.transform.localScale;
+                for (float t = 0; t < .25f; t += Time.deltaTime)
+                {
+                    float u = Mathf.SmoothStep(0, 1, t / .25f);
+                    Vector3 to = you.Position + Vector3.up * 1.25f + you.transform.right * .18f;
+                    radio.transform.position = Vector3.Lerp(from, to, u);
+                    radio.transform.localScale = baseScale * Mathf.Lerp(1f, .45f, u * u);
+                    yield return null;
+                }
+                Destroy(radio);
+            }
+            Pick();
             StoryStage.Sound("earpiece-on");
+            mayor.Now = StoryPerson.Pose.Stand;
             yield return StoryTalk.Run("mayor_offer", 4, 4);
             HasLauncher = true;
             Rockets = FullRockets;
@@ -251,6 +301,7 @@ namespace CedarRally
                 yield return StoryTalk.Run("penford_brief", 3, 3);
                 yield return StoryTalk.Run("penford_brief", 4, 4);
                 yield return StoryTalk.Run("penford_brief", 5, 5);
+                yield return StoryTalk.Run("penford_brief", 6, 6);
                 if (!HasLauncher) { HasLauncher = true; Rockets = FullRockets; }
                 while (penford.All(b => !b || Off(Top(b)) > 120))
                 {

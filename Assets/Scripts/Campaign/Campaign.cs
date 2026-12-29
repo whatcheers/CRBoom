@@ -41,6 +41,16 @@ namespace CedarRally
         }
         /// <summary>The number the mission goes by. The data center has none.</summary>
         public static string Number(Mission m) => m == Mission.DataCenter ? "DATA CENTER" : $"0{(int)m - (m > Mission.DataCenter ? 1 : 0)}";
+        /// <summary>Human-readable stage label for menus.</summary>
+        public static string StageLabel(Mission m) => m switch
+        {
+            Mission.Course => "Opening",
+            Mission.Demolition => "Mission 1",
+            Mission.DataCenter => "Data Center",
+            Mission.Delivery => "Mission 2",
+            Mission.Renewal => "Mission 3",
+            _ => "Mission 4",
+        };
         /// <summary>The data center has power: outside the campaign, from the fall of Penford, and until the story ends.</summary>
         public static bool Powered => !Active || !me.ended && (me.mission > Mission.Demolition || me.mission == Mission.Demolition && me.penfordDown);
         bool penfordDown, ended;

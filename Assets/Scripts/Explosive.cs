@@ -79,12 +79,12 @@ namespace AlliantTower
                 if (player == jumper)
                 {
                     CedarRally.Match.Splash(player, By, center, radius, hurt, exposed.Contains(player), true);
-                    if (player.Dead) player.Blast(center, radius, pushSpeed);
+                    if (player.Dead) player.Blast(center, radius, pushSpeed, By);
                     else rocketOwner.RocketJump(center, radius, pushSpeed);
                 }
                 else if (CedarRally.SessionManager.AllowKnockback && (player == By || CedarRally.Match.SafeLeft(player.PlayerId) <= 0))
                 {
-                    if (CedarRally.Match.Splash(player, By, center, radius, hurt, exposed.Contains(player), From.HasValue)) player.Blast(center, radius, pushSpeed);
+                    if (CedarRally.Match.Splash(player, By, center, radius, hurt, exposed.Contains(player), From.HasValue)) player.Blast(center, radius, pushSpeed, By);
                     else player.Shove(center, radius, pushSpeed);
                 }
             }
@@ -104,7 +104,7 @@ namespace AlliantTower
             CedarRally.FlockCameras.Blast(center, radius, 14);                    // a client only hears of a blast here
             if (DustEmitter.Instance) DustEmitter.Instance.Explosion(center, radius);
             if (CameraShake.Instance) CameraShake.Instance.Shake(.9f, center);
-            if (GameAudio.Instance) GameAudio.Instance.Explosion(center);
+            if (GameAudio.Instance) GameAudio.Instance.Explosion(center, radius);
         }
 
         void ThrowCars(Vector3 center)

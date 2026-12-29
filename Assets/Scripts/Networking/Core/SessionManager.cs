@@ -178,7 +178,13 @@ namespace CedarRally
         {
             EndSession();
             lobby.Leave();
-            if (!Application.isBatchMode) GameMenu.Show(true);
+            if (!changing && !Application.isBatchMode)
+            {
+                bool openMp = !titleAfterDisconnect;
+                titleAfterDisconnect = false;
+                if (GameMenu.OnTitle || !openMp) GameMenu.EnterTitleImmediate(openMp);
+                else GameMenu.Show(true);
+            }
         }
 
         public void Leave()

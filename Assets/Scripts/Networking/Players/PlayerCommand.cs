@@ -91,7 +91,7 @@ namespace CedarRally
                 Holster = Input.GetKeyDown(KeyCode.Alpha3),
                 Rockets = Input.GetKeyDown(KeyCode.Alpha1),
                 Charges = Input.GetKeyDown(KeyCode.Alpha2),
-                Cycle = Input.mouseScrollDelta.y != 0,
+                Cycle = false,
                 Fire = Input.GetMouseButtonDown(0),
                 FireHeld = Input.GetMouseButton(0),
                 Zoom = Input.GetMouseButton(1)

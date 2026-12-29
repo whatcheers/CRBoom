@@ -91,6 +91,7 @@ namespace CedarRally
             var last = arrive.Skip(Mathf.Max(0, arrive.Count - 24)).Where(p => Flat(p - Places.AmbulanceSpot).magnitude > 9).ToList();
             last.Add(Places.AmbulanceSpot);
             ambulance.Go(last, new[] { Places.AmbulanceSpot });
+            StoryTalk.Play("ceremony_wait");
             for (float until = Time.time + 45; !ambulance.There && Time.time < until;) yield return null;
             ambulance.transform.SetPositionAndRotation(Places.Floor(Places.AmbulanceSpot), Quaternion.Euler(0, Places.AmbulanceYaw, 0));
             var medic = StoryPerson.Spawn("Medic", "Medic", Places.Floor(Places.Beside(Places.AmbulanceSpot, Places.AmbulanceYaw, 1.8f)), 200);

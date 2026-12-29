@@ -254,7 +254,7 @@ namespace CedarRally
             eyeHurt = 0;
             armour.Strip(eye.position, 6);
             if (DustEmitter.Instance) DustEmitter.Instance.Explosion(eye.position, 9);
-            if (GameAudio.Instance) GameAudio.Instance.Explosion(eye.position);
+            if (GameAudio.Instance) GameAudio.Instance.Explosion(eye.position, 9);
             if (EyesBroken >= EyesToBreak) { ComeApart(); return; }
             Note($"EYE BROKEN {EyesBroken} OF {EyesToBreak}");
             rig.GetUp();

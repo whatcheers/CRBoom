@@ -175,7 +175,7 @@ namespace CedarRally
                 Vector3 foot = new(box.center.x, b.streetY + 4, box.center.z);
                 b.Hit(foot, Mathf.Clamp(Flat(box.extents).magnitude + 5, 14, 48), 2400, 16);
                 if (DustEmitter.Instance) DustEmitter.Instance.Explosion(box.ClosestPoint(at), 14);
-                if (GameAudio.Instance && d > 0) GameAudio.Instance.Explosion(foot);
+                if (GameAudio.Instance && d > 0) GameAudio.Instance.Explosion(foot, 14);
             }
         }
 

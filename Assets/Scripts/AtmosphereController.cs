@@ -7,7 +7,7 @@ namespace AlliantTower
     /// Real Cedar Rapids (41.98 deg N) lighting & time-of-day atmosphere controller.
     /// Switch presets from the Pause Menu or press F6 to cycle:
     ///   Midday -> Morning -> Golden Hour -> Dusk
-    /// Drives Directional Sun, Fog, Ambient Trilight, Procedural Skybox, and Streetlight NightFactor.
+    /// Drives Directional Sun, Fog, Ambient Trilight, Procedural Skybox, Cloud Dome, and Streetlight NightFactor.
     /// </summary>
     public class AtmosphereController : MonoBehaviour
     {
@@ -15,6 +15,8 @@ namespace AlliantTower
         public static int PresetIndex { get; private set; }
         public static float NightFactor { get; private set; }
         public static string CurrentPresetName => Presets[PresetIndex].Name;
+        public static int PresetCount => Presets.Length;
+        public static string PresetName(int index) => Presets[Mathf.Clamp(index, 0, Presets.Length - 1)].Name;
 
         public struct Preset
         {
@@ -28,6 +30,8 @@ namespace AlliantTower
             public Color SkyTint, GroundTint;
             public float SkyExposure, AtmosphereThickness, SunSize;
             public float NightFactor;
+            public Color CloudLit, CloudShadow;
+            public float CloudCoverage, CloudOpacity;
         }
 
         // Authentic Cedar Rapids summer solar angles (41.98 deg N)
@@ -48,7 +52,10 @@ namespace AlliantTower
                 SkyTint = new Color(0.48f, 0.56f, 0.66f),
                 GroundTint = new Color(0.36f, 0.35f, 0.33f),
                 SkyExposure = 1.15f, AtmosphereThickness = 0.95f, SunSize = 0.04f,
-                NightFactor = 0.0f
+                NightFactor = 0.0f,
+                CloudLit = new Color(1.00f, 0.99f, 0.97f),
+                CloudShadow = new Color(0.66f, 0.74f, 0.84f),
+                CloudCoverage = 0.48f, CloudOpacity = 0.88f
             },
             // 1: Morning (cool crisp sun rising ESE over Quaker Oats & the Cedar River)
             new Preset
@@ -65,7 +72,10 @@ namespace AlliantTower
                 SkyTint = new Color(0.46f, 0.56f, 0.70f),
                 GroundTint = new Color(0.34f, 0.33f, 0.31f),
                 SkyExposure = 1.08f, AtmosphereThickness = 1.15f, SunSize = 0.055f,
-                NightFactor = 0.08f
+                NightFactor = 0.08f,
+                CloudLit = new Color(1.00f, 0.94f, 0.84f),
+                CloudShadow = new Color(0.62f, 0.69f, 0.79f),
+                CloudCoverage = 0.44f, CloudOpacity = 0.84f
             },
             // 2: Golden Hour (dramatic low western Iowa sunset across downtown & Mays Island)
             new Preset
@@ -82,7 +92,10 @@ namespace AlliantTower
                 SkyTint = new Color(0.64f, 0.46f, 0.40f),
                 GroundTint = new Color(0.28f, 0.24f, 0.22f),
                 SkyExposure = 1.05f, AtmosphereThickness = 1.55f, SunSize = 0.07f,
-                NightFactor = 0.55f
+                NightFactor = 0.55f,
+                CloudLit = new Color(1.00f, 0.73f, 0.46f),
+                CloudShadow = new Color(0.46f, 0.39f, 0.50f),
+                CloudCoverage = 0.52f, CloudOpacity = 0.86f
             },
             // 3: Dusk (deep Iowa twilight with warm glowing Cedar Rapids streetlights & traffic signals)
             new Preset
@@ -99,12 +112,17 @@ namespace AlliantTower
                 SkyTint = new Color(0.18f, 0.22f, 0.36f),
                 GroundTint = new Color(0.09f, 0.10f, 0.14f),
                 SkyExposure = 0.58f, AtmosphereThickness = 1.35f, SunSize = 0.05f,
-                NightFactor = 1.0f
+                NightFactor = 1.0f,
+                CloudLit = new Color(0.56f, 0.42f, 0.48f),
+                CloudShadow = new Color(0.18f, 0.21f, 0.33f),
+                CloudCoverage = 0.46f, CloudOpacity = 0.72f
             }
         };
 
         Light sunLight;
         Material runtimeSkybox;
+        Transform cloudDome;
+        Material cloudMat;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Create()
@@ -124,11 +142,13 @@ namespace AlliantTower
         void OnEnable()
         {
             UnityEngine.SceneManagement.SceneManager.sceneLoaded += OnSceneLoaded;
+            Camera.onPreCull += OnPreCullCamera;
         }
 
         void OnDisable()
         {
             UnityEngine.SceneManagement.SceneManager.sceneLoaded -= OnSceneLoaded;
+            Camera.onPreCull -= OnPreCullCamera;
         }
 
         void OnSceneLoaded(UnityEngine.SceneManagement.Scene s, UnityEngine.SceneManagement.LoadSceneMode m)
@@ -142,6 +162,100 @@ namespace AlliantTower
         {
             if (!GameMenu.Open && !GameHUD.BlocksGameplay && Input.GetKeyDown(KeyCode.F6))
                 CyclePreset();
+        }
+
+        void OnPreCullCamera(Camera cam)
+        {
+            if (!cam || !cloudDome) return;
+            if (cam.clearFlags != CameraClearFlags.Skybox || cam.farClipPlane < 20f)
+            {
+                cloudDome.gameObject.SetActive(false);
+                return;
+            }
+            UpdateCloudDome(cam);
+        }
+
+        internal void UpdateCloudDome(Camera cam)
+        {
+            if (!cloudDome) return;
+            if (!cam || cam.farClipPlane < 20f)
+            {
+                cloudDome.gameObject.SetActive(false);
+                return;
+            }
+            if (!cloudDome.gameObject.activeSelf) cloudDome.gameObject.SetActive(true);
+            cloudDome.position = cam.transform.position;
+            float r = Mathf.Clamp(cam.farClipPlane * 0.25f, 40f, 500f);
+            cloudDome.localScale = new Vector3(r, r, r);
+        }
+
+        void EnsureCloudDome()
+        {
+            if (cloudDome && cloudMat) return;
+            var shader = Resources.Load<Shader>("SkyClouds");
+            if (!shader) return;
+            if (!cloudDome)
+            {
+                var existing = transform.Find("Sky Clouds");
+                if (existing) cloudDome = existing;
+                else
+                {
+                    var go = new GameObject("Sky Clouds");
+                    go.transform.SetParent(transform, false);
+                    var mf = go.AddComponent<MeshFilter>();
+                    mf.sharedMesh = BuildHemisphereMesh(24, 12);
+                    var mr = go.AddComponent<MeshRenderer>();
+                    mr.shadowCastingMode = ShadowCastingMode.Off;
+                    mr.receiveShadows = false;
+                    mr.lightProbeUsage = LightProbeUsage.Off;
+                    mr.reflectionProbeUsage = ReflectionProbeUsage.Off;
+                    cloudDome = go.transform;
+                }
+            }
+            if (!cloudMat)
+            {
+                cloudMat = new Material(shader) { name = "Sky Clouds Runtime" };
+                var mr = cloudDome.GetComponent<MeshRenderer>();
+                if (mr) mr.sharedMaterial = cloudMat;
+            }
+        }
+
+        static Mesh BuildHemisphereMesh(int lonSegs, int latSegs)
+        {
+            int cols = lonSegs + 1;
+            int rows = latSegs + 1;
+            var verts = new Vector3[cols * rows];
+            for (int y = 0; y <= latSegs; y++)
+            {
+                float v = y / (float)latSegs;
+                float phi = v * (Mathf.PI * 0.52f) - Mathf.PI * 0.02f; // slight skirt below horizon
+                float sinP = Mathf.Sin(phi), cosP = Mathf.Cos(phi);
+                for (int x = 0; x <= lonSegs; x++)
+                {
+                    float u = x / (float)lonSegs;
+                    float theta = u * Mathf.PI * 2f;
+                    verts[y * cols + x] = new Vector3(cosP * Mathf.Cos(theta), sinP, cosP * Mathf.Sin(theta));
+                }
+            }
+            var tris = new int[lonSegs * latSegs * 6];
+            int t = 0;
+            for (int y = 0; y < latSegs; y++)
+            {
+                for (int x = 0; x < lonSegs; x++)
+                {
+                    int i0 = y * cols + x;
+                    int i1 = i0 + 1;
+                    int i2 = i0 + cols;
+                    int i3 = i2 + 1;
+                    tris[t++] = i0; tris[t++] = i2; tris[t++] = i1;
+                    tris[t++] = i1; tris[t++] = i2; tris[t++] = i3;
+                }
+            }
+            var m = new Mesh { name = "SkyCloudDome" };
+            m.vertices = verts;
+            m.triangles = tris;
+            m.RecalculateBounds();
+            return m;
         }
 
         void FindOrCreateSun()
@@ -171,20 +285,37 @@ namespace AlliantTower
             var p = Presets[PresetIndex];
             if (sunLight)
             {
-                sunLight.intensity = p.SunIntensity * (1-.65f*amount);
-                sunLight.color = Color.Lerp(p.SunColor,p.SunColor*new Color(1,.76f,.54f),amount);
+                sunLight.intensity = p.SunIntensity * (1 - .65f * amount);
+                sunLight.color = Color.Lerp(p.SunColor, p.SunColor * new Color(1, .76f, .54f), amount);
             }
-            RenderSettings.ambientSkyColor = p.AmbientSky * (1-.42f*amount);
-            RenderSettings.ambientEquatorColor = p.AmbientEquator * (1-.34f*amount);
-            RenderSettings.ambientGroundColor = p.AmbientGround * (1-.24f*amount);
-            RenderSettings.fogColor = Color.Lerp(p.FogColor,p.FogColor*new Color(.83f,.68f,.51f),amount);
-            RenderSettings.fogEndDistance = p.FogEnd * (1-.31f*amount);
+            RenderSettings.ambientSkyColor = p.AmbientSky * (1 - .42f * amount);
+            RenderSettings.ambientEquatorColor = p.AmbientEquator * (1 - .34f * amount);
+            RenderSettings.ambientGroundColor = p.AmbientGround * (1 - .24f * amount);
+            RenderSettings.fogColor = Color.Lerp(p.FogColor, p.FogColor * new Color(.83f, .68f, .51f), amount);
+            RenderSettings.fogEndDistance = p.FogEnd * (1 - .31f * amount);
             if (runtimeSkybox)
             {
-                if (runtimeSkybox.HasProperty("_Exposure")) runtimeSkybox.SetFloat("_Exposure",p.SkyExposure*(1-.5f*amount));
-                if (runtimeSkybox.HasProperty("_SkyTint")) runtimeSkybox.SetColor("_SkyTint",Color.Lerp(p.SkyTint,new Color(.62f,.45f,.31f),amount));
+                if (runtimeSkybox.HasProperty("_Exposure")) runtimeSkybox.SetFloat("_Exposure", p.SkyExposure * (1 - .5f * amount));
+                if (runtimeSkybox.HasProperty("_SkyTint")) runtimeSkybox.SetColor("_SkyTint", Color.Lerp(p.SkyTint, new Color(.62f, .45f, .31f), amount));
             }
+            ApplyClouds(p, amount);
         }
+
+        void ApplyClouds(Preset p, float dust)
+        {
+            EnsureCloudDome();
+            if (!cloudMat) return;
+            Vector3 sunDir = -p.SunForward.normalized;
+            Color haze = new Color(.62f, .45f, .31f);
+            cloudMat.SetVector("_SunDir", new Vector4(sunDir.x, sunDir.y, sunDir.z, 0f));
+            cloudMat.SetColor("_CloudLitColor", Color.Lerp(p.CloudLit, p.CloudLit * new Color(1f, .78f, .56f), dust));
+            cloudMat.SetColor("_CloudShadowColor", Color.Lerp(p.CloudShadow, haze * .8f, dust * .65f));
+            cloudMat.SetColor("_SunTint", Color.Lerp(p.SunColor, haze, dust * .4f));
+            cloudMat.SetColor("_HorizonColor", Color.Lerp(p.FogColor, p.FogColor * new Color(.83f, .68f, .51f), dust));
+            cloudMat.SetFloat("_Coverage", Mathf.Clamp01(p.CloudCoverage + dust * .12f));
+            cloudMat.SetFloat("_Opacity", p.CloudOpacity * (1f - .35f * dust));
+        }
+
         void ApplyPreset(int idx)
         {
             if (!sunLight) FindOrCreateSun();
@@ -233,6 +364,7 @@ namespace AlliantTower
             }
 
             if (Dust > 0) SetDust(Dust);
+            else ApplyClouds(p, 0f);
             if (CityLifeManager.Instance) CityLifeManager.Instance.OnLightingChanged(NightFactor);
         }
     }

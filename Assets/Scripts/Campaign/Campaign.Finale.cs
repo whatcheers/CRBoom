@@ -326,7 +326,7 @@ namespace CedarRally
             yield return StoryTalk.Run("mayor_pickup", 2, 2);
             Destroy(tablet);
             mayor.Now = StoryPerson.Pose.Stand;
-            yield return StoryTalk.Run("mayor_pickup", 3, 3);
+            yield return StoryTalk.Run("mayor_pickup", 3, 4);
 
             if (drivable)
             {

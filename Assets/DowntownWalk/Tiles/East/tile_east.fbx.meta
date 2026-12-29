@@ -552,6 +552,11 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Roofs_Shingle_East
+    second: {fileID: 2100000, guid: 4ac470baedfa4bc449857baa52491eb7, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Street_signs_East
     second: {fileID: 2100000, guid: 266e07bbb2e551d4da9d4a393ded4a77, type: 2}
   materials:

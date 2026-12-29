@@ -120,7 +120,7 @@ namespace CedarRally
             Ball(box, Mathf.Clamp((int)(box.size.x * box.size.z / 32), 16, 110));
             if (DustEmitter.Instance) DustEmitter.Instance.Burst(box, 25);
             if (CameraShake.Instance) CameraShake.Instance.Shake(.9f, heart);
-            if (GameAudio.Instance) GameAudio.Instance.Explosion(heart);
+            if (GameAudio.Instance) GameAudio.Instance.Explosion(heart, Mathf.Max(box.extents.x, box.extents.z) + Beyond);
             Strike(heart, Mathf.Max(box.extents.x, box.extents.z) + Beyond);
             StartCoroutine(Shatter(b, heart));
             SummitAftermath.Damage(box, b.streetY, 1);
@@ -132,7 +132,7 @@ namespace CedarRally
             foreach (var p in PlayerRegistry.ConnectedPlayers)
             {
                 if (!p || p.IsLocal && Campaign.Immune || (Match.Middle(p) - at).sqrMagnitude > reach * reach) continue;
-                if (Match.Splash(p, by, at, reach, Hurt, true, false)) p.Blast(at, reach, Push);
+                if (Match.Splash(p, by, at, reach, Hurt, true, false)) p.Blast(at, reach, Push, by);
                 else p.Shove(at, reach, Push);
             }
             foreach (var car in cars)

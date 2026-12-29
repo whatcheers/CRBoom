@@ -12,7 +12,7 @@ namespace CedarRally
         static SessionManager instance;
         const string Rules = "cr.rules";
         GameObject simulation;
-        bool flight = true, travel = true, knockback = true, changing, initialized;
+        bool flight = true, travel = true, knockback = true, changing, initialized, titleAfterDisconnect;
         uint epoch;
         Vector2 scroll;
         public static bool Online => instance && instance.net && instance.net.IsListening;
@@ -86,7 +86,12 @@ namespace CedarRally
                 StartSimulation();
                 Debug.Log($"CRNET restart ready epoch={epoch}");
             }
-            else GameMenu.Show(true);
+            else if (!Application.isBatchMode)
+            {
+                bool openMp = !titleAfterDisconnect;
+                titleAfterDisconnect = false;
+                GameMenu.EnterTitleImmediate(openMp);
+            }
         }
 
         void SendSettings(ulong id = ulong.MaxValue)
@@ -122,6 +127,23 @@ namespace CedarRally
         public void Solo()
         {
             if (!Active) StartCoroutine(LoadSolo());
+        }
+
+        /// <summary>Cleanly exits any active session or reloads a fresh city onto the title screen.</summary>
+        public void ReturnToTitle()
+        {
+            if (Active) { titleAfterDisconnect = true; Leave(); }
+            else if (!changing) StartCoroutine(LoadTitle());
+        }
+
+        IEnumerator LoadTitle()
+        {
+            changing = true;
+            GameMenu.Show(false);
+            yield return SceneManager.LoadSceneAsync(SceneManager.GetActiveScene().buildIndex);
+            yield return null;
+            changing = false;
+            GameMenu.EnterTitleImmediate(false);
         }
 
         IEnumerator LoadSolo()

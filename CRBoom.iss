@@ -5,15 +5,15 @@
 [Setup]
 AppId=CRBoom.Windows
 AppName=CRBoom
-AppVersion=Alpha 1.1
-VersionInfoVersion=1.1.0.0
+AppVersion=Alpha 1.2
+VersionInfoVersion=1.2.0.0
 DefaultDirName={localappdata}\Programs\CRBoom
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 DisableProgramGroupPage=yes
 OutputDir=Release
-OutputBaseFilename=CRBoom-Alpha-1.1-Setup
+OutputBaseFilename=CRBoom-Alpha-1.2-Setup
 UninstallDisplayIcon={app}\CRBoom.exe
 Compression=lzma2/fast
 SolidCompression=yes

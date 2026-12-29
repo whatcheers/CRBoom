@@ -272,7 +272,7 @@ namespace CedarRally
             mayor.Now = StoryPerson.Pose.Hold;
             var scissors = StoryStage.Prop("GiantScissors", mayor.Head, 0, true);
             mayor.Give(scissors, new Vector3(-.12f, -.42f, .14f), Vector3.zero);
-            yield return new WaitForSeconds(1.6f);
+            yield return StoryTalk.Run("ribbon", 1, 1);
             yield return Stow();
 
             // Into his hands, points ahead and the blades one over the other
@@ -307,12 +307,23 @@ namespace CedarRally
             yield return new WaitForSeconds(.5f);
             yield return new WaitForSeconds(2);                                   // nothing at all
 
-            // She leans past him to the button
+            // She leans past him and comically slams the button twice
+            Shot(table.position + along * 2.2f + out_ * 1.35f + Vector3.up * 1.65f, () => table.position + out_ * .2f + Vector3.up * 1.05f, 44);
             mayor.Look(() => table.position + out_ * .19f + Vector3.up * .8f);
-            mayor.Now = StoryPerson.Pose.Point;
-            yield return new WaitForSeconds(.8f);
+            mayor.Now = StoryPerson.Pose.WindUp;
+            yield return new WaitForSeconds(.65f);
+            mayor.Now = StoryPerson.Pose.Slam;
+            yield return new WaitForSeconds(.26f);
             StoryStage.Sound("button-press", table.position + Vector3.up);
-            if (StoryStage.Find(table, "Button_StartAll") is { } button) button.position += Vector3.down * .012f;
+            var button = StoryStage.Find(table, "Button_StartAll");
+            if (button) button.position += Vector3.down * .018f;
+            mayor.Now = StoryPerson.Pose.WindUp;
+            yield return new WaitForSeconds(.18f);
+            mayor.Now = StoryPerson.Pose.Slam;
+            yield return new WaitForSeconds(.16f);
+            StoryStage.Sound("button-press", table.position + Vector3.up);
+            if (button) button.position += Vector3.down * .006f;
+            yield return new WaitForSeconds(.25f);
             scissors.SetActive(false);
             if (body) { body.Hands = null; if (body.TryGetComponent(out PlayerWalk walk)) walk.enabled = true; Destroy(body); }
             body = null;

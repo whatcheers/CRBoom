@@ -118,6 +118,7 @@ namespace CedarRally
         RallyCar[] cars;
         RallyCar near;                                                            // the car E would get into
         Renderer[] looks;
+        bool firstPersonHidden;
         AudioSource knockedOver;
         AudioSource fallScream;
         float splatElapsed, fallScreamRemaining;
@@ -769,13 +770,19 @@ namespace CedarRally
         }
 
         /// <summary>An explosion went off.</summary>
-        public void Blast(Vector3 centre, float radius, float speed)
+        public void Blast(Vector3 centre, float radius, float speed, Player by = null)
         {
             if (Now == State.InCar || Now == State.Splatted) return;
             Vector3 away = Position + Vector3.up * (Now == State.Down ? 0 : 1) - centre;
             float force = 1 - away.magnitude / (radius * BlastReach);
             if (force <= 0) return;
+            bool ownFall = by == this && (Now != State.Down || voluntaryTumble);
             Knock((away.normalized + Vector3.up * .5f).normalized * (speed * Mathf.Lerp(.35f, 1, force)));
+            if (ownFall && Now == State.Down)
+            {
+                if (IsLocal) GameAudio.RingEars();
+                else NetworkWeapons.RingEars(PlayerId);
+            }
         }
 
         static readonly RaycastHit[] struck = new RaycastHit[64];
@@ -818,6 +825,14 @@ namespace CedarRally
 
         void Show(bool on) { foreach (var r in looks) r.enabled = on; }
 
+        internal void SetFirstPerson(bool on)
+        {
+            if (!IsLocal || firstPersonHidden == on || looks == null) return;
+            firstPersonHidden = on;
+            var mode = on ? UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly : UnityEngine.Rendering.ShadowCastingMode.On;
+            foreach (var r in looks) if (r) r.shadowCastingMode = mode;
+        }
+
         // Gives the camera and the controls to whoever should have them now
         void Apply()
         {
@@ -829,8 +844,19 @@ namespace CedarRally
                 if (Flying) { Car.throttle = Car.steer = Car.handbrake = 0; Car.brake = 1; Car.reverse = false; }
             }
             if (!IsLocal) return;
+            bool enteringCar = driving && (!chase.enabled || chase.car != Car);
             chase.car = Car;
             chase.passenger = IsPassenger;
+            if (enteringCar && Car)
+            {
+                bool wantsFp = shoulder && shoulder.WantsFirstPerson;
+                if (IsPassenger)
+                    chase.SetPassengerFirstPerson(wantsFp ? true : (bool?)null);
+                else if (wantsFp)
+                    Car.SetCameraView(RbrControlsConfig.CameraView.Cockpit);
+                else if (Car.CameraViewIndex == (int)RbrControlsConfig.CameraView.Cockpit)
+                    Car.SetCameraView(RbrControlsConfig.CameraView.Chase);
+            }
             chase.enabled = driving;
             shoulder.enabled = !driving && !Flying;
             if (Flying && !fly.enabled) fly.SendMessage("Start");                 // re-read yaw and pitch from where the other camera left it

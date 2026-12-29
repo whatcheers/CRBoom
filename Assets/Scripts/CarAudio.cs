@@ -61,6 +61,7 @@ namespace CedarRally
         float smoothRoll;
         float smoothGrass;
         float limiterAmount;
+        float revLimitHeld;
         float prevBoost;
         float prevShiftPulse;
         float nextBump;
@@ -294,7 +295,7 @@ namespace CedarRally
                 {
                     smoothRpm = Mathf.Max(car.engineRpm, 700f);
                     smoothLoad = car.ThrottleLoad;
-                    smoothSlip = smoothRoll = limiterAmount = limiterClock = 0f;
+                    smoothSlip = smoothRoll = limiterAmount = limiterClock = revLimitHeld = 0f;
                     smoothLooseSurface = car.CurrentSurface == RbrSurfaceType.Tarmac ? 0f : 1f;
                     smoothGrass = car.CurrentSurface == RbrSurfaceType.Grass ? 1f : 0f;
                     prevBoost = car.TurboBoost;
@@ -360,7 +361,10 @@ namespace CedarRally
                 float foGain = Time.timeScale < 0.001f ? 0f : on * EngineVolume * voiceGainScale;
                 float rpm = Mathf.Max(smoothRpm, 500f);
                 float thr = Mathf.Clamp01(smoothLoad);
-                bool sparkCut = car.IsRevLimiting || car.ShiftCutPulse > 0.5f;
+                revLimitHeld = car.IsRevLimiting ? revLimitHeld + dt : 0f;
+                bool topGear = car.GearCount > 0 && car.currentGear >= car.GearCount;
+                bool limiterSpark = car.IsRevLimiting && !topGear && revLimitHeld < 0.30f;
+                bool sparkCut = limiterSpark || car.ShiftCutPulse > 0.5f;
                 int mic = inside ? (car.CameraViewIndex == 3 ? 2 : (car.CameraViewIndex == 1 ? 1 : 0)) : 0;
                 float glide = Mathf.Clamp(dt * 1.5f, 0.015f, 0.06f);
                 foVoice.SetState(rpm, thr, sparkCut, car.occupied, glide, mic, 0.88f, foGain);

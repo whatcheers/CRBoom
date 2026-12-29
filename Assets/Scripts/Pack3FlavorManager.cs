@@ -273,6 +273,7 @@ namespace AlliantTower
                 br.ReadByte(); br.ReadByte();
                 if (mid >= Specs.Length || !PlayableArea.Contains(x, z)) continue;
                 if (mid == 17 && (x - 169.15f) * (x - 169.15f) + (z - 59.21f) * (z - 59.21f) < 4f) continue; // median island picnic table
+                if (mid == 9 && (x - 2146.17f) * (x - 2146.17f) + (z + 2396.02f) * (z + 2396.02f) < 16f) continue; // stray riverbank trailer on Sac & Fox trail
                 float fx = x - FiveSeasonsTree.Position.x, fz = z - FiveSeasonsTree.Position.z;
                 if (fx * fx + fz * fz < 144f) continue;
 

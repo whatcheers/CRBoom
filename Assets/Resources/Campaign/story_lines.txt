@@ -18,7 +18,7 @@ mayor_door|say|The Mayor|He promised once we upgrade the cameras to AI, the mone
 mayor_offer|say|The Mayor|Anyway, they gave us five AI chips. You get fifty dollars apiece to put them in the cameras on City Hall.
 mayor_offer|say|The Mayor|Flock says we get a cut of every criminal the cameras catch.
 # after say 2: she counts five chips into your hand, then gives you a radio earpiece.
-mayor_offer|say|The Mayor|That’s so I can get ahold of you. It’s got AI in it, too.
+mayor_offer|say|The Mayor|Take this radio, it has AI in it.
 # after say 3: you put it in and look up at the roof.
 mayor_offer|say|The Mayor|Oh, here. Take this rocket launcher. I found it.
 # after say 4: she is already walking away.
@@ -39,11 +39,12 @@ cams_done|say|Camera 01|Please return to the Mayor to collect your $250.
 
 # ---- penford_brief (back at City Hall)
 # The Mayor counts out five fifties. She hands you a box of C4 with the last one.
-penford_brief|say|The Mayor|That’s your two hundred and fifty. The C4’s for the next job.
+penford_brief|say|The Mayor|That’s your two hundred and fifty. Here, take this C4 — I don’t really want it anymore. You’ll need it for the next job.
 penford_brief|say|The Mayor|You know Penford? That place is old and it’s dangerous.
 penford_brief|say|The Mayor|In 1919 the starch dust blew the whole place up.
 penford_brief|say|The Mayor|They rebuilt it, and it’s still full of starch.
 penford_brief|say|The Mayor|I’d rather we pick the day.
+penford_brief|say|The Mayor|Don’t worry, no one is inside — they’re all at a free Kernels game they conveniently received tickets to.
 penford_brief|aim|The Mayor|Drive to Penford. Any car will do. Bring down the plant.
 penford_brief|aim|The Mayor|Find six starch tanks and tag them with C4, or level the plant piece by piece.
 
@@ -61,7 +62,7 @@ penford_down|aim|Camera 01|Return to the Mayor at the front steps of City Hall.
 c5_chip|say|The Mayor|Actually, that’s where our new data center’s going. Thanks for that.
 c5_chip|say|The Mayor|I did have an extra AI chip. Do you want it?
 # after say 2: you hold out your hand. She slots the chip into your remote. Tiny letters on one edge spell OTTO.
-c5_chip|say|The Mayor|There. Now it’s C5. It recognizes you.
+c5_chip|say|The Mayor|Put this chip in your C4... there... now it’s C5. It recognizes you.
 c5_chip|say|The Mayor|Your own blast won’t hurt you. It’ll still throw you just as far.
 c5_chip|say|The Mayor|Put it down, stand on it, set it off. Put it down behind you and it throws you forward.
 c5_chip|aim|The Mayor|Try a vertical C5 jump. Land back on the same mark beside the Mayor.
@@ -76,7 +77,7 @@ c5_landed|say|The Mayor|C5 is the fastest way across town. It’s revolutionary.
 rally_crash|say|The Mayor|We just had that tuckpointed.
 rally_crash|say|The Mayor|That’s Otto’s self-driving AI rally car. I call it a nuisance.
 # after say 2: she opens the driver's door for you.
-rally_crash|say|The Mayor|Would you drive it over to Quaker Oats?
+rally_crash|say|The Mayor|Will you drive it over to the cereal factory? I don’t even want to look at it.
 rally_crash|say|The Mayor|If it ever gets stuck, put C5 under it.
 rally_crash|aim|The Mayor|Drive the rally car to Quaker.
 
@@ -119,17 +120,20 @@ meet_otto|aim|Otto|Follow Otto to Greene Square. Break the Flock cameras before 
 # ---- ceremony_before (Greene Square)
 # Otto sets up his museum sign beside the empty church. He steps back to make sure it's straight.
 # With the delivery in place, he puts C4 on the church. You back away and motion for him to join you.
-ceremony_before|say|Otto|Oh, I’m fine. Mine knows me.
+ceremony_before|say|Otto|The Mayor gave me some C5 as well! Check this out!
 
 # ---- ceremony_after
 # The church goes up. Otto lands hard beside you. He tries to get up, thinks better of it and points at the fallen sign.
-ceremony_after|say|Otto|Would you straighten that up?
+ceremony_after|say|Otto|Would you kindly straighten up that sign?
+
+# ---- ceremony_wait (while the ambulance pulls in)
+ceremony_wait|say|Otto|I don’t think that was C5. That was unpleasant.
 
 # ---- medic
 # An ambulance pulls in. The medics load Otto. Ahead of them, an entire neighboring building slowly tips across the road, intact.
 medic|say|Medic|We’re going to Mercy. Can you get us through?
-medic|aim|Medic|Clear the road to Mercy with C5.
-medic|aim|Medic|Follow the ambulance to Mercy.
+medic|aim|Medic|Clear the road to the hospital with C5.
+medic|aim|Medic|Follow the ambulance to the hospital.
 # The detour has three blockades. The direct route opens as soon as the building is gone.
 # Either way, the ambulance takes the lead once it's clear.
 
@@ -149,7 +153,8 @@ stretcher|aim|Otto|Fit Otto’s chip. Unlimited rockets. Your own rockets can’
 mayor_pickup|say|The Mayor|Congratulations. You’ve made room for our second data center.
 # after say 1: she opens a browser on her tablet and points to a blank page.
 mayor_pickup|say|The Mayor|It gets its own website. You’ll be able to go to it on the WEB!
-mayor_pickup|say|The Mayor|Get in, or I will meet you up there.
+mayor_pickup|say|The Mayor|The Flock rep told me that they have completed a project at the top of Mt. Trashmore.
+mayor_pickup|say|The Mayor|Get in, or drive yourself there.
 mayor_pickup|aim|The Mayor|Ride with the Mayor, or drive yourself to Mount Trashmore.
 
 # ---- ride_why (Mercy to Mount Trashmore, only if he rides with her; before hill_tour)
@@ -201,6 +206,7 @@ ribbon_leave|aim|The Mayor|Drive the pickup down Mount Trashmore and back to Cit
 
 # ---- ribbon (City Hall front steps; nobody speaks)
 # Either way, the Mayor is already waiting. She hands you an enormous pair of scissors. A red ribbon stretches across a folding table.
+ribbon|say|The Mayor|The Flock rep didn’t come for some reason. You can cut the ribbon. How exciting for you!
 ribbon|aim|The Mayor|Cut the ribbon.
 # You cut it. Nothing happens. She leans past you and pushes the button marked START ALL THREE.
 # On the table, three live feeds light up in turn. Penford. Greene Square. Clarion.

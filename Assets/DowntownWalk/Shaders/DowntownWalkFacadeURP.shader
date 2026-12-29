@@ -13,6 +13,8 @@ Shader "DowntownWalk/Facade URP"
         _Smoothness ("Smoothness", Range(0, 1)) = 0.05
         _DetailAlbedoMap ("Detail albedo x2 (UV1)", 2D) = "grey" {}
         _DetailStrength ("Detail strength", Range(0, 1)) = 1
+        _DetailBumpMap ("Detail normal (UV1)", 2D) = "bump" {}
+        _DetailBumpScale ("Detail bump scale", Range(0, 2)) = 0
         _Cutoff ("Alpha cutoff (unused)", Range(0, 1)) = 0.5
     }
     SubShader
@@ -39,6 +41,7 @@ Shader "DowntownWalk/Facade URP"
             TEXTURE2D(_BaseMap);          SAMPLER(sampler_BaseMap);
             TEXTURE2D(_MetallicGlossMap); SAMPLER(sampler_MetallicGlossMap);
             TEXTURE2D(_DetailAlbedoMap);  SAMPLER(sampler_DetailAlbedoMap);
+            TEXTURE2D(_DetailBumpMap);    SAMPLER(sampler_DetailBumpMap);
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseMap_ST;
@@ -48,6 +51,7 @@ Shader "DowntownWalk/Facade URP"
                 half _Metallic;
                 half _Smoothness;
                 half _DetailStrength;
+                half _DetailBumpScale;
                 half _Cutoff;
             CBUFFER_END
 
@@ -102,7 +106,32 @@ Shader "DowntownWalk/Facade URP"
 
                 InputData d = (InputData)0;
                 d.positionWS = i.positionWS;
-                d.normalWS = normalize(i.normalWS);
+                float3 N = normalize(i.normalWS);
+                half bumpW = base.a * _DetailStrength * _DetailBumpScale;
+                if (bumpW > 0.001)
+                {
+                    // Screen-space cotangent frame (safe after BuildingCutter slices meshes without tangents)
+                    float3 dp1 = ddx(i.positionWS);
+                    float3 dp2 = ddy(i.positionWS);
+                    float2 duv1 = ddx(i.uv1);
+                    float2 duv2 = ddy(i.uv1);
+                    float detUV = duv1.x * duv2.y - duv1.y * duv2.x;
+                    if (abs(detUV) > 1e-8)
+                    {
+                        float3 T = (dp1 * duv2.y - dp2 * duv1.y) / detUV;
+                        float3 B = (dp2 * duv1.x - dp1 * duv2.x) / detUV;
+                        float tLen = length(T);
+                        float bLen = length(B);
+                        if (tLen > 1e-5 && bLen > 1e-5)
+                        {
+                            T /= tLen;
+                            B /= bLen;
+                            half3 nTS = UnpackNormalScale(SAMPLE_TEXTURE2D(_DetailBumpMap, sampler_DetailBumpMap, i.uv1), bumpW);
+                            N = normalize(T * nTS.x + B * nTS.y + N * nTS.z);
+                        }
+                    }
+                }
+                d.normalWS = N;
                 d.viewDirectionWS = SafeNormalize(GetCameraPositionWS() - i.positionWS);
                 d.shadowCoord = TransformWorldToShadowCoord(i.positionWS);
                 d.fogCoord = i.fogCoord;

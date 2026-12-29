@@ -7,14 +7,14 @@ namespace CedarRally
     static class Places
     {
         // City Hall, 101 First Street SE. Measured in downtown-walk/fixes_staging/cambot_draft1/cityhall
-        public static readonly Vector3 CityHallFront = new(-128.8f, .46f, 55.9f), CityDoor = new(-127.78f, .48f, 54.57f), MayorAtDoor = new(-127.4f, .46f, 55.71f), MayorFront = new(-126.17f, .23f, 60.69f),
+        public static readonly Vector3 CityHallFront = new(-128.8f, .46f, 55.9f), CityDoor = new(-129.72f, 1.56f, 55.20f), MayorAtDoor = new(-128.82f, 1.56f, 55.89f), MayorFront = new(-126.17f, .23f, 60.69f),
             C5Mark = new(-124.24f, .19f, 60.15f), CityJeep = new(-132.67f, -.04f, 79.38f), CrashWall = new(-125.64f, .96f, 51.77f);
         public const float AlongYaw = 322.6f, OutYaw = 52.6f, CityJeepYaw = 142.6f;
         public static readonly (Vector3 at, float yaw, Vector3 stand)[] Cameras =
         {
             (new(-126.65f, 2.06f, 53.34f), OutYaw, new(-125.98f, .38f, 53.86f)), (new(-133.76f, 4.76f, 62.62f), OutYaw, new(-132.92f, 3.26f, 63.26f)),
-            (new(-131.75f, 9.9f, 60), OutYaw, new(-130.92f, 8.4f, 60.64f)), (new(-132.15f, 17.4f, 59.7f), OutYaw, new(-133.06f, 15.9f, 59)),
-            (new(-150.25f, 17.4f, 39.36f), 232.6f, new(-149.26f, 15.9f, 40.12f))
+            (new(-131.75f, 9.9f, 60), OutYaw, new(-130.92f, 8.4f, 60.64f)), (new(-132.15f, 16.34f, 59.7f), OutYaw, new(-133.06f, 14.84f, 59)),
+            (new(-150.25f, 16.34f, 39.36f), 232.6f, new(-149.26f, 14.84f, 40.12f))
         };
         // Where the story begins: on the front walk, 20 m from the door she holds
         public static readonly Vector3 CityStart = new(-114.54f, .35f, 40.38f);

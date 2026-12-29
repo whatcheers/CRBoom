@@ -213,17 +213,39 @@ namespace CedarRally
             var land = Resources.LoadAsync<GameObject>("Campaign/south");
             yield return land;
             here = new GameObject("South of the map").AddComponent<ClarionSite>();
-            if (land.asset) here.Add((GameObject)land.asset, Vector3.zero);
+            if (land.asset) here.Add((GameObject)land.asset, Vector3.zero, 0, true);
             yield return null;
             if (town.asset) here.Add((GameObject)town.asset, Places.Clarion, 180);   // Unity reads the file facing back: its signs showed their backs
             Debug.Log($"CAMPAIGN Clarion {here.blocks.Count} buildings, backdrop {(bool)land.asset}");
         }
 
-        void Add(GameObject prefab, Vector3 at, float yaw = 0)
+        void Add(GameObject prefab, Vector3 at, float yaw = 0, bool trimPlayable = false)
         {
             var go = Instantiate(prefab, at, Quaternion.Euler(0, yaw, 0) * prefab.transform.rotation, transform);
             foreach (var f in go.GetComponentsInChildren<MeshFilter>())
             {
+                if (trimPlayable && f.name.StartsWith("Trees") && f.sharedMesh)
+                {
+                    var m = Instantiate(f.sharedMesh);
+                    var verts = m.vertices;
+                    var world = new Vector3[verts.Length];
+                    for (int i = 0; i < verts.Length; i++) world[i] = f.transform.TransformPoint(verts[i]);
+                    int dropped = 0;
+                    for (int s = 0; s < m.subMeshCount; s++)
+                    {
+                        var tris = m.GetTriangles(s);
+                        var kept = new List<int>(tris.Length);
+                        for (int i = 0; i < tris.Length; i += 3)
+                        {
+                            Vector3 c = (world[tris[i]] + world[tris[i + 1]] + world[tris[i + 2]]) / 3f;
+                            if (AlliantTower.PlayableArea.Contains(c.x, c.z)) { dropped++; continue; }
+                            kept.Add(tris[i]); kept.Add(tris[i + 1]); kept.Add(tris[i + 2]);
+                        }
+                        m.SetTriangles(kept, s);
+                    }
+                    f.sharedMesh = m;
+                    Debug.Log($"CAMPAIGN trimmed {dropped} backdrop tree triangles inside playable tiles from {f.name}");
+                }
                 if (f.name.StartsWith("Building_")) blocks.Add(f.transform);
                 if (f.name.StartsWith("Building_") || f.name == "Ground") f.gameObject.AddComponent<MeshCollider>().sharedMesh = f.sharedMesh;
                 f.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;   // 3 km from anyone

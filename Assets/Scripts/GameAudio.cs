@@ -9,7 +9,7 @@ namespace AlliantTower
     /// Plays every sound in the world. It creates itself, so no scene needs it. Clips come from Resources/Sounds; one that is missing stays silent.
     /// Sounds are quieter, duller and later the farther away they are.
     /// </summary>
-    public class GameAudio : MonoBehaviour
+    public partial class GameAudio : MonoBehaviour
     {
         public static GameAudio Instance { get; private set; }
 
@@ -18,7 +18,7 @@ namespace AlliantTower
         const int SmallestCollapse = 6, LargestCollapse = 300;                    // pieces
         const string VolumeKey = "volume";
 
-        enum Kind { Explosion, Collapse, Rubble, Other }
+        enum Kind { Collapse, Rubble, Other }
 
         class Voice
         {
@@ -32,7 +32,8 @@ namespace AlliantTower
 
         readonly List<Voice> voices = new List<Voice>();
         readonly Dictionary<StructureGraph, (float until, int size)> collapsing = new Dictionary<StructureGraph, (float, int)>();
-        AudioClip explosion, collapse;
+        AudioClip collapse;
+        AudioSource ringing;
         AudioClip[] rubble;
         Transform ears;
         float nextRubble;
@@ -60,7 +61,6 @@ namespace AlliantTower
 
         void Awake()
         {
-            explosion = Clip("explosion");
             collapse = Clip("collapse");
             rubble = Clips("rubble");
             for (int i = 0; i < Voices; i++)
@@ -69,6 +69,28 @@ namespace AlliantTower
                 go.transform.SetParent(transform, false);
                 voices.Add(new Voice { source = Source(go), muffle = go.AddComponent<AudioLowPassFilter>() });
             }
+        }
+
+        internal static void RingEars()
+        {
+            if (!Instance || Volume <= 0) return;
+            if (!Instance.ringing)
+            {
+                const int rate = 24000;
+                var samples = new float[rate * 2];
+                for (int i = 0; i < samples.Length; i++)
+                {
+                    float t = (float)i / rate;
+                    float fade = 1 - t * .5f;
+                    samples[i] = Mathf.SmoothStep(0, 1, t / .06f) * fade * fade * Mathf.Sin(2 * Mathf.PI * 2650 * t);
+                }
+                var source = Instance.ringing = Source(Instance.gameObject);
+                source.spatialBlend = 0;
+                source.volume = .035f;
+                source.clip = AudioClip.Create("Ringing ears", samples.Length, 1, rate, false);
+                source.clip.SetData(samples, 0);
+            }
+            if (!Instance.ringing.isPlaying) Instance.ringing.Play();
         }
 
         /// <summary>A silent sound source placed in the world, set up the way this game needs it.</summary>
@@ -84,11 +106,12 @@ namespace AlliantTower
             return s;
         }
 
-        void OnDestroy() { SceneManager.sceneLoaded -= OnSceneLoaded; }
+        void OnDestroy() { SceneManager.sceneLoaded -= OnSceneLoaded; ResetBlasts(true); }
 
         void OnSceneLoaded(Scene scene, LoadSceneMode mode)
         {
             foreach (var v in voices) { v.source.Stop(); v.fading = false; }
+            ResetBlasts(false);
             collapsing.Clear();
             nextRubble = 0;
             SceneReady();
@@ -105,6 +128,7 @@ namespace AlliantTower
 
         void Update()
         {
+            UpdateBlasts();
             foreach (var v in voices)
             {
                 if (!v.fading) continue;
@@ -113,12 +137,6 @@ namespace AlliantTower
                 v.source.Stop();
                 v.fading = false;
             }
-        }
-
-        public void Explosion(Vector3 at)
-        {
-            MakeRoom(Kind.Explosion, MaxExplosions);
-            Play(Kind.Explosion, explosion, at, Random.Range(.85f, 1f), Random.Range(.9f, 1.08f), 90);
         }
 
         /// <summary>Part of a building lost its support. One sound at a time for each building, unless something much bigger follows.</summary>

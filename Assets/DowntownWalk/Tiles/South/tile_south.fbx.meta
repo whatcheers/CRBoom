@@ -232,6 +232,11 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Roofs_Shingle_South
+    second: {fileID: 2100000, guid: 454bcf2a32efbe34fb4a75f60af63e8f, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Roofs_South
     second: {fileID: 2100000, guid: 2b4765410d97c7140be2180c7c967536, type: 2}
   - first:

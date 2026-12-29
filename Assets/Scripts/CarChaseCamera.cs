@@ -19,27 +19,98 @@ namespace CedarRally
         Vector3 smoothDir;
 
         const float LookSpeed = 2.2f, LookBackAfter = 2.5f, LookBackSpeed = 3;    // degrees a mouse step as on foot; s; m/s the car must do
-        const float Nearest = .5f, Farthest = 4, WheelStep = .88f;                // zoom: shares of the usual distance
+        const float FirstPersonSnap = .42f, Nearest = .50f, Farthest = 4f, WheelStep = .86f, CockpitNearClip = .08f; // zoom: shares of the usual distance
         const float Lowest = 4, Highest = 80, UpMost = 55, Thick = .3f;           // degrees over the car, degrees up into the sky, m
+        /// <summary>True when zoomed into first-person cockpit view.</summary>
+        public bool FirstPerson { get; private set; }
         /// <summary>How far the mouse has turned the view away from the usual one, in degrees: x round the car, y over it.</summary>
         public Vector2 Turned { get; private set; }
         /// <summary>The distance as a share of the usual one.</summary>
         public float Zoom { get; private set; } = 1;
         float zoomTo = 1, lookedAt = -99;
+        RbrControlsConfig.CameraView thirdPersonView = RbrControlsConfig.CameraView.Chase;
+        bool? passengerFirstPerson;
         Vector3 basePos;                                                          // where the camera would be if the mouse had not moved
         bool started;
         static readonly RaycastHit[] behind = new RaycastHit[16];
 
+        internal void SetPassengerFirstPerson(bool? on) => passengerFirstPerson = on;
+
+        RbrControlsConfig.CameraView EffectiveView()
+        {
+            if (!car) return RbrControlsConfig.CameraView.Chase;
+            if (passenger)
+            {
+                bool fp = passengerFirstPerson ?? !car.Story;
+                return fp ? RbrControlsConfig.CameraView.Cockpit : RbrControlsConfig.CameraView.Chase;
+            }
+            return (RbrControlsConfig.CameraView)car.CameraViewIndex;
+        }
+
+        static Vector3 CockpitMount(RallyCar c, bool isPassenger)
+        {
+            if (c.TryGetComponent<AudiE2>(out var audi))
+                return audi.Mount(RbrControlsConfig.CameraView.Cockpit, isPassenger);
+            Vector3 hip = c.DriverHip;
+            if (isPassenger) hip.x = -hip.x;
+            bool impreza = c.parkedCarIndex < 0 && !c.transform.Find("Model/Seat");
+            if (impreza)
+                return new Vector3(hip.x, hip.y + 0.68f, hip.z + 0.34f);
+            float eyeY = hip.y + 0.62f;
+            float roof = c.RoofOverSeat;
+            if (!float.IsPositiveInfinity(roof) && roof > hip.y + 0.72f)
+                eyeY = Mathf.Min(eyeY, roof - 0.14f);
+            return new Vector3(hip.x, eyeY, hip.z + 0.14f);
+        }
+
         /// <summary>Mouse and wheel, or a test in their place.</summary>
         public void LookAround(Vector2 mouse, float wheel)
         {
+            var view = EffectiveView();
             if (mouse != Vector2.zero)
             {
-                float speed = LookSpeed * Mathf.Min(1, Mathf.Lerp(.4f, 1, Zoom));
+                float speed = LookSpeed * (view == RbrControlsConfig.CameraView.Cockpit ? 1f : Mathf.Min(1, Mathf.Lerp(.4f, 1, Zoom)));
                 Turned = new Vector2(Mathf.DeltaAngle(0, Turned.x + mouse.x * speed), Mathf.Clamp(Turned.y - mouse.y * speed, -90, 80));
                 lookedAt = Time.time;
             }
-            if (wheel != 0) zoomTo = Mathf.Clamp(zoomTo * Mathf.Pow(WheelStep, wheel), Nearest, Farthest);
+            if (wheel != 0f && car)
+            {
+                var player = Player.Instance;
+                var pc = player ? player.GetComponent<PlayerCamera>() : null;
+                if (view == RbrControlsConfig.CameraView.Chase || view == RbrControlsConfig.CameraView.Swingman)
+                {
+                    if (wheel > 0f)
+                    {
+                        zoomTo *= Mathf.Pow(WheelStep, wheel);
+                        if (zoomTo < FirstPersonSnap)
+                        {
+                            thirdPersonView = view;
+                            if (passenger) passengerFirstPerson = true;
+                            else car.SetCameraView(RbrControlsConfig.CameraView.Cockpit);
+                            zoomTo = Zoom = 1f;
+                            if (pc) pc.SetFirstPersonMode(true);
+                        }
+                    }
+                    else
+                    {
+                        zoomTo = Mathf.Clamp(zoomTo * Mathf.Pow(WheelStep, wheel), Nearest, Farthest);
+                    }
+                }
+                else if (view == RbrControlsConfig.CameraView.Cockpit)
+                {
+                    if (wheel < 0f)
+                    {
+                        if (passenger) passengerFirstPerson = false;
+                        else car.SetCameraView(thirdPersonView);
+                        zoomTo = Zoom = Nearest;
+                        if (pc) pc.SetFirstPersonMode(false);
+                    }
+                }
+                else
+                {
+                    zoomTo = Mathf.Clamp(zoomTo * Mathf.Pow(WheelStep, wheel), Nearest, 1f);
+                }
+            }
         }
 
         void Update()
@@ -55,16 +126,22 @@ namespace CedarRally
             started = false;
             lookAt = Vector3.zero;
             smoothDir = Vector3.zero;
+            thirdPersonView = RbrControlsConfig.CameraView.Chase;
+            zoomTo = Zoom = 1f;
         }
 
         Camera lens;
-        float originalFov;
+        float originalFov, originalNearClip;
         int previousView = -1;
         bool previousLook;
 
         void OnDisable()
         {
-            if (lens != null) lens.fieldOfView = originalFov;
+            FirstPerson = false;
+            passengerFirstPerson = null;
+            var player = Player.Instance;
+            if (player && player.IsLocal) player.SetFirstPerson(false);
+            if (lens != null) { lens.fieldOfView = originalFov; lens.nearClipPlane = originalNearClip; }
             lens = null;
             previousView = -1;
         }
@@ -78,13 +155,27 @@ namespace CedarRally
 
             var cfg = car.controls;
             var cam = fly.transform;
-            if (lens == null && fly.TryGetComponent(out lens)) originalFov = lens.fieldOfView;
-            if (lens != null) lens.fieldOfView = cfg != null ? cfg.fov : originalFov;
+            if (lens == null)
+            {
+                lens = fly.GetComponentInChildren<Camera>();
+                if (lens != null) { originalFov = lens.fieldOfView; originalNearClip = lens.nearClipPlane; }
+            }
             // Beside another player he looks out of the window; driven by the story he sees the drive
-            var view = passenger ? car.Story ? RbrControlsConfig.CameraView.Chase : RbrControlsConfig.CameraView.Cockpit : (RbrControlsConfig.CameraView)car.CameraViewIndex;
-            bool snap = previousView != car.CameraViewIndex || previousLook != car.IsLookingAside;
+            var view = EffectiveView();
+            int viewKey = (int)view;
+            bool snap = previousView != viewKey || previousLook != car.IsLookingAside;
+            if (snap && view == RbrControlsConfig.CameraView.Cockpit) zoomTo = Zoom = 1f;
             previousLook = car.IsLookingAside;
-            previousView = car.CameraViewIndex;
+            previousView = viewKey;
+            bool fp = !Campaign.Watching && view == RbrControlsConfig.CameraView.Cockpit;
+            FirstPerson = fp;
+            var localPlayer = Player.Instance;
+            if (localPlayer && localPlayer.IsLocal) localPlayer.SetFirstPerson(fp);
+            if (lens != null)
+            {
+                lens.fieldOfView = cfg != null ? cfg.fov : originalFov;
+                lens.nearClipPlane = fp ? Mathf.Min(originalNearClip, CockpitNearClip) : originalNearClip;
+            }
             Zoom = Mathf.Lerp(Zoom, zoomTo, 1 - Mathf.Exp(-12 * dt));
             if (!passenger && Time.time > lookedAt + LookBackAfter && rb.linearVelocity.sqrMagnitude > LookBackSpeed * LookBackSpeed)
                 Turned *= Mathf.Exp(-3 * dt);
@@ -94,13 +185,17 @@ namespace CedarRally
             float hExtra = Mathf.Max(0f, vb.y - 1.40f);
             if (view != RbrControlsConfig.CameraView.Chase && view != RbrControlsConfig.CameraView.Swingman)
             {
-                Vector3 mount = view == RbrControlsConfig.CameraView.Bumper ? new Vector3(0, 0.24f + hExtra * 0.12f, vb.z * 0.5f + 0.175f)
-                    : view == RbrControlsConfig.CameraView.Bonnet ? new Vector3(0, 0.86f + hExtra * 0.45f, vb.z * 0.22f)
-                    : new Vector3(vb.x * (passenger ? 0.18f : -0.18f), 0.94f + hExtra * 0.55f, 0.18f);
-                if (car.TryGetComponent<AudiE2>(out var audi))
+                Vector3 mount;
+                if (view == RbrControlsConfig.CameraView.Cockpit)
+                    mount = CockpitMount(car, passenger);
+                else if (car.TryGetComponent<AudiE2>(out var audi))
                     mount = audi.Mount(view, passenger);
+                else if (view == RbrControlsConfig.CameraView.Bumper)
+                    mount = new Vector3(0, 0.24f + hExtra * 0.12f, vb.z * 0.5f + 0.175f);
+                else
+                    mount = new Vector3(0, 0.86f + hExtra * 0.45f, vb.z * 0.22f);
                 cam.SetPositionAndRotation(t.position + t.rotation * mount, t.rotation * Quaternion.Euler(Mathf.Clamp(3f + Turned.y, -80, 60), yaw + Turned.x, 0f));
-                if (lens) lens.fieldOfView *= Mathf.Clamp(Zoom, .35f, 1);
+                if (lens && view != RbrControlsConfig.CameraView.Cockpit) lens.fieldOfView *= Mathf.Clamp(Zoom, .35f, 1);
                 started = false;
                 return;
             }

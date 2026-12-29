@@ -100,6 +100,7 @@ namespace CedarRally
         public float SteeringRackTorqueNm { get; private set; }
         /// <summary>Current camera view index (0 = chase, 1 = bonnet, 2 = bumper, 3 = cockpit, 4 = swingman).</summary>
         public int CameraViewIndex { get; private set; }
+        internal void SetCameraView(RbrControlsConfig.CameraView view) => CameraViewIndex = (int)view;
         /// <summary>True when look-left or look-right is active.</summary>
         public bool IsLookingAside { get; private set; }
         /// <summary>Look angle: -1 = full left, 0 = forward, 1 = full right.</summary>

@@ -38,3 +38,10 @@ Thumbs.db
 /NativePlugins/FiringOrder/*.exp
 /NativePlugins/FiringOrder/*.lib
 /NativePlugins/FiringOrder/test_presets.exe
+
+# Local-only City Hall council chamber murals (visitor photos; replace/clear before public release)
+/Assets/Resources/CityHall/Materials/mural_*
+/Assets/Resources/CityHall/Materials/tex/mural_*
+
+# Blender save backups
+*.blend1
