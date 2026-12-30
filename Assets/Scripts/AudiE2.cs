@@ -287,6 +287,9 @@ namespace CedarRally
 
         void FixedUpdate()
         {
+#if DEVELOPMENT_BUILD
+            using var callbackTimer = new CityMetrics.CallbackTimer(CityMetrics.Callback.AudiE2);
+#endif
             float target = car.occupied ? 86 + car.throttle*9 + leak*66 : 25;
             coolant = Mathf.MoveTowards(coolant,target,Time.fixedDeltaTime*(.65f+leak*2));
             brakeHeat = Mathf.Clamp01(brakeHeat + (car.brake*Mathf.Abs(car.speedKmh)*.002f-.05f)*Time.fixedDeltaTime);

@@ -242,6 +242,9 @@ namespace AlliantTower
 
         void FixedUpdate()
         {
+#if DEVELOPMENT_BUILD
+            using var callbackTimer = new CityMetrics.CallbackTimer(CityMetrics.Callback.RiverPhysics);
+#endif
             if (!gridReady) return;
             // Rally cars: realistic Cedar River splash + water drag + buoyancy
             for (int i = 0; i < RallyCar.All.Count; i++)

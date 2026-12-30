@@ -309,6 +309,9 @@ namespace CedarRally
 
         void FixedUpdate()
         {
+#if DEVELOPMENT_BUILD
+            using var callbackTimer = new CityMetrics.CallbackTimer(CityMetrics.Callback.PlayerRagdoll);
+#endif
             if (player.Replica) return;
             bool hosted = SessionManager.IsReplica;                               // the host says when he is hit and when he gets up
             if (player.Now == Player.State.OnFoot && !hosted) LookForHits();

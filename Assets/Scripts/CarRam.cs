@@ -43,6 +43,9 @@ namespace CedarRally
 
         void FixedUpdate()
         {
+#if DEVELOPMENT_BUILD
+            using var callbackTimer = new CityMetrics.CallbackTimer(CityMetrics.Callback.CarRam);
+#endif
             if (NetworkVehicle.IsClientReplica) return;
             Vector3 v = body.linearVelocity;
             v.y = 0;

@@ -210,6 +210,9 @@ namespace CedarRally
 
         void FixedUpdate()
         {
+#if DEVELOPMENT_BUILD
+            using var callbackTimer = new CityMetrics.CallbackTimer(CityMetrics.Callback.TallLoad);
+#endif
             float dt = Time.fixedDeltaTime;
             Vector3 v = body.linearVelocity, change = v - was;
             was = v;
@@ -341,6 +344,9 @@ namespace CedarRally
 
         void FixedUpdate()
         {
+#if DEVELOPMENT_BUILD
+            using var callbackTimer = new CityMetrics.CallbackTimer(CityMetrics.Callback.BombJeep);
+#endif
             float dt = Time.fixedDeltaTime;
             Vector3 v = body.linearVelocity;
             side = Mathf.Lerp(side, Mathf.Clamp(Vector3.Dot((v - was) / dt, transform.right), -20, 20), 1 - Mathf.Exp(-dt / .12f));

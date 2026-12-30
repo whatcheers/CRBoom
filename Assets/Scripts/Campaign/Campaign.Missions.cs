@@ -324,6 +324,9 @@ namespace CedarRally
 
         void FixedUpdate()
         {
+#if DEVELOPMENT_BUILD
+            using var callbackTimer = new CityMetrics.CallbackTimer(CityMetrics.Callback.Thrown);
+#endif
             gone += Time.fixedDeltaTime;
             float k = Mathf.Min(1, Part);
             if (k >= 1 || !Campaign.Active || who.Now != Player.State.Down) { Land(); return; }

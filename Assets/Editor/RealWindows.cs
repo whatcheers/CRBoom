@@ -86,7 +86,7 @@ namespace AlliantTower.EditorTools
         }
 
         /// <summary>Builds the game with real windows. They go on a copy, so the saved scene keeps its painted ones.</summary>
-        public static bool Build(string exe, string sourceScene = DowntownSceneBuilder.ScenePath)
+        public static bool Build(string exe, string sourceScene = DowntownSceneBuilder.ScenePath, BuildOptions options = BuildOptions.None)
         {
             var scene = EditorSceneManager.OpenScene(sourceScene);
             Physics.SyncTransforms();
@@ -98,7 +98,7 @@ namespace AlliantTower.EditorTools
             EditorSceneManager.SaveScene(scene, temp, true);
             try
             {
-                var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions { scenes = new[] { temp }, locationPathName = exe, target = BuildTarget.StandaloneWindows64, targetGroup = BuildTargetGroup.Standalone });
+                var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions { scenes = new[] { temp }, locationPathName = exe, target = BuildTarget.StandaloneWindows64, targetGroup = BuildTargetGroup.Standalone, options = options });
                 Debug.Log($"Game build {report.summary.result}: {report.summary.totalErrors} errors, {report.summary.totalSize >> 20} MB, {report.summary.outputPath}");
                 return report.summary.result == UnityEditor.Build.Reporting.BuildResult.Succeeded;
             }

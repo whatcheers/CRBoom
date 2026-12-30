@@ -22,7 +22,11 @@ def xy(lat, lon):
 
 manifest = json.loads((DW / 'data/world_manifest.json').read_text(encoding='utf-8'))
 snapshots = list(dict.fromkeys([manifest['osm_snapshot']] + [a['osm_snapshot'] for a in manifest['areas'] if a.get('osm_snapshot')]))
-nodes, ways, seen, world = {}, [], set(), set()
+NON_STREET_HW = {
+    'motorway', 'motorway_link', 'footway', 'cycleway', 'path', 'service',
+    'steps', 'pedestrian', 'track', 'bridleway', 'corridor', 'proposed', 'construction'
+}
+nodes, ways, seen, world, street_nodes = {}, [], set(), set(), set()
 for snap in snapshots:
     path = DW / snap
     if not path.exists():
@@ -32,10 +36,14 @@ for snap in snapshots:
             nodes.setdefault(e.get('id'), (float(e.get('lat')), float(e.get('lon')))); e.clear()
         elif e.tag == 'way':
             t = {c.get('k'): c.get('v') for c in e.findall('tag')}
-            if t.get('highway') in ('motorway', 'motorway_link') and e.get('id') not in seen:
+            hw = t.get('highway')
+            nds = [n.get('ref') for n in e.findall('nd')]
+            if hw in ('motorway', 'motorway_link') and e.get('id') not in seen:
                 seen.add(e.get('id'))
                 if snap == snapshots[0]: world.add(e.get('id'))
-                ways.append((e.get('id'), t, [n.get('ref') for n in e.findall('nd')]))
+                ways.append((e.get('id'), t, nds))
+            elif hw and hw not in NON_STREET_HW:
+                street_nodes.update(nds)
             e.clear()
 
 areas = [a['bounds'] for a in manifest['areas']]
@@ -65,5 +73,8 @@ for wid, t, ns in chosen:
     pts = [list(xy(*nodes[n])) for n in ns if n in nodes]
     out.append(dict(id=wid, hw=t['highway'], road_ref=t.get('ref',''), oneway=t.get('oneway',''), bridge=t.get('bridge',''),
         layer=t.get('layer',''), lanes=t.get('lanes',''), n0=ns[0], n1=ns[-1], pts=[round(v,2) for p in pts for v in p]))
-OUT.write_text(json.dumps(dict(ways=out)))
-print(len(main), 'mainline', len(chosen)-len(main), 'links', sum(1 for o in out if o['bridge']), 'bridges ->', OUT)
+link_street_nodes = sorted({
+    n for o in out if o['hw'] == 'motorway_link' for n in (o['n0'], o['n1']) if n in street_nodes
+})
+OUT.write_text(json.dumps(dict(ways=out, street_nodes=link_street_nodes)))
+print(len(main), 'mainline', len(chosen)-len(main), 'links', sum(1 for o in out if o['bridge']), 'bridges', len(link_street_nodes), 'street_nodes ->', OUT)

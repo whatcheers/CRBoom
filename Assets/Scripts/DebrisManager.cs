@@ -53,7 +53,12 @@ namespace AlliantTower
         readonly Queue<Piece> retire = new();
         readonly List<(Piece piece, float score)> candidates = new List<(Piece, float)>();
 
-        void Awake() { Instance = this; easyUntil = 0; }
+        void Awake()
+        {
+            Instance = this;
+            easyUntil = 0;
+            gameObject.AddComponent<CityBlockBatch>();
+        }
 
         static float easyUntil;
         /// <summary>Whole blocks are about to come down: for this long fewer pieces move at once, and what is far off comes to rest sooner.</summary>
@@ -62,10 +67,10 @@ namespace AlliantTower
         internal static bool HeavyCollapse => CedarRally.PlantBlast.Going || Time.time < easyUntil;
         // The whole plant at once: 14000 pieces, and many more if every wall broke up again where it landed
         const int PlantStructural = 140, PlantFragments = 80, PlantShatters = 110;
-        const int SmallGroup = 32, PlantGroup = 128, PlantEnough = 24;            // pieces merged into one mesh; how many must lie in a cell before they are
+        const int SmallGroup = 32, MaxGroup = 128;
         const double MergeMilliseconds = 2.5;
         static bool Plant => CedarRally.PlantBlast.Going;
-        static int Enough => Plant ? PlantEnough : HeavyCollapse ? 8 : 2;
+        static int Enough => HeavyCollapse && !Plant ? 8 : 24;
         int plantShatters;
         bool leftovers, plantFell;                                                // it lies there, for as long as this city is loaded
         float nextLeftovers;
@@ -82,6 +87,9 @@ namespace AlliantTower
         // Far from the camera a piece that has all but stopped is put to rest without waiting for PhysX to agree
         void SettleFar(List<Piece> list, float beyond)
         {
+#if DEVELOPMENT_BUILD
+            using var sectionTimer = new CityMetrics.DebrisTimer(CityMetrics.DebrisSection.SettleFar);
+#endif
             var eye = Camera.main;
             if (!eye) return;
             Vector3 from = eye.transform.position;
@@ -207,6 +215,9 @@ namespace AlliantTower
 
         void FixedUpdate()
         {
+#if DEVELOPMENT_BUILD
+            using var callbackTimer = new CityMetrics.CallbackTimer(CityMetrics.Callback.DebrisManager);
+#endif
             if (!HeavyCollapse) AdvanceFlights(Time.fixedDeltaTime, false);
             if (Giant && CedarRally.CamBotLoad.FarSettle > 0)
             {
@@ -279,6 +290,9 @@ namespace AlliantTower
 
         void FreezeResting(List<Piece> list)
         {
+#if DEVELOPMENT_BUILD
+            using var sectionTimer = new CityMetrics.DebrisTimer(CityMetrics.DebrisSection.FreezeResting);
+#endif
             for (int i = list.Count - 1; i >= 0; --i)
             {
                 var p = list[i];
@@ -332,6 +346,7 @@ namespace AlliantTower
 
         void Schedule(Piece p)
         {
+            if (pending.Count == 0 && !HeavyCollapse) nextLeftovers = Time.time + 1;
             var cell = Cell(p);
             if (!pending.TryGetValue(cell, out var bucket))
                 pending.Add(cell, bucket = new HashSet<Piece>());
@@ -355,11 +370,18 @@ namespace AlliantTower
                 skinPending.Remove(p);
                 if (p && p.Resting) p.Skin(true);
             }
-            if (HeavyCollapse ? Time.time >= nextLeftovers : leftovers) QueueLeftovers();
-            if (ready.Count > 0) BatchResting();
-            if (HeavyCollapse)                                                    // thousands come to rest within seconds, and each is a draw call until it is merged
+            // Let small arrivals share a mesh. Flush sparse cells once a second
+            // and immediately after a heavy collapse ends.
+            bool heavy = HeavyCollapse;
+            if ((!heavy && leftovers) || (Time.time >= nextLeftovers && (heavy || pending.Count > 0)))
+                QueueLeftovers();
+            if (heavy)
             {
                 leftovers = true;
+                if (ready.Count > 0) BatchResting();
+            }
+            if (ready.Count > 0)
+            {
                 merging.Restart();
                 while (ready.Count > 0 && merging.Elapsed.TotalMilliseconds < MergeMilliseconds) BatchResting();
             }
@@ -384,11 +406,12 @@ namespace AlliantTower
             queued.Remove(cell);
             if (!pending.TryGetValue(cell, out var bucket)) return;
             group.Clear();
-            int most = HeavyCollapse ? PlantGroup : SmallGroup;
+            // Keep ordinary batches local enough for the existing LOD and frustum tests.
+            int limit = HeavyCollapse ? MaxGroup : SmallGroup;
             foreach (var member in bucket)
             {
                 group.Add(member);
-                if (group.Count == most) break;
+                if (group.Count == limit) break;
             }
             foreach (var member in group) bucket.Remove(member);
             if (bucket.Count == 0) pending.Remove(cell);
@@ -428,8 +451,14 @@ namespace AlliantTower
             var p = resting[i];
             if (batches.TryGetValue(p, out var batch) && batch.members.Length > SmallGroup)
             {
-                batch.mesh.Leave(System.Array.IndexOf(batch.members, p));
+                int part = System.Array.IndexOf(batch.members, p);
+                batch.mesh.Leave(part);
                 batches.Remove(p);
+                if (part >= 0) batch.members[part] = null;
+                // Leave removes triangles in place. Retire the empty renderer
+                // when the last piece wakes, without re-enabling old members.
+                if (System.Array.TrueForAll(batch.members, member => member is null))
+                    Destroy(batch.mesh.gameObject);
             }
             else if (batch.members != null)
             {
@@ -476,6 +505,9 @@ namespace AlliantTower
 
         void CheckSupports(int budget)
         {
+#if DEVELOPMENT_BUILD
+            using var sectionTimer = new CityMetrics.DebrisTimer(CityMetrics.DebrisSection.CheckSupports);
+#endif
             int checks = Mathf.Min(resting.Count, budget);
             if (checks == 0) return;
             var eye = Camera.main;
@@ -501,9 +533,10 @@ namespace AlliantTower
                 // Summit chunks can rest at any angle. Other settled chunks recheck their
                 // own support after a supporting body is removed or blasted loose.
                 if (HasSupportBelow(p) && (p.SummitDebris || Touches(p))) continue;
+                // A failed check only establishes that this piece lost support.
+                // Let the sweep check neighbours individually to avoid waking stable piles.
                 p.Thaw();
                 if (distantPlant) plantWakes++;
-                else if (!p.SummitDebris) ThawAround(p.Box.bounds);
             }
         }
 
@@ -517,6 +550,9 @@ namespace AlliantTower
 
         void Trim(List<Piece> list, int max, bool prioritizeSummit = false)
         {
+#if DEVELOPMENT_BUILD
+            using var sectionTimer = new CityMetrics.DebrisTimer(CityMetrics.DebrisSection.Trim);
+#endif
             if (list.Count <= max + (Giant ? CedarRally.CamBotLoad.TrimSlack : 0)) return;
             FreezeResting(list);
             int cap = Mathf.Max(1, max);
@@ -590,6 +626,9 @@ namespace AlliantTower
         // Thousands of flights cost too much to go through several times a frame, so while the plant comes down it is once a drawn frame
         void AdvanceFlights(float dt, bool drawn)
         {
+#if DEVELOPMENT_BUILD
+            using var sectionTimer = new CityMetrics.DebrisTimer(CityMetrics.DebrisSection.AdvanceFlights);
+#endif
             for (int i = flights.Count - 1; i >= 0; --i)
             {
                 Flight f = flights[i];

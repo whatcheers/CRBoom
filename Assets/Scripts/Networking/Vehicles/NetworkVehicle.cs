@@ -293,6 +293,9 @@ namespace CedarRally
 
         void FixedUpdate()
         {
+#if DEVELOPMENT_BUILD
+            using var callbackTimer = new CityMetrics.CallbackTimer(CityMetrics.Callback.NetworkVehicle);
+#endif
             if (!net || !net.IsListening || net.ShutdownInProgress || !net.IsConnectedClient) return;
             tick++;
             foreach (var slot in slots.Values)

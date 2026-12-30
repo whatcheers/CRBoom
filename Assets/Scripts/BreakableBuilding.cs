@@ -43,7 +43,13 @@ namespace AlliantTower
         [SerializeField, HideInInspector] StructureGraph baked;
         bool started;
         public bool Started => started;
-        public bool Collapsed { get; set; }
+        internal CityBlockBatch.Block block;
+        bool collapsed;
+        public bool Collapsed
+        {
+            get => collapsed;
+            set { if (value) block?.Release(); collapsed = value; }
+        }
         /// <summary>The story still needs it: nothing breaks it.</summary>
         [System.NonSerialized] public bool sturdy;
         /// <summary>It is not even cut into pieces, which a car or a blast could then break one by one.</summary>
@@ -56,6 +62,7 @@ namespace AlliantTower
         public void Prepare()
         {
             if (started || Collapsed || whole) return;
+            block?.Release();
             started = true;
             if (baked)
             {
@@ -88,7 +95,7 @@ namespace AlliantTower
 
         bool holdsTurn;
 
-        void OnDisable() { EndTurn(); }                                           // the scene may reload half way
+        void OnDisable() { block?.Release(); EndTurn(); }                         // the scene may reload half way
 
         void EndTurn()
         {

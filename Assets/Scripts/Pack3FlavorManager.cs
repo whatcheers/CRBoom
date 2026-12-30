@@ -490,6 +490,9 @@ namespace AlliantTower
 
         void FixedUpdate()
         {
+#if DEVELOPMENT_BUILD
+            using var callbackTimer = new CityMetrics.CallbackTimer(CityMetrics.Callback.Pack3FlavorManager);
+#endif
             if (SessionManager.IsReplica || !dataLoaded) return;
             for (int c = 0; c < RallyCar.All.Count; c++)
             {

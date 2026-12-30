@@ -441,6 +441,9 @@ namespace CedarRally
 
         void FixedUpdate()
         {
+#if DEVELOPMENT_BUILD
+            using var callbackTimer = new CityMetrics.CallbackTimer(CityMetrics.Callback.CamBotRig);
+#endif
             for (int i = 0; i < limbs.Length; i++)
             {
                 if (!limbs[i].body) continue;

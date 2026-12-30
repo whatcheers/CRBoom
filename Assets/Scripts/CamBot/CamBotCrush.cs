@@ -98,6 +98,9 @@ namespace CedarRally
 
         void FixedUpdate()
         {
+#if DEVELOPMENT_BUILD
+            using var callbackTimer = new CityMetrics.CallbackTimer(CityMetrics.Callback.CamBotCrush);
+#endif
             if (SessionManager.IsReplica) return;
             Vector3 v = rig.Velocity;
             v.y = 0;

@@ -44,7 +44,7 @@ namespace CedarRally
                 var mount = Find(Prop("FlockPole", at, yaw).transform, "CameraMount");
                 if (mount) at = mount.position;
             }
-            var go = Prop("FlockCamera", at, yaw, true);
+            var go = Prop("FlockCamera", at, yaw + 180f, true);
             go.name = name;
             return go.AddComponent<StoryCamera>();
         }
@@ -156,9 +156,9 @@ namespace CedarRally
                 var want = transform.rotation * rest;
                 if (target != null)
                 {
-                    // The model's front is its local back
+                    // FlockCamera's lens faces local +Z
                     Vector3 to = target() - head.position;
-                    if (to.sqrMagnitude > .01f) want = Quaternion.LookRotation(-to, Vector3.up) * rest;
+                    if (to.sqrMagnitude > .01f) want = Quaternion.LookRotation(to, Vector3.up) * rest;
                 }
                 head.rotation = Quaternion.RotateTowards(head.rotation, want, Turning * Time.deltaTime);
             }

@@ -12,8 +12,8 @@ namespace CedarRally
         public const float AlongYaw = 322.6f, OutYaw = 52.6f, CityJeepYaw = 142.6f;
         public static readonly (Vector3 at, float yaw, Vector3 stand)[] Cameras =
         {
-            (new(-126.65f, 2.06f, 53.34f), OutYaw, new(-125.98f, .38f, 53.86f)), (new(-133.76f, 4.76f, 62.62f), OutYaw, new(-132.92f, 3.26f, 63.26f)),
-            (new(-131.75f, 9.9f, 60), OutYaw, new(-130.92f, 8.4f, 60.64f)), (new(-132.15f, 16.34f, 59.7f), OutYaw, new(-133.06f, 14.84f, 59)),
+            (new(-125.69f, 2.11f, 51.87f), OutYaw, new(-124.89f, .38f, 52.48f)), (new(-133.86f, 4.76f, 62.54f), OutYaw, new(-133.26f, 3.26f, 63.00f)),
+            (new(-131.85f, 9.9f, 59.92f), OutYaw, new(-131.25f, 8.4f, 60.38f)), (new(-132.15f, 16.34f, 59.7f), OutYaw, new(-133.06f, 14.84f, 59)),
             (new(-150.25f, 16.34f, 39.36f), 232.6f, new(-149.26f, 14.84f, 40.12f))
         };
         // Where the story begins: on the front walk, 20 m from the door she holds

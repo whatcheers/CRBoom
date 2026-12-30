@@ -703,6 +703,9 @@ namespace AlliantTower
         // =========================================================================
         void FixedUpdate()
         {
+#if DEVELOPMENT_BUILD
+            using var callbackTimer = new CityMetrics.CallbackTimer(CityMetrics.Callback.CityLifeManager);
+#endif
             if (SessionManager.IsReplica) return;
             if (!dataLoaded) return;
             for (int c = 0; c < RallyCar.All.Count; c++)

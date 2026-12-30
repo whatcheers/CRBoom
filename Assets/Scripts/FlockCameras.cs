@@ -355,6 +355,9 @@ namespace CedarRally
         // ---------------------------------------------------------------- knocked down
         void FixedUpdate()
         {
+#if DEVELOPMENT_BUILD
+            using var callbackTimer = new CityMetrics.CallbackTimer(CityMetrics.Callback.FlockCameras);
+#endif
             for (int c = 0; c < RallyCar.All.Count; c++)
             {
                 var car = RallyCar.All[c];

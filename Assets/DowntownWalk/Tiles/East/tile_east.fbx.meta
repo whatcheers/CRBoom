@@ -507,6 +507,286 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Hero_NewBoE_1202_Front
+    second: {fileID: 2100000, guid: dd6ad9ae0bf3a9240ba72e7a327363c0, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoE_1202_Side
+    second: {fileID: 2100000, guid: 9653f15d5d4478642bcdc338d40bf3e3, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoE_2010_Brick
+    second: {fileID: 2100000, guid: 3955952d6ff73ed4cabfa1540fed4dc3, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoE_2010_Facade
+    second: {fileID: 2100000, guid: e722c5d75fd4e77459e3e2035eb40251, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoE_2010_Turret
+    second: {fileID: 2100000, guid: ea13ca7dabbe6a54fac7f0367cd1dd4c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoE_2011_Brick
+    second: {fileID: 2100000, guid: f597c974e727b8a4d9b6b8400f0529ab, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoE_2011_Cream
+    second: {fileID: 2100000, guid: edd47f8e8d7616044bb752dc4de97b0d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoE_2011_End
+    second: {fileID: 2100000, guid: 97a064b9220ca314e89028a6c797f0f7, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoE_2022_Brick
+    second: {fileID: 2100000, guid: 1efd1406734677e44b2a6ec594e84175, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoE_2022_Corner
+    second: {fileID: 2100000, guid: 1ad63fcf56ab89b4b82d88d19f265ce1, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoE_2022_Dark
+    second: {fileID: 2100000, guid: b0a99bdfb2595e2489c56cacdca4a628, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoE_Awning_Burgundy
+    second: {fileID: 2100000, guid: fb725d050cd013e43a1a2a40495ab18f, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoE_BuffBrick
+    second: {fileID: 2100000, guid: bc59fbec596d331428465dd19ba3d661, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoE_Concrete
+    second: {fileID: 2100000, guid: 106efb2149ca45c4598fec009f214d92, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoE_DarkCharcoal
+    second: {fileID: 2100000, guid: e958417588cf5574dbec747d25bb4520, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoE_DepotNW_End
+    second: {fileID: 2100000, guid: 399a4174be6ac9d49a88bb413c7376ab, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoE_DepotNW_Wall
+    second: {fileID: 2100000, guid: dde042526cfe6a549bd592b9bb618120, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoE_Depot_BayA
+    second: {fileID: 2100000, guid: 32ac818437a5a464abc035e78c75abe8, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoE_Depot_BayB
+    second: {fileID: 2100000, guid: 999f36da9545f04478a5783ce7d1b133, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoE_Depot_BayC
+    second: {fileID: 2100000, guid: 18d9c52b6b1f4ee46aa476d9ffce0b51, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoE_Depot_Tower
+    second: {fileID: 2100000, guid: 702882cb1d09257498f8897dbe2cc006, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoE_Geo_Brick
+    second: {fileID: 2100000, guid: 87cbf9230a897b94095657db54525119, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoE_Geo_End
+    second: {fileID: 2100000, guid: c4aedb2c97af4514c9ce96802a9bffb8, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoE_Geo_Long
+    second: {fileID: 2100000, guid: 5ff4bae272f96144a86e7ae22afb1610, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoE_Geo_NW
+    second: {fileID: 2100000, guid: 57184063a297dfe46b02d32c2db560fc, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoE_Market_Brick
+    second: {fileID: 2100000, guid: 255c2cf0c7af4d94bb56e64c1535159f, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoE_Market_Canopy
+    second: {fileID: 2100000, guid: bd6255fbede24024fa440f7696746210, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoE_Market_End
+    second: {fileID: 2100000, guid: 2ba62f0b0e582714f8bf7273207a2e2d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoE_Market_NE
+    second: {fileID: 2100000, guid: d3290b28c0960fa4687a3c498fdc244f, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoE_Market_SW
+    second: {fileID: 2100000, guid: a4657f182c001f84d85c03b80950d361, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoE_Panel_Light
+    second: {fileID: 2100000, guid: ce1e32dec59369546b57b40e1d1a13c4, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoE_Rectory_Wall
+    second: {fileID: 2100000, guid: 1a512d7ead8845e4abfde60675ecee98, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoE_Roof_EPDM
+    second: {fileID: 2100000, guid: 5f89273653c9ff149b27f0418a5186c7, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoE_Roof_Grey
+    second: {fileID: 2100000, guid: e84da5d3b4817054d93aa4beff3d3c54, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoE_Roof_MetalLight
+    second: {fileID: 2100000, guid: 1666bcaba594fd54688888a9f2218536, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoE_Roof_Slate
+    second: {fileID: 2100000, guid: 2ca7d74a59c590f4ea7d3147ea1498c6, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoE_Roof_TPO
+    second: {fileID: 2100000, guid: 0c497e56b67a6254a958fa686b3cfe91, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoE_Roof_Turf
+    second: {fileID: 2100000, guid: d6e6775187facd549afd473af8ab1b83, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoE_Shed_Tan
+    second: {fileID: 2100000, guid: 89e1840104172ae4393ec74c0dc564af, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoE_Silo_White
+    second: {fileID: 2100000, guid: 41505130ea73cbc46866d12781bde0aa, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoE_Solar
+    second: {fileID: 2100000, guid: 97f79e03ec31498498bcd5bda9e230c9, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoE_Spire_Silver
+    second: {fileID: 2100000, guid: f4b1b1d920d9b0c4a8bc54341d655406, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoE_StW_Brick
+    second: {fileID: 2100000, guid: 8292b1c8cbbd54344a8f957eb1ca56bd, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoE_StW_Front
+    second: {fileID: 2100000, guid: 3988115b9ce1c244891fc4e588c347d1, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoE_StW_Hall
+    second: {fileID: 2100000, guid: ddd11deb2fcb0de4f9208da4bf6860c3, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoE_StW_Tower
+    second: {fileID: 2100000, guid: 87f91d128ea80a94d9da1e5c54f6a2dc, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoE_StW_Wall
+    second: {fileID: 2100000, guid: 4d5a099054d1e0345bcb582007830f86, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoE_Stage_Vault
+    second: {fileID: 2100000, guid: 3c28b7e3e73c0c341831e12254dc1dee, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoE_Station_Brick
+    second: {fileID: 2100000, guid: 988e60528c0da6d4ba8a82ca30beb335, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoE_Station_Charcoal
+    second: {fileID: 2100000, guid: be2958fdea12a9f4492575d677431902, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoE_Station_Garage
+    second: {fileID: 2100000, guid: f056c97ae710c244098358c98c68942b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoE_Station_White
+    second: {fileID: 2100000, guid: 9bac8b62d110fb74c97194cc9746fe27, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoE_Stone_Trim
+    second: {fileID: 2100000, guid: deffe8add0d0eda45babc2a01c50317b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoE_Trim_Bronze
+    second: {fileID: 2100000, guid: c9518acfbc91b0c4c8530c443d6466da, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoE_Trim_MetalLight
+    second: {fileID: 2100000, guid: 51efcb9911d77cd4b9721d489811317e, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoE_WarmBrick
+    second: {fileID: 2100000, guid: cf2a5cc627c94d04b88fda1e1c1e4748, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Hero_NewBo_Market_Canopy
     second: {fileID: 2100000, guid: 7cd552a1ef12bac4fb37f4261c3b707e, type: 2}
   - first:

@@ -313,6 +313,9 @@ namespace CedarRally
 
         void FixedUpdate()
         {
+#if DEVELOPMENT_BUILD
+            using var callbackTimer = new CityMetrics.CallbackTimer(CityMetrics.Callback.StoryDrive);
+#endif
             if (released || !car) return;
             car.occupied = true;                                                  // Player empties every car once as it starts
             car.playerControl = false;

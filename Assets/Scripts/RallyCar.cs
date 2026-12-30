@@ -892,6 +892,9 @@ namespace CedarRally
 
         void FixedUpdate()
         {
+#if DEVELOPMENT_BUILD
+            using var callbackTimer = new CityMetrics.CallbackTimer(CityMetrics.Callback.RallyCar);
+#endif
             beforeContact = rb ? rb.linearVelocity : Vector3.zero;
             if (Replica) return;
             if (!initialized) InitializePhysics();

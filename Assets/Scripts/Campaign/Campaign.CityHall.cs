@@ -52,11 +52,25 @@ namespace CedarRally
             var root = new GameObject("City Hall works").transform;
             StoryStage.Keep(root.gameObject);
             var stone = blockMaterial(new Color(.78f, .74f, .66f));
-            foreach (var (at, size, yaw) in Cornice) Block(root, "Cornice", at, Quaternion.Euler(0, yaw, 0), size, stone);
+            bool hasNewHall = CityHallBuilding.Instance != null;
+            foreach (var (at, size, yaw) in Cornice)
+            {
+                var c = Block(root, "Cornice", at, Quaternion.Euler(0, yaw, 0), size, stone);
+                if (hasNewHall && c.TryGetComponent(out MeshRenderer mr)) mr.enabled = false;
+            }
 
             var along = Quaternion.Euler(0, Places.AlongYaw, 0);
-            Material sheet = blockMaterial(new Color(.62f, .71f, .66f)), steel = blockMaterial(new Color(.42f, .44f, .46f)), plank = blockMaterial(new Color(.55f, .42f, .27f)), box = blockMaterial(new Color(.16f, .33f, .42f));
-            Block(root, "Site box", new(-132.82f, 1.71f, 63.21f), along, new(2, 3.1f, 3.3f), box);
+            Material sheet = blockMaterial(new Color(.62f, .71f, .66f)), steel = blockMaterial(new Color(.42f, .44f, .46f)), plank = blockMaterial(new Color(.55f, .42f, .27f)), box = blockMaterial(new Color(.22f, .24f, .26f));
+            Material boxTrim = blockMaterial(new Color(.14f, .15f, .17f));
+            Vector3 siteBoxPos = new(-132.64f, 1.71f, 63.35f);
+            Block(root, "Site box", siteBoxPos, along, new(2, 3.1f, 3.3f), box);
+            // Decorative steel container framing & latch strips on street-facing side (colliders stripped)
+            foreach (float tz in new[] { -1.6f, 0f, 1.6f })
+                Bare(Block(root, "Site box rib", siteBoxPos + along * new Vector3(1.01f, 0f, tz), along, new(.06f, 3.06f, .09f), boxTrim));
+            foreach (float ty in new[] { -1.48f, 1.48f })
+                Bare(Block(root, "Site box rail", siteBoxPos + along * new Vector3(1.01f, ty, 0f), along, new(.06f, .1f, 3.28f), boxTrim));
+            foreach (float tx in new[] { -.97f, .97f })
+                Bare(Block(root, "Site box cap", siteBoxPos + along * new Vector3(tx, 1.52f, 0f), along, new(.08f, .08f, 3.32f), boxTrim));
             Block(root, "Scaffold sheeting", new(-130.85f, 4.28f, 60.63f), along, new(2, 8.24f, 3), sheet);
             Block(root, "Scaffold deck", new(-127.63f, 8.25f, 63.09f), along, new(6.2f, .3f, 3), plank);
             Block(root, "Deck post", new(-124.54f, 4.03f, 63.82f), along, new(.2f, 8.14f, .2f), steel);

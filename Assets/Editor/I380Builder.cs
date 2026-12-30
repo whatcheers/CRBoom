@@ -25,7 +25,7 @@ namespace AlliantTower.EditorTools
         const float Up = .04f, MarkUp = .025f, ChunkLen = 200f, DeckT = .35f, MaxGrade = .06f;
 
         [Serializable] class JWay { public string id, hw, road_ref, oneway, bridge, layer, lanes, n0, n1; public float[] pts; }
-        [Serializable] class JWays { public JWay[] ways; }
+        [Serializable] class JWays { public JWay[] ways; public string[] street_nodes; }
 
         enum M { Asphalt, Deck, Concrete, White, Yellow, Steel, SignGreen, SignWhite, Lamp,
             Girder, GirderDark, Soffit, Pier, Paving, Gravel, LotAsphalt, Barrel, Count }
@@ -51,6 +51,7 @@ namespace AlliantTower.EditorTools
         static Transform root, markers;
         static List<Bounds> foot = new List<Bounds>(); static bool hasTerrain;
         static Material[] mats;
+        static HashSet<string> streetNodes = new HashSet<string>();
         static int statBarrierM, statGuardM, statPiers, statPiersSkipped, statGantries, statLights, statMisses, statSamples;
 
         [MenuItem("Alliant Tower/Build I-380 Dressing")]
@@ -77,7 +78,9 @@ namespace AlliantTower.EditorTools
 
             MakeMaterials();
             FindFootprint();
-            var ways = JsonUtility.FromJson<JWays>(File.ReadAllText(WaysPath)).ways;
+            var jways = JsonUtility.FromJson<JWays>(File.ReadAllText(WaysPath));
+            var ways = jways.ways;
+            streetNodes = new HashSet<string>(jways.street_nodes ?? Array.Empty<string>());
             var chains = MakeChains(ways);
             RestoreOldDecks(scene);
             RestoreOldGround(scene);
@@ -127,7 +130,7 @@ namespace AlliantTower.EditorTools
             var links = ways.Where(w => w.hw != "motorway").ToList();
             var linkStart = links.ToLookup(w => w.n0);
             var linkPred = new HashSet<string>(links.Select(w => w.n1));
-            foreach (var w in links) if (!linkPred.Contains(w.n0) && !used.Contains(w.id)) BuildChain(list, FollowMain(w, linkStart, used), false);
+            foreach (var w in links) if ((!linkPred.Contains(w.n0) || streetNodes.Contains(w.n0)) && !used.Contains(w.id)) BuildChain(list, FollowMain(w, linkStart, used), false);
             foreach (var w in links) if (!used.Contains(w.id)) BuildChain(list, FollowMain(w, linkStart, used), false);    // branches
             return list;
         }
@@ -140,7 +143,9 @@ namespace AlliantTower.EditorTools
             {
                 seq.Add(w);
                 // An off-ramp and the opposite on-ramp can share a node on a cross street.
-                // Do not sweep one mesh round a hairpin at that node.
+                // Stop chaining at any cross-street node so StreetEnd() trims both sides cleanly.
+                if (w.hw != "motorway" && streetNodes.Contains(w.n1))
+                    break;
                 var incoming = w.pts;
                 int n = incoming.Length;
                 var tangent = new Vector2(incoming[n - 2] - incoming[n - 4], incoming[n - 1] - incoming[n - 3]).normalized;

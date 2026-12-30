@@ -286,6 +286,9 @@ namespace CedarRally
 
         void FixedUpdate()
         {
+#if DEVELOPMENT_BUILD
+            using var callbackTimer = new CityMetrics.CallbackTimer(CityMetrics.Callback.CamBotLaser);
+#endif
             if (SessionManager.IsReplica) return;
             if (State != Phase.Off && step++ % 3 == 0)
             {
