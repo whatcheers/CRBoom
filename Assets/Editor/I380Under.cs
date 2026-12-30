@@ -154,7 +154,10 @@ namespace AlliantTower.EditorTools
                     for (int i = 0; i < input.Length; i += 3)
                     {
                         Vector3 a = world[input[i]], b = world[input[i + 1]], c = world[input[i + 2]];
-                        if (UnderI380((a + b + c) / 3, Mathf.Max(a.y, b.y, c.y))) { cut++; continue; }
+                        Vector3 cr = Vector3.Cross(b - a, c - a);
+                        float area = 0.5f * cr.magnitude;
+                        bool isFlat = area > 1e-5f && Mathf.Abs(cr.y / (2f * area)) > 0.7f;
+                        if (UnderI380((a + b + c) / 3f, Mathf.Max(a.y, Mathf.Max(b.y, c.y)), isFlat, area)) { cut++; continue; }
                         output.Add(input[i]); output.Add(input[i + 1]); output.Add(input[i + 2]);
                     }
                     made.SetTriangles(output, s);
@@ -172,7 +175,7 @@ namespace AlliantTower.EditorTools
             return false;
         }
 
-        static bool UnderI380(Vector3 p, float top)
+        static bool UnderI380(Vector3 p, float top, bool isFlat, float area)
         {
             var (cx, cz) = Square(p);
             for (int dx = -1; dx <= 1; dx++)
@@ -180,7 +183,9 @@ namespace AlliantTower.EditorTools
                     if (near.TryGetValue((cx + dx, cz + dz), out var l))
                         foreach (var (c, k) in l)
                         {
-                            if (!NearBridge(c, k) || !c.valid[k] || top < c.raw[k] - 2.2f || top > c.P[k].y + .85f) continue;
+                            bool nearDeck = top >= c.raw[k] - 2.2f && top <= c.P[k].y + .85f;
+                            bool pierBot = isFlat && area <= 2.5f && top < c.raw[k] - 2.2f && top <= 2.5f;
+                            if (!NearBridge(c, k) || !c.valid[k] || (!nearDeck && !pierBot)) continue;
                             var d = p - c.P[k]; d.y = 0;
                             float lat = Vector3.Dot(d, c.R[k]);
                             if (lat > -(c.W[k] / 2 + ShL + 3f) && lat < c.W[k] / 2 + ShR + 3f && Mathf.Abs(Vector3.Dot(d, c.F[k])) <= c.step / 2 + .3f) return true;
@@ -587,6 +592,12 @@ namespace AlliantTower.EditorTools
             }
             if (p.cols.Count < (want == 3 ? 2 : 1)) return null;
             p.score = p.cols.Count * 100 + (walk ? 0 : 20);
+            if (want == 3 && p.cols.Count == 2)
+            {
+                float x0 = Vector3.Dot(p.cols[0].at - centre, e.r);
+                float x1 = Vector3.Dot(p.cols[1].at - centre, e.r);
+                if ((x0 > -0.5f && x1 > -0.5f) || (x0 < 0.5f && x1 < 0.5f)) p.score -= 40f;
+            }
             if (p.cols.Count == want && !walk) p.score = 1000;
             return p;
         }
@@ -620,12 +631,33 @@ namespace AlliantTower.EditorTools
             float width = e.w + ShL + ShR, mid = (ShR - ShL) / 2, half = width / 2 - .35f, capTop = p.capBot + CapH;
             var mb = Region(e.p, M.Pier);
 
-            // hammerhead cap: flat top, ends tapering up from the outer columns
-            float inner = Mathf.Max(.8f, half - .85f);
-            var prof = new[] { new Vector2(-half, capTop), new Vector2(half, capTop), new Vector2(half, capTop - .45f),
-                new Vector2(inner, p.capBot), new Vector2(-inner, p.capBot), new Vector2(-half, capTop - .45f) };
+            // hammerhead cap: flat top, trimmed to actual supporting columns so no cap cantilevers unsupported
+            float capL = -half, capR = half;
+            if (!p.river && p.cols.Count > 0)
+            {
+                Vector3 ctr = e.p + e.r * mid;
+                float minX = float.MaxValue, maxX = float.MinValue;
+                foreach (var (at, _) in p.cols)
+                {
+                    float x = Vector3.Dot(at - ctr, e.r);
+                    if (x < minX) minX = x;
+                    if (x > maxX) maxX = x;
+                }
+                capL = Mathf.Max(-half, minX - 1.4f);
+                capR = Mathf.Min(half, maxX + 1.4f);
+                if (capR - capL < 2.2f)
+                {
+                    float cMid = 0.5f * (capL + capR);
+                    capL = Mathf.Max(-half, cMid - 1.1f);
+                    capR = Mathf.Min(half, cMid + 1.1f);
+                }
+            }
+            float taper = Mathf.Min(0.85f, (capR - capL) * 0.25f);
+            float innerL = capL + taper, innerR = capR - taper;
+            var prof = new[] { new Vector2(capL, capTop), new Vector2(capR, capTop), new Vector2(capR, capTop - .45f),
+                new Vector2(innerR, p.capBot), new Vector2(innerL, p.capBot), new Vector2(capL, capTop - .45f) };
             Vector3 At(Vector2 q, float along) { var v = e.p + e.r * (mid + q.x) + e.f * along; v.y = q.y; return v; }
-            var cen = new Vector2(0, capTop - CapH / 2);
+            var cen = new Vector2(0.5f * (capL + capR), capTop - CapH / 2);
             for (int i = 0; i < prof.Length; i++)
             {
                 Vector2 q0 = prof[i], q1 = prof[(i + 1) % prof.Length], out2 = (q0 + q1) / 2 - cen;

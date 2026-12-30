@@ -791,6 +791,237 @@
    "smoothness": 0.2,
    "emission": "",
    "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_NewBoD_Cherry_Brick",
+   "albedo": "Hero_NewBoD_Cherry_Brick",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.04,
+   "smoothness": 0.22,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_NewBoD_Cherry_Front",
+   "albedo": "Hero_NewBoD_Cherry_Front",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.04,
+   "smoothness": 0.22,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_NewBoD_Cherry_Trim",
+   "albedo": "Hero_NewBoD_Cherry_Trim",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.02,
+   "smoothness": 0.2,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_NewBoD_Cherry_Monitor",
+   "albedo": "Hero_NewBoD_Cherry_Monitor",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.14,
+   "smoothness": 0.42,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_NewBoD_Roof_Cherry",
+   "albedo": "Hero_NewBoD_Roof_Cherry",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.02,
+   "smoothness": 0.16,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_NewBoD_1020_Brick",
+   "albedo": "Hero_NewBoD_1020_Brick",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.04,
+   "smoothness": 0.22,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_NewBoD_1020_Storefront",
+   "albedo": "Hero_NewBoD_1020_Storefront",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.08,
+   "smoothness": 0.34,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_NewBoD_Roof_TPO",
+   "albedo": "Hero_NewBoD_Roof_TPO",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.02,
+   "smoothness": 0.18,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_NewBoD_1006_Dark",
+   "albedo": "Hero_NewBoD_1006_Dark",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.05,
+   "smoothness": 0.26,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_NewBoD_1010_Wall",
+   "albedo": "Hero_NewBoD_1010_Wall",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.03,
+   "smoothness": 0.2,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_NewBoD_1012_Brick",
+   "albedo": "Hero_NewBoD_1012_Brick",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.04,
+   "smoothness": 0.22,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_NewBoD_1000_Wall",
+   "albedo": "Hero_NewBoD_1000_Wall",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.04,
+   "smoothness": 0.22,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_NewBoD_069_Brick",
+   "albedo": "Hero_NewBoD_069_Brick",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.04,
+   "smoothness": 0.22,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_NewBoD_069_Wing",
+   "albedo": "Hero_NewBoD_069_Wing",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.03,
+   "smoothness": 0.2,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_NewBoD_069_Storefront",
+   "albedo": "Hero_NewBoD_069_Storefront",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.08,
+   "smoothness": 0.34,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_NewBoD_Roof_B069",
+   "albedo": "Hero_NewBoD_Roof_B069",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.02,
+   "smoothness": 0.18,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_NewBoD_192_Brick",
+   "albedo": "Hero_NewBoD_192_Brick",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.04,
+   "smoothness": 0.22,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_NewBoD_192_Porch",
+   "albedo": "Hero_NewBoD_192_Porch",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.03,
+   "smoothness": 0.22,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_NewBoD_Roof_Shingle",
+   "albedo": "Hero_NewBoD_Roof_Shingle",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.02,
+   "smoothness": 0.14,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_NewBoD_Roof_Grey",
+   "albedo": "Hero_NewBoD_Roof_Grey",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.02,
+   "smoothness": 0.16,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_NewBoD_Metal_Dark",
+   "albedo": "Hero_NewBoD_Metal_Dark",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.35,
+   "smoothness": 0.45,
+   "emission": "",
+   "emission_strength": 0.0
   }
  ]
 }

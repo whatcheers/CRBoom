@@ -357,6 +357,111 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Hero_NewBoD_069_Brick
+    second: {fileID: 2100000, guid: 76a6bef6b94e98449a276899c016bfb5, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoD_069_Storefront
+    second: {fileID: 2100000, guid: f86750e7252e8574caeb4d6178bd4f82, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoD_069_Wing
+    second: {fileID: 2100000, guid: 07d4bcd2697641d4aa817bf28aa422dc, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoD_1000_Wall
+    second: {fileID: 2100000, guid: 0689b3e88666fa2488630b52c6c2401e, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoD_1006_Dark
+    second: {fileID: 2100000, guid: 8f4246c1d7a25fb43bb872cc5221149d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoD_1010_Wall
+    second: {fileID: 2100000, guid: f069a4646bf38fe4682c407fbcfed4e1, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoD_1012_Brick
+    second: {fileID: 2100000, guid: 155b5a6bb35fe0a43af9911d7ca172be, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoD_1020_Brick
+    second: {fileID: 2100000, guid: 867b627c342dd3d498d00a74b4c9e4f0, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoD_1020_Storefront
+    second: {fileID: 2100000, guid: 7386eafe7d592564198fd41643bb73c7, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoD_192_Brick
+    second: {fileID: 2100000, guid: a0090d7a2b2e1014091df49fa13ef0c9, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoD_192_Porch
+    second: {fileID: 2100000, guid: 46bdc625aaa6dda4db16e6c88f2f3ab4, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoD_Cherry_Brick
+    second: {fileID: 2100000, guid: b3ea2e2c92c94854e89e20ec85879c7d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoD_Cherry_Front
+    second: {fileID: 2100000, guid: b1a884f40512d9842bc5bdbfb1c66928, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoD_Cherry_Monitor
+    second: {fileID: 2100000, guid: 483e819e46b73034dbff43a1c7ae6bf7, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoD_Cherry_Trim
+    second: {fileID: 2100000, guid: 90300a497e4dbe8498aa3e47b5478d11, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoD_Metal_Dark
+    second: {fileID: 2100000, guid: c387910558a67ee49ac6117ee5c4d5ce, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoD_Roof_B069
+    second: {fileID: 2100000, guid: 0f7062a6e4841934cb06533d50698c98, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoD_Roof_Cherry
+    second: {fileID: 2100000, guid: 58f3933aed5d7354aac1fe9904c9cd88, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoD_Roof_Grey
+    second: {fileID: 2100000, guid: 9f248958e94659942a91b6bface515c0, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoD_Roof_Shingle
+    second: {fileID: 2100000, guid: 5ff8ea8d2948da347968e38a00292204, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NewBoD_Roof_TPO
+    second: {fileID: 2100000, guid: b17f9e28d7db6fa4eaf92f138eb66162, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Hero_PicklePalace
     second: {fileID: 2100000, guid: 87229661d89e76b4586d7bba2e55b40f, type: 2}
   - first:
