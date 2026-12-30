@@ -43,7 +43,7 @@ namespace CedarRally
             var gun = new GameObject("Mt. Trashmore Howitzer").AddComponent<SummitGun>();
             gun.player = owner;
             gun.lens = owner.fly.GetComponentInChildren<Camera>();
-            gun.launch = GameAudio.Clip("rocket-launch");
+            gun.launch = GameAudio.Clip("summit-gun");
             // The original map pin sits on the hillside. Sample ground meshes only, excluding roofs and trees.
             var summit = new Vector3(1390, -200, -1380);
             // The crest is south of the old pin. Include the far side of the ridge.

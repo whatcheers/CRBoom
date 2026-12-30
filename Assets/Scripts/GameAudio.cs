@@ -18,7 +18,7 @@ namespace AlliantTower
         const int SmallestCollapse = 6, LargestCollapse = 300;                    // pieces
         const string VolumeKey = "volume";
 
-        enum Kind { Collapse, Rubble, Other }
+        enum Kind { Collapse, Rubble, Other, Reflection }
 
         class Voice
         {
@@ -32,10 +32,12 @@ namespace AlliantTower
 
         readonly List<Voice> voices = new List<Voice>();
         readonly Dictionary<StructureGraph, (float until, int size)> collapsing = new Dictionary<StructureGraph, (float, int)>();
-        AudioClip collapse;
+        readonly BlastPaths.Echo[] launchPaths = new BlastPaths.Echo[Reflections];
+        AudioClip collapse, rocketLaunch;
         AudioSource ringing;
         AudioClip[] rubble;
         Transform ears;
+        AudioSource downtown, suburban, country;
         float nextRubble;
 
         public static float Volume
@@ -62,6 +64,7 @@ namespace AlliantTower
         void Awake()
         {
             collapse = Clip("collapse");
+            rocketLaunch = Clip("rocket-launch");
             rubble = Clips("rubble");
             for (int i = 0; i < Voices; i++)
             {
@@ -121,13 +124,61 @@ namespace AlliantTower
         {
             var listener = FindAnyObjectByType<AudioListener>();
             ears = listener ? listener.transform : null;
+            if (ears && SceneManager.GetActiveScene().name == "DowntownWalk" && !downtown)
+            {
+                downtown = OutdoorLoop("downtown");
+                suburban = OutdoorLoop("suburban");
+                country = OutdoorLoop("country");
+            }
             if (listener && !listener.GetComponent<AudioLimiter>()) listener.gameObject.AddComponent<AudioLimiter>();
             foreach (var car in FindObjectsByType<CedarRally.RallyCar>())
                 if (!car.GetComponent<CedarRally.CarAudio>()) car.gameObject.AddComponent<CedarRally.CarAudio>();
         }
 
+        AudioSource OutdoorLoop(string area)
+        {
+            var audio = Source(gameObject);
+            audio.spatialBlend = 0;
+            audio.volume = 0;
+            audio.loop = true;
+            audio.clip = Clip("ambience-" + area);
+            if (audio.clip) audio.Play();
+            else Debug.LogWarning("Missing ambience for " + area);
+            return audio;
+        }
+
+        void UpdateOutdoors()
+        {
+            if (!downtown) return;
+            var player = CedarRally.Player.Instance;
+            if (!ears || SceneManager.GetActiveScene().name != "DowntownWalk" ||
+                (player && player.Now == CedarRally.Player.State.InCar))
+            {
+                downtown.volume = suburban.volume = country.volume = 0;
+                return;
+            }
+            if (AudioListener.pause) return;
+            Vector3 p = ears.position;
+            // The map origin is downtown. Ignore altitude on roofs and bridges.
+            // Suburban by default. The residential grid extends much farther east than south.
+            float outer = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(550, 1050, new Vector2(p.x, p.z).magnitude));
+            float south = Mathf.InverseLerp(3500, 3900, -p.z);
+            float southeast = Mathf.Min(Mathf.InverseLerp(3000, 3400, p.x), Mathf.InverseLerp(1100, 1500, -p.z));
+            float east = Mathf.Min(Mathf.InverseLerp(5500, 5900, p.x), Mathf.InverseLerp(250, 650, -p.z));
+            float rural = Mathf.SmoothStep(0, 1, Mathf.Max(south, Mathf.Max(southeast, east)));
+            // Indoors only a trace of the street comes through the walls.
+            var hall = CityHallBuilding.Instance;
+            float open = hall && hall.Indoors(p) ? .15f : 1;
+            float fade = 1 - Mathf.Exp(-Time.unscaledDeltaTime * (open < 1 ? 3 : 1.5f));
+            // The quiet mix is baked into the clips. Crossfade at equal power.
+            downtown.volume = Mathf.Lerp(downtown.volume, open * Mathf.Sqrt(1 - outer), fade);
+            suburban.volume = Mathf.Lerp(suburban.volume, open * Mathf.Sqrt(outer - rural), fade);
+            country.volume = Mathf.Lerp(country.volume, open * Mathf.Sqrt(rural), fade);
+        }
+
         void Update()
         {
+            UpdateOutdoors();
             UpdateBlasts();
             foreach (var v in voices)
             {
@@ -162,13 +213,33 @@ namespace AlliantTower
 
         public void Play(AudioClip clip, Vector3 at, float volume, float pitch, float fullWithin) => Play(Kind.Other, clip, at, volume, pitch, fullWithin);
 
-        void Play(Kind kind, AudioClip clip, Vector3 at, float volume, float pitch, float fullWithin)
+        public void RocketLaunch(Vector3 at, float pitch)
+        {
+            float distance = Distance(at);
+            if (!rocketLaunch || !ears || distance > 3000) return;
+            BlastPaths.Trace(at, ears.position, launchPaths, out int count, out float obstruction, true);
+            const float gain = .9f, reach = 25;
+            Play(Kind.Other, rocketLaunch, at, gain * (1 - .65f * obstruction), pitch, reach,
+                distance, Mathf.Lerp(22000, 850, Mathf.Sqrt(obstruction)));
+            // The path gain already accounts for the detour. Avoid a second rolloff from the facade.
+            float level = gain * Mathf.Min(1, reach / Mathf.Max(1, distance));
+            for (int i = 0; i < count; i++)
+            {
+                var path = launchPaths[i];
+                Play(Kind.Reflection, rocketLaunch, path.point, level * path.gain, pitch, 3000,
+                    path.distance, path.cutoff);
+            }
+        }
+
+        void Play(Kind kind, AudioClip clip, Vector3 at, float volume, float pitch, float fullWithin,
+            float distance = -1, float cutoff = 22000)
         {
             if (!clip) return;
             var v = voices.Find(x => !x.Busy);
-            if (v == null && kind != Kind.Rubble) v = voices.Where(x => x.kind == Kind.Rubble).OrderBy(x => x.started).FirstOrDefault();
+            if (v == null && kind != Kind.Reflection) v = voices.Find(x => x.kind == Kind.Reflection);
+            if (v == null && kind != Kind.Rubble && kind != Kind.Reflection) v = voices.Where(x => x.kind == Kind.Rubble).OrderBy(x => x.started).FirstOrDefault();
             if (v == null) return;
-            float distance = Distance(at);
+            if (distance < 0) distance = Distance(at);
             v.kind = kind;
             v.started = Time.time;
             v.fading = false;
@@ -178,7 +249,7 @@ namespace AlliantTower
             v.source.volume = volume;
             v.source.pitch = pitch;
             v.source.minDistance = fullWithin;
-            v.muffle.cutoffFrequency = Mathf.Clamp(22000 * Mathf.Exp(-distance / 250), 500, 22000);
+            v.muffle.cutoffFrequency = Mathf.Clamp(cutoff * Mathf.Exp(-distance / 250), 500, 22000);
             v.source.PlayDelayed(distance / SpeedOfSound);
         }
 

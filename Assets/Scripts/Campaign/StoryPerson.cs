@@ -237,7 +237,7 @@ namespace CedarRally
             bool down = Mathf.Sin(beat) > 0;
             if (down == stepped) return;
             stepped = down;
-            if (effort > .5f && steps.Length > 0 && GameAudio.Instance) GameAudio.Instance.Play(steps[Random.Range(0, steps.Length)], transform.position, .25f, Random.Range(.95f, 1.1f), 5);
+            if (effort > .5f && steps.Length > 0 && GameAudio.Instance) GameAudio.Instance.Play(steps[Random.Range(0, steps.Length)], transform.position, .1f, Random.Range(.95f, 1.1f), 5);
         }
     }
 }

@@ -434,7 +434,7 @@ namespace CedarRally
             {
                 target.y = hit.point.y + leg.ankle.y + offset.y;
                 normal = hit.normal;
-                if (standing && !leg.planted && pace > .45f && dt > 0) Footstep(hit.point);
+                if (standing && !leg.planted && pace > .45f && dt > 0) Footstep(hit);
             }
             else standing = false;
             leg.planted = standing;

@@ -171,6 +171,15 @@ namespace AlliantTower
             return false;
         }
 
+        /// <summary>True under the roof. The roof deck counts as outside.</summary>
+        public bool Indoors(Vector3 world)
+        {
+            Vector3 p = transform.InverseTransformPoint(world);
+            if (p.x < .3f || p.x > 59.4f || p.y < -3.3f || p.y > 12.9f) return false;
+            // The two lower floors reach further back than the upper ones.
+            return p.z > .5f && p.z < (p.y < 4.2f ? 29.9f : 26.5f);
+        }
+
         void OnDestroy()
         {
             if (Instance == this) Instance = null;

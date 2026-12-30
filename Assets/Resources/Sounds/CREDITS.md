@@ -1,4 +1,6 @@
 # Sound credits
+The ignition in rocket-launch.ogg was generated with OpenAI Sound and mixed with the recorded exhaust listed below.
+
 Every clip in the first table is a real recording released under [CC0](https://creativecommons.org/publicdomain/zero/1.0/) on Freesound, trimmed and levelled for the game.
 
 | File | Recording | By |
@@ -15,8 +17,8 @@ Every clip in the first table is a real recording released under [CC0](https://c
 | car-crash.wav | [Car Crash_EXT](https://freesound.org/s/346299/), trimmed to the collision | PauliusI |
 | metal-1.wav | [Metal Hit 2](https://freesound.org/s/321482/) | dslrguide |
 | metal-2.wav, metal-3.wav, metal-4.wav | [Metal foley for car crash](https://freesound.org/s/675475/) | craigsmith |
-| step-1.wav to step-6.wav | [Footsteps stone + sneaker](https://freesound.org/s/677069/) | xkeril |
-| rocket-launch.ogg, rocket-flight.wav | [M142 HIMARS Rocket Launch 8](https://freesound.org/s/854476/), recorded at a training range, pitched up | qubodup |
+| step-1.wav to step-6.wav, step-carpet-1.wav to step-carpet-6.wav (muffled) | [Footsteps stone + sneaker](https://freesound.org/s/677069/) | xkeril |
+| summit-gun.ogg, rocket-flight.wav (levelled motor loop), exhaust layer of rocket-launch.ogg | [M142 HIMARS Rocket Launch 8](https://freesound.org/s/854476/), recorded at a training range, pitched up | qubodup |
 | campaign-ambulance-siren.wav | [SS2000_wail_seamless](https://freesound.org/people/ThePeasantJoe/sounds/800708/), looped | ThePeasantJoe |
 | campaign-package-creak.wav | [hamp rope creaks](https://freesound.org/people/6polnic/sounds/231438/), made louder | 6polnic |
 | campaign-jeep-idle.wav | [G15-10-Jeep Rumbling Idle](https://freesound.org/people/craigsmith/sounds/438105/), looped | craigsmith |
@@ -74,6 +76,20 @@ These clips are original sound synthesis made for CRBoom (fixes_staging/cambot_d
 | story-wipers-loop, story-zipline-loop, story-zipline-stop, story-crane-lower-loop, story-river-loop | Looped motors, cable, wind and water. zipline-stop follows zipline-loop. |
 | story-car-hop-curb, story-car-suspension-bottom, story-giant-foot-lift, story-roof-split | Low thuds, creaks, groaning metal and debris. |
 | story-scissors-snip, story-toy-horn, story-tiny-damage | Blade slide and snap, a tiny toot and a small falling tick. |
+
+## Outdoor ambience
+
+The three `ambience-*.wav` files are not in this repository, because the licence does not allow sharing them with source files. They are in the built game. Without them the game runs with no outdoor background sound.
+
+Three stereo loops made from recordings under the [Mixkit Sound Effects Free License](https://mixkit.co/license/modal/sfxFree/).
+
+- Downtown combines [Urban ambient sound and City traffic background ambience](https://mixkit.co/free-sound-effects/city/) (2465, 2930).
+- Suburban combines [Sub urban ambience and birds](https://mixkit.co/free-sound-effects/traffic/) (371) with [Urban ambience during the day](https://mixkit.co/free-sound-effects/nature/) (2505).
+- Country combines [Windy humming forest with birds](https://mixkit.co/free-sound-effects/forest/) (1238) with [Forest near countryside farm](https://mixkit.co/free-sound-effects/farm/) (1221).
+
+## High heel footsteps
+
+[HeelFoley.py](../../../Tools/HeelFoley.py) cuts and balances eight variations per surface from [CC0](https://creativecommons.org/publicdomain/zero/1.0/) Freesound recordings. [Dry tile heels](https://freesound.org/s/753290/) provide a spare concrete bank and [lobby heels](https://freesound.org/s/753288/) for marble. The [grass](https://freesound.org/s/630006/), [dirt and gravel](https://freesound.org/s/705738/), [wood](https://freesound.org/s/138123/) and [metal](https://freesound.org/s/698697/) banks layer quieter dry heel strikes over the surface recordings. The eighth metal variation reuses a pitch-shifted impact with a different heel strike. Pavement and concrete use the `step-*.wav` sneaker recordings, and carpet and rubber floors use the muffled `step-carpet-*.wav` copies. The concrete heels only play if those are missing.
 
 ## Live engine sound simulation
 

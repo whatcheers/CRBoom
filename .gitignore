@@ -45,3 +45,7 @@ Thumbs.db
 
 # Blender save backups
 *.blend1
+
+# Mixkit licence: fine in the game, not to be shared with source files
+/Assets/Resources/Sounds/ambience-*.wav
+/Assets/Resources/Sounds/ambience-*.wav.meta

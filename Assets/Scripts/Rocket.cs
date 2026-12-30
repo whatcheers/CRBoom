@@ -30,17 +30,14 @@ namespace CedarRally
         Vector3? firedFrom;
         Vector3 Stands => Shooter && !Shooter.Flying ? Shooter.Position : transform.position;   // from the flying camera: where the rocket leaves
 
-        void Start()
+        // Clients disable Rocket immediately after instantiation and move the model by packet.
+        void Awake()
         {
-            firedFrom = Stands;
-            var hiss = GameAudio.Source(gameObject);
-            hiss.clip = GameAudio.Clip("rocket-flight");
-            hiss.loop = true;
-            hiss.minDistance = 16;
-            hiss.pitch = 1.12f;
-            hiss.volume = .6f;
-            if (hiss.clip) hiss.Play();
+            var flight = new GameObject("Rocket flight").AddComponent<RocketFlightAudio>();
+            flight.Track(transform);
         }
+
+        void Start() => firedFrom = Stands;
 
         void Update()
         {
@@ -114,6 +111,119 @@ namespace CedarRally
             blast.From = firedFrom ?? Stands;                                     // it can go off before Start, right at the tube
             blast.Detonate(Owner);
             Destroy(gameObject);
+        }
+    }
+
+    // Independent lifetime lets the motor fade at its last position after impact or network removal.
+    sealed class RocketFlightAudio : MonoBehaviour
+    {
+        const float c = 343f;
+        Transform target;
+        readonly System.Collections.Generic.List<(float time, Vector3 at, Vector3 forward)> trail = new(512);
+        float elapsed;
+
+        internal void Track(Transform rocket)
+        {
+            target = rocket;
+            trail.Add((0, rocket.position, rocket.forward));
+        }
+
+        // A supersonic pass can have two simultaneous emission points. Follow the
+        // newer one, including sound still travelling when the model disappears.
+        bool Audible(Vector3 ear, out Vector3 direction, out bool finished)
+        {
+            direction = default;
+            finished = false;
+            var next = trail[trail.Count - 1];
+            float later = Vector3.Distance(next.at, ear) - (elapsed - next.time) * c;
+            // Ahead of an impact the last wave can arrive first. In that case
+            // the audible emission travels backwards along the recorded path.
+            bool arrived = later <= 0;
+            for (int i = trail.Count - 2; i >= 0; --i)
+            {
+                var sample = trail[i];
+                float radius = (elapsed - sample.time) * c;
+                if (((sample.at - ear).sqrMagnitude <= radius * radius) != arrived)
+                {
+                    float early = Mathf.Abs(radius - Vector3.Distance(sample.at, ear));
+                    later = Mathf.Abs(Vector3.Distance(next.at, ear) - (elapsed - next.time) * c);
+                    float t = early / Mathf.Max(.0001f, early + later);
+                    transform.position = Vector3.Lerp(sample.at, next.at, t);
+                    direction = sample.forward;
+                    return true;
+                }
+                next = sample;
+            }
+            finished = arrived && !target;
+            return false;
+        }
+        AudioSource motor;
+        AudioLowPassFilter muffle;
+        AudioListener listener;
+        Vector3 previousEar, earVelocity;
+        bool tracking;
+        float gain;
+
+        void Start()
+        {
+            if (!target) { Destroy(gameObject); return; }
+            var clip = GameAudio.Clip("rocket-flight");
+            if (!clip) { Destroy(gameObject); return; }
+            transform.position = target.position;
+            motor = GameAudio.Source(gameObject); // Built-in Doppler disabled by GameAudio.
+            motor.clip = clip;
+            motor.loop = true;
+            motor.minDistance = 16;
+            motor.volume = 0;
+            muffle = gameObject.AddComponent<AudioLowPassFilter>();
+            motor.Play();
+        }
+
+        void LateUpdate()
+        {
+            if (!motor) return;
+            float dt = Time.unscaledDeltaTime;
+            if (AudioListener.pause || dt <= 0) { tracking = false; return; }
+            elapsed += dt;
+            if (elapsed > Rocket.Lifetime + 10) { Destroy(gameObject); return; }
+            if (target)
+            {
+                var sample = (elapsed, target.position, target.forward);
+                if (trail.Count > 1 && elapsed - trail[trail.Count - 2].time < .006f)
+                    trail[trail.Count - 1] = sample;
+                else trail.Add(sample);
+            }
+            if (!listener || !listener.isActiveAndEnabled)
+            {
+                listener = FindAnyObjectByType<AudioListener>();
+                tracking = false;
+            }
+            Vector3 ear = listener ? listener.transform.position : Vector3.zero;
+            bool finished = !target;
+            if (!listener || !listener.isActiveAndEnabled || !Audible(ear, out var direction, out finished))
+            {
+                tracking = false;
+                gain = Mathf.MoveTowards(gain, 0, dt / .065f);
+                motor.volume = .6f * Mathf.SmoothStep(0, 1, gain);
+                if (finished && gain == 0) Destroy(gameObject);
+                return;
+            }
+            Vector3 velocity = (ear - previousEar) / dt;
+            previousEar = ear;
+            bool jump = !tracking || dt > .15f || velocity.sqrMagnitude > 120f * 120f;
+            earVelocity = jump ? Vector3.zero : Vector3.Lerp(earVelocity, velocity, 1 - Mathf.Exp(-dt / .06f));
+            Vector3 offset = ear - transform.position;
+            Vector3 radial = offset.normalized;
+            // Use the ballistic tangent so packet interpolation cannot modulate the motor.
+            // A 375 m/s rocket crosses the sonic singularity. Limit the audible approach shift.
+            float approach = Rocket.Speed * Vector3.Dot(direction, radial);
+            float pitch = (c - Vector3.Dot(earVelocity, radial)) / Mathf.Max(c - approach, c * .5f);
+            pitch = Mathf.Clamp(pitch, .48f, 2f);
+            motor.pitch = jump ? pitch : Mathf.Lerp(motor.pitch, pitch, 1 - Mathf.Exp(-dt / .025f));
+            tracking = true;
+            muffle.cutoffFrequency = Mathf.Clamp(22000 * Mathf.Exp(-offset.magnitude / 250), 500, 22000);
+            gain = Mathf.MoveTowards(gain, 1, dt / .035f);
+            motor.volume = .6f * Mathf.SmoothStep(0, 1, gain);
         }
     }
 }

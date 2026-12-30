@@ -46,8 +46,8 @@ namespace CedarRally
         // Physics can detect flying debris before the next movement tick consumes the boost.
         public bool RocketJumping => rocketFlight || rocketImpulse.sqrMagnitude > 0;
         Vector3 travel;
-        AudioClip[] steps;
-        int lastStep;
+        AudioClip[] concrete, marble, grass, dirt, wood, metal, carpet;
+        AudioClip lastStep;
 
         Transform car;
         Vector3 door;
@@ -62,7 +62,14 @@ namespace CedarRally
             view = GetComponent<PlayerCamera>();
             Safe = transform.position;
             BindPose();
-            steps = GameAudio.Clips("step");
+            concrete = GameAudio.Clips("step");
+            if (concrete.Length == 0) concrete = GameAudio.Clips("heel-concrete");
+            marble = GameAudio.Clips("heel-marble");
+            grass = GameAudio.Clips("heel-grass");
+            dirt = GameAudio.Clips("heel-dirt");
+            wood = GameAudio.Clips("heel-wood");
+            metal = GameAudio.Clips("heel-metal");
+            carpet = GameAudio.Clips("step-carpet");
         }
 
         internal void SetInput(PlayerCommand command, bool active)
@@ -450,11 +457,48 @@ namespace CedarRally
             return false;
         }
 
-        void Footstep(Vector3 at)
+        // Downtown ground sheets and City Hall meshes use the surface name on the collider.
+        AudioClip[] StepBank(Collider floor)
         {
-            if (steps.Length < 2 || !GameAudio.Instance) return;
-            lastStep = (lastStep + UnityEngine.Random.Range(1, steps.Length)) % steps.Length;   // never the same one twice running
-            GameAudio.Instance.Play(steps[lastStep], at, Mathf.Lerp(.16f, .34f, pace / runSpeed), UnityEngine.Random.Range(.94f, 1.06f), 4);
+            if (floor.GetComponentInParent<RallyCar>()) return metal;
+            if (floor.TryGetComponent<Renderer>(out var renderer) && renderer.sharedMaterial)
+            {
+                var bank = SurfaceBank(renderer.sharedMaterial.name);
+                if (bank != null) return bank;
+            }
+            return SurfaceBank(floor.name) ?? concrete;
+        }
+
+        AudioClip[] SurfaceBank(string name)
+        {
+            bool Has(string part) => name.IndexOf(part, StringComparison.OrdinalIgnoreCase) >= 0;
+            if (Has("carpet") || Has("rubber")) return carpet;
+            if (Has("pavement") || Has("sidewalk") || Has("asphalt") || Has("concrete") || Has("plazas")) return concrete;
+            if (Has("grass") || Has("scrub") || Has("lawn")) return grass;
+            if (Has("gravel") || Has("dirt") || Has("riverbed") || Has("terrain") ||
+                Has("Ground base") || Has("Ground_base") || Has("Cleared lot")) return dirt;
+            if (Has("marble") || Has("terrazzo") || Has("granite") || Has("limestone") ||
+                name == "tile") return marble;
+            if (Has("wood") || Has("plank") || Has("mahogany") || Has("walnut") || Has("laminate")) return wood;
+            if (Has("metal") || Has("steel") || Has("railway") || Has("brass")) return metal;
+            return null;
+        }
+
+        void Footstep(RaycastHit hit)
+        {
+            if (!GameAudio.Instance) return;
+            var steps = StepBank(hit.collider);
+            if (steps.Length == 0) steps = concrete;
+            if (steps.Length == 0) return;
+
+            int previous = Array.IndexOf(steps, lastStep);
+            int index = previous >= 0 && steps.Length > 1
+                ? (previous + UnityEngine.Random.Range(1, steps.Length)) % steps.Length
+                : UnityEngine.Random.Range(0, steps.Length);
+            lastStep = steps[index];
+            float effort = Mathf.InverseLerp(walkSpeed, boostSpeed, pace);
+            float pitch = Mathf.Lerp(.97f, 1.05f, effort) + UnityEngine.Random.Range(-.035f, .035f);
+            GameAudio.Instance.Play(lastStep, hit.point, Mathf.Lerp(.07f, .16f, pace / boostSpeed), pitch, 4);
         }
     }
 }

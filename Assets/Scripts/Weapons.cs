@@ -40,7 +40,6 @@ namespace CedarRally
         LauncherPose launcher;
         Camera cam;
         Rocket rocket;
-        AudioClip launch;
         float ready;
         bool fire;
         BreakableBuilding watched, solid;                                         // solid: what he points at, if it is a building still in one piece
@@ -55,7 +54,6 @@ namespace CedarRally
             view = GetComponent<PlayerCamera>();
             if (player.IsLocal) cam = player.fly.GetComponentInChildren<Camera>();
             rocket = Resources.Load<Rocket>("Weapons/Rocket");
-            launch = GameAudio.Clip("rocket-launch");
             launcher = gameObject.AddComponent<LauncherPose>();
             Target = transform.position + transform.forward * 50;
         }
@@ -167,7 +165,7 @@ namespace CedarRally
             Vector3 way = (target - from).normalized, ray = (target - view.Eye).normalized;
             if (onFoot) launcher.Kick();
             BotBrain.Bang(from, player);
-            if (GameAudio.Instance) GameAudio.Instance.Play(launch, from, .9f, Random.Range(1.08f, 1.16f), 25);
+            if (GameAudio.Instance) GameAudio.Instance.RocketLaunch(from, Random.Range(.96f, 1.04f));
             if (player.IsLocal && CameraShake.Instance) CameraShake.Instance.Shake(.45f, from);
             if (onFoot && DustEmitter.Instance) DustEmitter.Instance.Backblast(launcher.Back, -launcher.Forward);
 
