@@ -447,7 +447,7 @@ namespace CedarRally
                 var shot = Instantiate(Resources.Load<Rocket>("Weapons/Rocket"), p.at, p.rotation);
                 shot.enabled = false;
                 if (p.owner != net.LocalClientId && GameAudio.Instance)
-                    GameAudio.Instance.Play(GameAudio.Clip("rocket-launch"), p.at, 1, 1, 25);
+                    GameAudio.Instance.Play(GameAudio.Clip("rocket-launch"), p.at, .9f, 1.12f, 25);
                 return shot.transform;
             }
             if (p.action == Op.Charge) return ChargePlacer.Body(p.at, p.rotation).transform;

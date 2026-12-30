@@ -119,6 +119,7 @@ namespace CedarRally
         RallyCar near;                                                            // the car E would get into
         Renderer[] looks;
         bool firstPersonHidden;
+        static readonly bool PlayImpactVoices = false;
         AudioSource knockedOver;
         AudioSource fallScream;
         float splatElapsed, fallScreamRemaining;
@@ -537,7 +538,7 @@ namespace CedarRally
             if (Now == State.Artillery) LeaveGun();
             if (Now == State.InCar) return;
             // Once per fall, from the top. A tumble she chose is silent until something hits her.
-            if (IsLocal && !voluntary && (Now != State.Down || voluntaryTumble)) knockedOver.Play();
+            if (PlayImpactVoices && IsLocal && !voluntary && (Now != State.Down || voluntaryTumble)) knockedOver.Play();
             voluntaryTumble = voluntary;
             if (Now == State.Down) { ragdoll.Push(velocity); return; }
             if (ragdoll && walk && walk.AirTracked) ragdoll.InheritFall(walk.PeakAirY);
@@ -550,7 +551,7 @@ namespace CedarRally
         {
             fallScreamActive = true;
             fallScreamRemaining = fallScream && fallScream.clip ? fallScream.clip.length : 1.54f;
-            if (fallScream && fallScream.clip)
+            if (PlayImpactVoices && fallScream && fallScream.clip)
             {
                 fallScream.spatialBlend = IsLocal ? 0f : 1f;
                 fallScream.Stop();

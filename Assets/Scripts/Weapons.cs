@@ -112,8 +112,8 @@ namespace CedarRally
             Ray ray = requested.HasValue ? requested.Value : onFoot ? new Ray(view.Eye + view.Look * view.Reach, view.Look)   // where the view points, shaking aside
                              : cam ? cam.ScreenPointToRay(player.Command.Pointer) : new Ray(view.Eye, view.Look);
             sight = ray;
-            bool found = Physics.Raycast(ray, out var hit, 1500f, CamBotArmour.Shootable, QueryTriggerInteraction.Ignore);
-            Target = found ? hit.point : ray.GetPoint(1500);
+            bool found = Physics.Raycast(ray, out var hit, Rocket.Range, CamBotArmour.Shootable, QueryTriggerInteraction.Ignore);
+            Target = found ? hit.point : ray.GetPoint(Rocket.Range);
             solid = null;
             AimedDestructible = false;
             AimedTargetName = null;
@@ -159,16 +159,15 @@ namespace CedarRally
             if (!predicted && found)
                 foreach (var near in Physics.OverlapSphere(Target, rocket.radius))
                     if (near.enabled && near.TryGetComponent(out BreakableBuilding building)) building.Prepare();   // so it is in pieces sooner
-            bool fused = solid;
 
             Vector3 from = onFoot && !launcher.Ready ? view.Eye + sight.direction * .8f : onFoot ? launcher.Nose : view.Eye + view.Look * 1.5f - Vector3.up * .3f;
             // Target is the scenery behind. With a person under the crosshair the rocket has to head for him instead.
-            Vector3 target = Player.Struck(sight.origin, sight.direction, Vector3.Distance(sight.origin, Target), .1f, player, out float person, out _)
-                ? sight.GetPoint(person) : Target;
+            bool aimingAtPlayer = Player.Struck(sight.origin, sight.direction, Vector3.Distance(sight.origin, Target), .1f, player, out float person, out _);
+            Vector3 target = aimingAtPlayer ? sight.GetPoint(person) : Target;
             Vector3 way = (target - from).normalized, ray = (target - view.Eye).normalized;
             if (onFoot) launcher.Kick();
             BotBrain.Bang(from, player);
-            if (GameAudio.Instance) GameAudio.Instance.Play(launch, from, 1, Random.Range(.96f, 1.04f), 25);
+            if (GameAudio.Instance) GameAudio.Instance.Play(launch, from, .9f, Random.Range(1.08f, 1.16f), 25);
             if (player.IsLocal && CameraShake.Instance) CameraShake.Instance.Shake(.45f, from);
             if (onFoot && DustEmitter.Instance) DustEmitter.Instance.Backblast(launcher.Back, -launcher.Forward);
 
@@ -179,7 +178,10 @@ namespace CedarRally
             shot.Shooter = player;
             NetworkWeapons.TrackShot(shot.transform, player);
             if (onFoot) shot.Owner = GetComponent<PlayerWalk>();
-            if (fused) shot.Fuse = Vector3.Distance(from, Target);
+            // Only bridge gaps in splitting trim while the arc still hugs the sight line.
+            float distance = Vector3.Distance(from, Target);
+            if (!aimingAtPlayer && solid && Rocket.Drop(distance / Rocket.Speed).magnitude <= Rocket.StandOff)
+                shot.Fuse = distance;
             Vector3 chest = onFoot ? transform.position + Vector3.up * 1.4f : view.Eye;
             if (Physics.Linecast(chest, from, out var wall, CamBotArmour.Shootable, QueryTriggerInteraction.Ignore)) shot.Explode(wall.point + wall.normal * Rocket.StandOff);
             else if (Vector3.Dot(target - from, ray) < .1f) shot.Explode(target - ray * Rocket.StandOff);

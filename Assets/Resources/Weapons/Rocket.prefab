@@ -103,9 +103,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f29e9d72074596644b48e41fc4825121, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::CedarRally.Rocket
-  startSpeed: 40
-  topSpeed: 120
-  secondsToTop: 0.5
   radius: 7
   damage: 480
   pushSpeed: 13
