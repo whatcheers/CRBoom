@@ -158,7 +158,7 @@ namespace CedarRally
             }
             yield return CameraFour();
             yield return Risen();
-            yield return Discrepancy();
+            yield return OttoCharge();
             Cut();
             var bot = CamBotRaid.Bot;
             float toHim = bot ? Quaternion.LookRotation(Flat(bot.Position - YouAtTable)).eulerAngles.y : 52.6f;

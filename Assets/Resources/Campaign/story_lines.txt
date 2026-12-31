@@ -230,9 +230,9 @@ cambot_rises|say|CamBot|There is no fifth season.
 # Static. A familiar engine gets louder, first through the earpiece, then from around the corner.
 
 # ---- otto_charge
-otto_charge|say|Otto|IT’S A DISCREPANCY!
+otto_charge|say|Otto|We must stop this thing…
 # after say 1: Otto, still in his hospital gown, comes around the corner in the Bomb Jeep you left at Mercy.
-otto_charge|say|Otto|A discrepancy! A DISCREPANCYYYYYYYY!
+otto_charge|say|Otto|…before it turns the 5th season into Surveillance!
 # He hits CamBot's ankle at full speed. The horn gives one tiny toot. A small gray "1" floats up from CamBot's ankle.
 # CamBot looks down, lifts one foot and steps on Otto and the Jeep.
 # Cut back to you on the City Hall steps. Control returns as CamBot takes its first step toward the river.

@@ -268,8 +268,8 @@ namespace CedarRally
             Physics.SyncTransforms();                                             // the next one must find it there
         }
 
-        // ---------------------------------------------------------------- IT'S A DISCREPANCY
-        IEnumerator Discrepancy()
+        // ---------------------------------------------------------------- OTTO'S CHARGE
+        IEnumerator OttoCharge()
         {
             var bot = CamBotRaid.Bot;
             var way = StoryRoute.LoadResource("Campaign/route_otto_charge");
