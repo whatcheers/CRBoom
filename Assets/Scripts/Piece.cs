@@ -74,6 +74,27 @@ namespace AlliantTower
         void Awake() { Box = GetComponent<BoxCollider>(); }
 
         MeshCollider skin;
+        bool passable;
+        internal bool twoSided;                                                   // people can be on either side of it, and its glass only faces one way
+        Mesh both, outside;
+
+        /// <summary>
+        /// Whether people walk through it: a bare part out of sight behind real rooms. Everything else still meets it.
+        /// Panes of the outer walls can hang on it; those still stop people.
+        /// </summary>
+        internal void Pass(bool on, Mesh panes = null)
+        {
+            passable = on;
+            if (outside) Destroy(outside);
+            outside = panes;
+            if (panes) ragged = true;
+            if (skin)
+            {
+                skin.sharedMesh = Shape();
+                skin.excludeLayers = on && !outside ? ~0 : CedarRally.Player.World;
+            }
+            Box.excludeLayers = on || skin && skin.enabled ? 1 << CedarRally.Player.Layer : 0;
+        }
 
         /// <summary>
         /// A ragged piece that stands or lies still is as solid for people as it looks. While it moves it is only its box.
@@ -85,12 +106,32 @@ namespace AlliantTower
             if (!skin)
             {
                 skin = gameObject.AddComponent<MeshCollider>();
-                skin.sharedMesh = GetComponent<MeshFilter>().sharedMesh;
-                skin.excludeLayers = CedarRally.Player.World;
+                skin.sharedMesh = Shape();
+                skin.excludeLayers = passable && !outside ? ~0 : CedarRally.Player.World;
             }
             skin.enabled = on;
-            Box.excludeLayers = on ? 1 << CedarRally.Player.Layer : 0;
+            Box.excludeLayers = on || passable ? 1 << CedarRally.Player.Layer : 0;
             if (!on) CedarRally.PlayerRagdoll.OnColliderReplaced(skin);
+        }
+
+        Mesh Shape()
+        {
+            if (outside) return outside;
+            var shape = GetComponent<MeshFilter>().sharedMesh;
+            if (!twoSided) return shape;
+            return both ? both : both = BothSides(shape, from: shape.triangles);
+        }
+
+        internal static Mesh BothSides(Mesh shape, int[] from)
+        {
+            var tris = (int[])from.Clone();
+            int n = tris.Length;
+            System.Array.Resize(ref tris, n * 2);
+            for (int i = 0; i < n; i += 3) { tris[n + i] = tris[i]; tris[n + i + 1] = tris[i + 2]; tris[n + i + 2] = tris[i + 1]; }
+            var mesh = new Mesh { name = "Both sides", indexFormat = shape.indexFormat };
+            mesh.SetVertices(shape.vertices);
+            mesh.SetTriangles(tris, 0);
+            return mesh;
         }
 
         public void TakeDamage(float amount, Vector3 push)
@@ -354,6 +395,8 @@ namespace AlliantTower
         void OnDestroy()
         {
             CedarRally.StructuralReplication.Gone(this);
+            if (both) Destroy(both);
+            if (outside) Destroy(outside);
             if (ownsMesh && TryGetComponent(out MeshFilter f)) Destroy(f.sharedMesh);
         }
     }

@@ -12,7 +12,7 @@ namespace AlliantTower
     /// </summary>
     public sealed class FederalCourthouse : MonoBehaviour
     {
-        [Serializable] public struct Leaf { public Vector3 hinge, edge; public float height; public bool glass; }
+        [Serializable] public struct Leaf { public Vector3 hinge, edge; public float height; public bool glass, office; }
 
         public BreakableBuilding building;
         public Leaf[] leaves = new Leaf[0];
@@ -27,12 +27,15 @@ namespace AlliantTower
         const float DoorNear = 40, DoorReach = 2.1f, LiftReach = .75f, LiftWait = .9f;
         const float Standing = .75f;                                              // share of the pieces that must stand for the rooms to stay
 
+        const float Storey = 3.2f;                                                // office doors are shown to those on their own floor only
+
         class Door { public Transform pivot; public Vector3 mid; public Quaternion shut; public float t, side; }
         readonly List<Door> doors = new List<Door>();
         readonly Dictionary<Player, float> waiting = new Dictionary<Player, float>();
         MeshRenderer rooms;
         MeshCollider solid;
         GameObject leavesRoot;
+        readonly Dictionary<float, GameObject> offices = new Dictionary<float, GameObject>();   // by floor
         Material[] nearLook, farLook;
         bool shown = true;
         readonly List<Piece> hidden = new List<Piece>();                          // bare slabs and columns that would stand in the rooms
@@ -61,7 +64,17 @@ namespace AlliantTower
             Vector3 way = l.edge - l.hinge;
             float width = way.magnitude;
             var pivot = new GameObject("Door").transform;
-            pivot.SetParent(leavesRoot.transform, true);
+            var parent = leavesRoot;
+            if (l.office)
+            {
+                float floor = Mathf.Round(l.hinge.y * 10) / 10;
+                if (!offices.TryGetValue(floor, out parent))
+                {
+                    offices[floor] = parent = new GameObject("Office doors");
+                    parent.transform.SetParent(leavesRoot.transform, true);
+                }
+            }
+            pivot.SetParent(parent.transform, true);
             pivot.SetPositionAndRotation(l.hinge, Quaternion.LookRotation(way));
             void Bar(float z0, float z1, float y0, float y1, float thick, Material m, float x = 0)
             {
@@ -87,14 +100,19 @@ namespace AlliantTower
         {
             if (!building || Rubble.Fallen(building, Standing)) { Gone(); return; }
             for (int i = hidden.Count - 1; i >= 0; i--)
-                if (!hidden[i] || hidden[i].IsBroken) { Bare(hidden[i], false); hidden.RemoveAt(i); }
+                if (!hidden[i] || hidden[i].IsBroken) { Restore(hidden[i]); hidden.RemoveAt(i); }
             bool near = Someone(shown ? Far : Near);
             if (near != shown) Show(near);
             if (!shown) return;
             bool close = Someone(DoorNear);
             if (leavesRoot.activeSelf != close) leavesRoot.SetActive(close);
             if (!close) return;
-            foreach (var d in doors) Swing(d);
+            foreach (var f in offices)
+            {
+                bool here = OnFloor(f.Key);
+                if (f.Value.activeSelf != here) f.Value.SetActive(here);
+            }
+            foreach (var d in doors) if (d.pivot.gameObject.activeInHierarchy) Swing(d);
             if (!SessionManager.IsReplica) Lifts();
         }
 
@@ -104,6 +122,13 @@ namespace AlliantTower
             float d = within * within;
             if (Camera.main && box.SqrDistance(Camera.main.transform.position) < d) return true;
             foreach (var p in PlayerRegistry.ConnectedPlayers) if (p && box.SqrDistance(p.Position) < d) return true;
+            return false;
+        }
+
+        static bool OnFloor(float y)
+        {
+            if (Camera.main && Mathf.Abs(Camera.main.transform.position.y - 1.5f - y) < Storey) return true;
+            foreach (var p in PlayerRegistry.ConnectedPlayers) if (p && Mathf.Abs(p.Position.y - y) < Storey) return true;
             return false;
         }
 
@@ -171,12 +196,65 @@ namespace AlliantTower
             solid.enabled = true;                                                 // it is asked below what lies over each slab
             foreach (var p in pieces)
             {
-                if (p.kind == PieceKind.Facade) continue;
+                if (p.kind == PieceKind.Facade)
+                {
+                    p.twoSided = true;                                            // the panes that face the rooms hang on the slabs, which let people through
+                    if (Array.Exists(leaves, l => l.glass && Around(p, (l.hinge + l.edge) / 2))) p.ragged = true;   // the entrance: the boxes there and above it would fill the doorway
+                    continue;
+                }
                 if (p.kind == PieceKind.Slab && Array.Exists(p.GetComponent<MeshRenderer>().sharedMaterials, m => m != bare) && !Under(p)) continue;   // a roof
                 Bare(p, true);
+                KeepOutside(p, bare);
                 hidden.Add(p);
             }
             solid.enabled = shown;
+        }
+
+        // Panes and trim of the outer walls that hang on a hidden floor stay in sight, and people still cannot walk through them
+        readonly Dictionary<Piece, GameObject> outsides = new Dictionary<Piece, GameObject>();
+
+        void KeepOutside(Piece p, Material bare)
+        {
+            var from = p.GetComponent<MeshFilter>().sharedMesh;
+            var looks = p.GetComponent<MeshRenderer>().sharedMaterials;
+            var at = from.vertices;
+            var kept = new List<Material>();
+            var parts = new List<int[]>();
+            var upright = new List<int>();
+            for (int s = 0; s < from.subMeshCount && s < looks.Length; s++)
+            {
+                if (looks[s] == bare) continue;
+                var tris = from.GetTriangles(s);
+                if (tris.Length == 0) continue;
+                kept.Add(looks[s]);
+                parts.Add(tris);
+                for (int i = 0; i < tris.Length; i += 3)
+                {
+                    var n = Vector3.Cross(at[tris[i + 1]] - at[tris[i]], at[tris[i + 2]] - at[tris[i]]).normalized;
+                    if (Mathf.Abs(n.y) < .5f) for (int k = 0; k < 3; k++) upright.Add(tris[i + k]);
+                }
+            }
+            if (kept.Count == 0) return;
+            var mesh = Instantiate(from);
+            mesh.subMeshCount = kept.Count;
+            for (int s = 0; s < kept.Count; s++) mesh.SetTriangles(parts[s], s);
+            var look = new GameObject("Outside", typeof(MeshFilter), typeof(MeshRenderer));
+            look.layer = p.gameObject.layer;
+            look.transform.SetParent(p.transform, false);
+            look.GetComponent<MeshFilter>().sharedMesh = mesh;
+            look.GetComponent<MeshRenderer>().sharedMaterials = kept.ToArray();
+            outsides[p] = look;
+            if (upright.Count > 0) p.Pass(true, Piece.BothSides(from, upright.ToArray()));
+        }
+
+        void Restore(Piece p)
+        {
+            if (outsides.TryGetValue(p, out var look))
+            {
+                outsides.Remove(p);
+                if (look) { Destroy(look.GetComponent<MeshFilter>().sharedMesh); Destroy(look); }
+            }
+            Bare(p, false);
         }
 
         // Inside, if a ceiling of the rooms is over most of it
@@ -193,11 +271,23 @@ namespace AlliantTower
             return over >= 4;
         }
 
+        static bool Around(Piece p, Vector3 door)
+        {
+            for (float y = .5f; y < 4; y += .5f) if (Within(p, door + Vector3.up * y)) return true;
+            return false;
+        }
+
+        static bool Within(Piece p, Vector3 at)
+        {
+            var d = p.transform.InverseTransformPoint(at) - p.Box.center;
+            return Mathf.Abs(d.x) < p.Box.size.x / 2 && Mathf.Abs(d.y) < p.Box.size.y / 2 && Mathf.Abs(d.z) < 1;
+        }
+
         static void Bare(Piece p, bool hide)
         {
             if (!p) return;
             p.GetComponent<MeshRenderer>().forceRenderingOff = hide;
-            p.Box.excludeLayers = hide ? 1 << Player.Layer : 0;
+            p.Pass(hide);
         }
 
         void Gone()
@@ -205,7 +295,7 @@ namespace AlliantTower
             var floorsShown = new HashSet<FloorMesh>();
             foreach (var p in hidden)
             {
-                Bare(p, false);
+                Restore(p);
                 if (p && p.FloorMesh && floorsShown.Add(p.FloorMesh)) p.FloorMesh.Unmerge();   // the merged floor was made without them
             }
             hidden.Clear();

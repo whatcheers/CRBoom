@@ -1379,6 +1379,50 @@
    "smoothness": 0.1,
    "emission": "",
    "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_FedCourt_Mirror",
+   "albedo": "Hero_FedCourt_Mirror",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.0,
+   "smoothness": 0.94,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_FedCourt_Exhibit",
+   "albedo": "Hero_FedCourt_Exhibit",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.0,
+   "smoothness": 0.2,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_FedCourt_Carpet2",
+   "albedo": "Hero_FedCourt_Carpet2",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.0,
+   "smoothness": 0.02,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_FedCourt_StairSign",
+   "albedo": "Hero_FedCourt_StairSign",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.0,
+   "smoothness": 0.2,
+   "emission": "",
+   "emission_strength": 0.0
   }
  ]
 }

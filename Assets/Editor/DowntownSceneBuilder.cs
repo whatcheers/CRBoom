@@ -648,7 +648,7 @@ namespace AlliantTower.EditorTools
             var from = glass.vertices;
             var toWall = b.transform.worldToLocalMatrix * b.details.transform.localToWorldMatrix;
             for (int i = 0; i < panes.Length; i++)
-                if (panes[i] == clear || panes[i].name == "Detailed_Glass")
+                if (panes[i] == clear || panes[i].name == "Detailed_Glass" || panes[i].name == "Hero_FedCourt_Mirror")
                     foreach (int k in glass.GetTriangles(i)) { tris.Add(points.Count); points.Add(toWall.MultiplyPoint3x4(from[k])); }
             string solidName = b.name + " solid";
             foreach (var old in AssetDatabase.LoadAllAssetsAtPath(MeshPath).Where(o => o is Mesh && o.name == solidName).ToArray()) Object.DestroyImmediate(old, true);
@@ -666,14 +666,14 @@ namespace AlliantTower.EditorTools
             var shape = rooms.GetComponent<MeshCollider>();
             if (!shape) shape = rooms.gameObject.AddComponent<MeshCollider>();
             shape.sharedMesh = rooms.GetComponent<MeshFilter>().sharedMesh;
-            rooms.sharedMaterials = rooms.sharedMaterials.Select(m => m == clear || m.name.EndsWith(" Inside") ? m : Own(m.name + " Inside", m, m.name.EndsWith("_Light") ? 1.1f : .42f)).ToArray();
+            rooms.sharedMaterials = PrefabUtility.GetCorrespondingObjectFromSource(rooms).sharedMaterials.Select(m => m == clear ? m : Own(m.name + " Inside", m, m.name.EndsWith("_Light") ? 1.1f : .42f)).ToArray();
 
             var plan = JsonUtility.FromJson<CourtPlan>(System.IO.File.ReadAllText("Assets/DowntownWalk/fedcourt_doors.json"));
             var court = rooms.GetComponent<FederalCourthouse>();
             if (!court) court = rooms.gameObject.AddComponent<FederalCourthouse>();
             Vector3 At(float x, float y, float z) => new Vector3(x, z, y);         // Blender is z up; the city stands at the origin
             court.building = b;
-            court.leaves = plan.doors.Select(d => new FederalCourthouse.Leaf { hinge = At(d.hx, d.hy, d.z), edge = At(d.fx, d.fy, d.z), height = d.h, glass = d.look == "glass" }).ToArray();
+            court.leaves = plan.doors.Select(d => new FederalCourthouse.Leaf { hinge = At(d.hx, d.hy, d.z), edge = At(d.fx, d.fy, d.z), height = d.h, glass = d.look == "glass", office = d.look == "office" }).ToArray();
             court.up = At(plan.up[0], plan.up[1], 0); court.upOut = At(plan.up[2], plan.up[3], 0);
             court.down = At(plan.down[0], plan.down[1], 0); court.downOut = At(plan.down[2], plan.down[3], 0);
             court.floors = plan.floors;
@@ -693,7 +693,7 @@ namespace AlliantTower.EditorTools
         /// <summary>Batch: puts the rebuilt Federal Courthouse, inside and out, into the saved scene, without building the scene again. Run after build_fedcourt_blender.py.</summary>
         public static void CourthouseInSavedScene()
         {
-            if (!AssetDatabase.LoadAssetAtPath<Material>("Assets/DowntownWalk/Materials/Hero_FedCourt_Clear.mat")) DowntownWalkSetup.Setup();   // makes the materials; slow, it imports every tile again
+            if (!AssetDatabase.LoadAssetAtPath<Material>("Assets/DowntownWalk/Materials/Hero_FedCourt_Mirror.mat")) DowntownWalkSetup.SetupNamed("Assets/DowntownWalk", "Hero_FedCourt_");   // makes the materials that are missing
             var scene = EditorSceneManager.OpenScene(ScenePath);
             var b = Object.FindObjectsByType<BreakableBuilding>(FindObjectsInactive.Include).Single(x => x.name == Courthouse);
             var city = b.transform.parent;

@@ -352,8 +352,18 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Hero_FedCourt_Carpet2
+    second: {fileID: 2100000, guid: f3ccd297540e6fb4c9f1a54e2d34bd89, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Hero_FedCourt_Clear
     second: {fileID: 2100000, guid: ae7eb622ff395e648921aa3ce2d3477e, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_FedCourt_Exhibit
+    second: {fileID: 2100000, guid: 4eb596ee97699664ea41150c441c01dd, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
@@ -384,6 +394,11 @@ ModelImporter:
       assembly: UnityEngine.CoreModule
       name: Hero_FedCourt_Membrane
     second: {fileID: 2100000, guid: e9ad3907d3219074294271808742ea98, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_FedCourt_Mirror
+    second: {fileID: 2100000, guid: 07647cbb85bf4f64287521b877456b23, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
@@ -449,6 +464,11 @@ ModelImporter:
       assembly: UnityEngine.CoreModule
       name: Hero_FedCourt_Slate
     second: {fileID: 2100000, guid: 1fb7a78c253a0e84bad4f7dcdd76ef0a, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_FedCourt_StairSign
+    second: {fileID: 2100000, guid: 70028abf8afc1474096a396347718150, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule

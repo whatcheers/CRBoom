@@ -220,6 +220,19 @@ public static class DowntownWalkSetup
     /// <summary>Only for models that have no materials yet; the others keep theirs.</summary>
     public static void SetupNew() => Setup(true);
 
+    /// <summary>Makes only the materials whose names start with this, for the model in one folder: quick, no other tile is imported again.</summary>
+    public static void SetupNamed(string dir, string prefix)
+    {
+        string fbx = Directory.GetFiles(dir, "*.fbx")[0].Replace('\\', '/');
+        var list = JsonUtility.FromJson<SpecList>(File.ReadAllText(dir + "/unity_materials.json"));
+        var importer = (ModelImporter)AssetImporter.GetAtPath(fbx);
+        foreach (var s in list.materials)
+            if (s.name.StartsWith(prefix))
+                importer.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), s.name), Build(s, dir, DetectPipe(), dir + "/Materials/" + s.name + ".mat"));
+        AssetDatabase.SaveAssets();
+        importer.SaveAndReimport();
+    }
+
     static void Setup(bool onlyNew)
     {
         string pipe = DetectPipe();
