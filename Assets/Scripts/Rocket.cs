@@ -56,7 +56,7 @@ namespace CedarRally
                 origin = transform.position + direction * Nose;
             }
 
-            float end = Mathf.Min(age + dt, Mathf.Clamp(Fuse / Speed, 0, Lifetime));
+            float burnt = Mathf.Clamp(Fuse / Speed, 0, Lifetime), end = Mathf.Min(age + dt, burnt);
             Vector3 nose = origin + Displacement(direction, age);
             // Bound chord error to about 3 mm under normal gravity, even on a hitch.
             while (age < end)
@@ -93,7 +93,8 @@ namespace CedarRally
                     return true;
                 }
             }
-            if (Fuse >= Range || age < Fuse / Speed) return false;
+            // With room for rounding: exactly at its fuse a rocket could count as not there yet, and hang in the air for good
+            if (Fuse >= Range || age < burnt - 1e-4f) return false;
             blast = nose - transform.forward * StandOff;
             return true;
         }

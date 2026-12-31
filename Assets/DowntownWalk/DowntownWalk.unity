@@ -284073,7 +284073,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8f6797f602cf6214f9f2b2cf0cba9e3d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::AlliantTower.BreakableBuilding
-  details: {fileID: 1734067458}
+  details: {fileID: 711116939}
   type: 0
   interior: {fileID: 0}
   core: {fileID: 0}
@@ -284103,7 +284103,7 @@ MeshCollider:
   serializedVersion: 5
   m_Convex: 0
   m_CookingOptions: 30
-  m_Mesh: {fileID: -4019552741642774700, guid: f940ad527ba2ef944ae28114275a0d09, type: 2}
+  m_Mesh: {fileID: 1887724871884890598, guid: f940ad527ba2ef944ae28114275a0d09, type: 2}
 --- !u!114 &497383760
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -450595,6 +450595,101 @@ MeshCollider:
   m_Convex: 0
   m_CookingOptions: 30
   m_Mesh: {fileID: -3906145659715821502, guid: 3567bd64425837b4e800345cb0cd18aa, type: 3}
+--- !u!1 &711116938
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 711116941}
+  - component: {fileID: 711116940}
+  - component: {fileID: 711116939}
+  m_Layer: 0
+  m_Name: U.S. District Court Northern District of Iowa trim
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!23 &711116939
+MeshRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 711116938}
+  m_Enabled: 1
+  m_CastShadows: 1
+  m_ReceiveShadows: 1
+  m_DynamicOccludee: 1
+  m_StaticShadowCaster: 0
+  m_MotionVectors: 1
+  m_LightProbeUsage: 1
+  m_ReflectionProbeUsage: 1
+  m_RayTracingMode: 2
+  m_RayTraceProcedural: 0
+  m_RayTracingAccelStructBuildFlagsOverride: 0
+  m_RayTracingAccelStructBuildFlags: 1
+  m_SmallMeshCulling: 1
+  m_ForceMeshLod: -1
+  m_MeshLodSelectionBias: 0
+  m_RenderingLayerMask: 1
+  m_RendererPriority: 0
+  m_Materials:
+  - {fileID: 2100000, guid: 07647cbb85bf4f64287521b877456b23, type: 2}
+  - {fileID: 2100000, guid: ae7eb622ff395e648921aa3ce2d3477e, type: 2}
+  - {fileID: 2100000, guid: 32f36297fe3165c459f7d71b57432641, type: 2}
+  - {fileID: 2100000, guid: 9e1e7a6514bf9e24ca9ed28aec1d9f29, type: 2}
+  - {fileID: 2100000, guid: 8fd6bbe5fcbf0094aad00f28941e2455, type: 2}
+  - {fileID: 2100000, guid: 1507733ff50691840bd0ba8c712cff46, type: 2}
+  m_StaticBatchInfo:
+    firstSubMesh: 0
+    subMeshCount: 0
+  m_StaticBatchRoot: {fileID: 0}
+  m_ProbeAnchor: {fileID: 0}
+  m_LightProbeVolumeOverride: {fileID: 0}
+  m_ScaleInLightmap: 1
+  m_ReceiveGI: 1
+  m_PreserveUVs: 0
+  m_IgnoreNormalsForChartDetection: 0
+  m_ImportantGI: 0
+  m_StitchLightmapSeams: 1
+  m_SelectedEditorRenderState: 3
+  m_MinimumChartSize: 4
+  m_AutoUVMaxDistance: 0.5
+  m_AutoUVMaxAngle: 89
+  m_LightmapParameters: {fileID: 0}
+  m_GlobalIlluminationMeshLod: 0
+  m_SortingLayerID: 0
+  m_SortingLayer: 0
+  m_SortingOrder: 0
+  m_MaskInteraction: 0
+  m_AdditionalVertexStreams: {fileID: 0}
+--- !u!33 &711116940
+MeshFilter:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 711116938}
+  m_Mesh: {fileID: -5944285844274556553, guid: 0d5d6f24212278a429a7f0580b4132fb, type: 3}
+--- !u!4 &711116941
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 711116938}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1273878650}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &711167035
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -812039,7 +812134,7 @@ PrefabInstance:
       addedObject: {fileID: 2101206494}
     - targetCorrespondingSourceObject: {fileID: -3967238242135698357, guid: 0d5d6f24212278a429a7f0580b4132fb, type: 3}
       insertIndex: -1
-      addedObject: {fileID: 1734067460}
+      addedObject: {fileID: 711116941}
     m_AddedComponents:
     - targetCorrespondingSourceObject: {fileID: -4052084101245894311, guid: 0d5d6f24212278a429a7f0580b4132fb, type: 3}
       insertIndex: -1
@@ -1140066,101 +1140161,6 @@ MeshCollider:
   m_Convex: 0
   m_CookingOptions: 30
   m_Mesh: {fileID: -268541129127354389, guid: 8dc47437abc7a0140990be4b91a61a3e, type: 3}
---- !u!1 &1734067457
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 1734067460}
-  - component: {fileID: 1734067459}
-  - component: {fileID: 1734067458}
-  m_Layer: 0
-  m_Name: U.S. District Court Northern District of Iowa trim
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!23 &1734067458
-MeshRenderer:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1734067457}
-  m_Enabled: 1
-  m_CastShadows: 1
-  m_ReceiveShadows: 1
-  m_DynamicOccludee: 1
-  m_StaticShadowCaster: 0
-  m_MotionVectors: 1
-  m_LightProbeUsage: 1
-  m_ReflectionProbeUsage: 1
-  m_RayTracingMode: 2
-  m_RayTraceProcedural: 0
-  m_RayTracingAccelStructBuildFlagsOverride: 0
-  m_RayTracingAccelStructBuildFlags: 1
-  m_SmallMeshCulling: 1
-  m_ForceMeshLod: -1
-  m_MeshLodSelectionBias: 0
-  m_RenderingLayerMask: 1
-  m_RendererPriority: 0
-  m_Materials:
-  - {fileID: 2100000, guid: 07647cbb85bf4f64287521b877456b23, type: 2}
-  - {fileID: 2100000, guid: ae7eb622ff395e648921aa3ce2d3477e, type: 2}
-  - {fileID: 2100000, guid: 32f36297fe3165c459f7d71b57432641, type: 2}
-  - {fileID: 2100000, guid: 9e1e7a6514bf9e24ca9ed28aec1d9f29, type: 2}
-  - {fileID: 2100000, guid: 8fd6bbe5fcbf0094aad00f28941e2455, type: 2}
-  - {fileID: 2100000, guid: 1507733ff50691840bd0ba8c712cff46, type: 2}
-  m_StaticBatchInfo:
-    firstSubMesh: 0
-    subMeshCount: 0
-  m_StaticBatchRoot: {fileID: 0}
-  m_ProbeAnchor: {fileID: 0}
-  m_LightProbeVolumeOverride: {fileID: 0}
-  m_ScaleInLightmap: 1
-  m_ReceiveGI: 1
-  m_PreserveUVs: 0
-  m_IgnoreNormalsForChartDetection: 0
-  m_ImportantGI: 0
-  m_StitchLightmapSeams: 1
-  m_SelectedEditorRenderState: 3
-  m_MinimumChartSize: 4
-  m_AutoUVMaxDistance: 0.5
-  m_AutoUVMaxAngle: 89
-  m_LightmapParameters: {fileID: 0}
-  m_GlobalIlluminationMeshLod: 0
-  m_SortingLayerID: 0
-  m_SortingLayer: 0
-  m_SortingOrder: 0
-  m_MaskInteraction: 0
-  m_AdditionalVertexStreams: {fileID: 0}
---- !u!33 &1734067459
-MeshFilter:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1734067457}
-  m_Mesh: {fileID: -5944285844274556553, guid: 0d5d6f24212278a429a7f0580b4132fb, type: 3}
---- !u!4 &1734067460
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1734067457}
-  serializedVersion: 2
-  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 1273878650}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &1734199108
 MonoBehaviour:
   m_ObjectHideFlags: 0

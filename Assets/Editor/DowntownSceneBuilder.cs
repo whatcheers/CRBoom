@@ -714,6 +714,26 @@ namespace AlliantTower.EditorTools
             if (Application.isBatchMode) EditorApplication.Exit(0);
         }
 
+        /// <summary>Batch: gives the Czech museum its roof textures in the saved scene. Run after build_czech_museum_roof_blender.py.</summary>
+        public static void MuseumInSavedScene()
+        {
+            const string dir = "Assets/DowntownWalk/Tiles/South", name = "National Czech & Slovak Museum & Library";
+            AssetDatabase.Refresh();
+            DowntownWalkSetup.SetupNamed(dir, "Hero_NCSML_");
+            var scene = EditorSceneManager.OpenScene(ScenePath);
+            var model = AssetDatabase.LoadAssetAtPath<GameObject>(dir + "/tile_south.fbx").GetComponentsInChildren<MeshRenderer>(true).Single(r => r.name == name);
+            var b = scene.GetRootGameObjects().Single(g => g.name == TilePrefix + "tile_south").GetComponentsInChildren<BreakableBuilding>(true).Single(x => x.name == name);
+            var look = b.GetComponent<MeshRenderer>();
+            look.sharedMaterials = model.sharedMaterials;                         // the scene keeps a list of its own
+            b.GetComponent<MeshFilter>().sharedMesh = b.GetComponent<MeshCollider>().sharedMesh = model.GetComponent<MeshFilter>().sharedMesh;
+            if (look.sharedMaterials.Count(m => m && m.name.StartsWith("Hero_NCSML_") && m.mainTexture) != 2) throw new System.InvalidOperationException("The roof has no textures");
+            EditorUtility.SetDirty(b.gameObject);
+            EditorSceneManager.MarkSceneDirty(scene);
+            AssetDatabase.SaveAssets();
+            Debug.Log($"Museum: {look.bounds}, {string.Join(", ", look.sharedMaterials.Select(m => m ? m.name : "none"))}; saved {EditorSceneManager.SaveScene(scene)}");
+            if (Application.isBatchMode) EditorApplication.Exit(0);
+        }
+
         /// <summary>Batch: puts the rebuilt casino and its grounds into the saved scene, without building the scene again. Run after build_casino_blender.py.</summary>
         public static void CasinoInSavedScene()
         {

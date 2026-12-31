@@ -522,6 +522,28 @@
    "smoothness": 0.22,
    "emission": "",
    "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_NCSML_Shingle",
+   "albedo": "Hero_NCSML_Shingle",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.0,
+   "smoothness": 0.12,
+   "emission": "",
+   "emission_strength": 0.0
+  },
+  {
+   "name": "Hero_NCSML_Membrane",
+   "albedo": "Hero_NCSML_Membrane",
+   "msmap": "",
+   "detail": "",
+   "detail_mask": false,
+   "metallic": 0.0,
+   "smoothness": 0.2,
+   "emission": "",
+   "emission_strength": 0.0
   }
  ]
 }

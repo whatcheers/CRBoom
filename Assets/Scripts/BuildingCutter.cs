@@ -817,12 +817,11 @@ namespace AlliantTower
             foreach (var unit in Units(detail))
             {
                 var plane = Match(unit, out _) ?? Match(unit, out _, 2.2f);       // glass in a wide opening is far from any wall
-                if (plane == null && !Over(unit)) continue;
                 foreach (var (m, _, t) in unit.parts)
                 {
                     t.normal = t.normal.magnitude < 1e-7f ? Vector3.up : t.normal.normalized;
                     t.material = firstMaterial + m;
-                    (plane != null ? plane.detail : undersides).Add(t);           // on no wall: goes with the nearest floor or roof
+                    (plane != null ? plane.detail : undersides).Add(t);           // on no wall, such as a canopy and its columns: goes with the nearest floor or roof
                 }
             }
         }

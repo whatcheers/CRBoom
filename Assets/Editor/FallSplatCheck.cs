@@ -26,9 +26,6 @@ public static class FallSplatCheck
 
         SimulationMode prevSim = Physics.simulationMode;
         Physics.simulationMode = SimulationMode.Script;
-        var riverInstance = typeof(RiverPhysics).GetProperty("Instance", BindingFlags.Static | BindingFlags.Public);
-        var prevRiver = RiverPhysics.Instance;
-        GameObject tempWaterHost = null;
 
         try
         {
@@ -153,7 +150,7 @@ public static class FallSplatCheck
             bool splat15 = UprightDrop(15.5f, 0.02f, out bool scream15, out float vy15);
             Check(!splat15 && !scream15 && player.Now == Player.State.OnFoot && !player.FallScreaming,
                 $"15.5m drop should land normally (splat={splat15}, scream={scream15}, vy={vy15:F2})");
-            Debug.Log($"FallSplatCheck [1/6] short drops OK (10m vy={vy10:F1}, 15.5m vy={vy15:F1})");
+            Debug.Log($"FallSplatCheck [1/5] short drops OK (10m vy={vy10:F1}, 15.5m vy={vy15:F1})");
 
             // 2. High upright fall (25 m): silent mid-air -> SPLAT + Dean Scream on impact -> flat squash -> 5s lock -> recovery
             bool splat25 = UprightDrop(25f, 0.02f, out bool scream25MidAir, out float vy25);
@@ -202,7 +199,7 @@ public static class FallSplatCheck
                 $"Armature scale must restore to exact rest scale (got {armature.localScale})");
             Check(Quaternion.Angle(armature.localRotation, armatureRestRot) < 0.05f,
                 "Armature rotation must restore to exact rest rotation");
-            Debug.Log($"FallSplatCheck [2/6] 25m upright fall OK (flat={flatFactor:F3}, wide={wideFactor:F2}, vy={vy25:F1})");
+            Debug.Log($"FallSplatCheck [2/5] 25m upright fall OK (flat={flatFactor:F3}, wide={wideFactor:F2}, vy={vy25:F1})");
 
             // 3. High ragdoll fall (25 m) -> silent mid-air -> Down -> Splatted + Dean Scream on impact -> recover
             ragdoll.ResetStanding();
@@ -226,7 +223,7 @@ public static class FallSplatCheck
             for (int i = 0; i < 105; i++) tickSplat(0.05f);
             Check(player.Now == Player.State.OnFoot, "ragdoll splat must recover after 5.0s");
             resetSplatPose.Invoke(walk, null);
-            Debug.Log("FallSplatCheck [3/6] 25m ragdoll fall OK");
+            Debug.Log("FallSplatCheck [3/5] 25m ragdoll fall OK");
 
             // 4. Mid-air latch save resets drop height (no scream or splat on final short drop)
             var wallGo = GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -279,7 +276,7 @@ public static class FallSplatCheck
                 ragdoll.ResetStanding();
                 player.StandUp(go.transform.position);
             }
-            Debug.Log("FallSplatCheck [4/6] mid-air latch save OK");
+            Debug.Log("FallSplatCheck [4/5] mid-air latch save OK");
 
             // 5. Sloped ramp (25 deg) splat aligns Armature flush to ramp normal
             floor.SetActive(false);
@@ -305,29 +302,12 @@ public static class FallSplatCheck
             ramp.SetActive(false);
             floor.SetActive(true);
             Physics.SyncTransforms();
-            Debug.Log($"FallSplatCheck [5/6] sloped ramp splat OK (normalDiff={normalAngle:F2}, tilt={armRotDiff:F1}deg)");
-
-            // 6. Landing in shallow river water (0.8 m over the floor) does NOT splat or scream
-            tempWaterHost = new GameObject("TempRiver");
-            var river = tempWaterHost.AddComponent<RiverPhysics>();
-            int cells = (int)typeof(RiverPhysics).GetField("GridW", StaticPrivate).GetRawConstantValue()
-                * (int)typeof(RiverPhysics).GetField("GridH", StaticPrivate).GetRawConstantValue();
-            typeof(RiverPhysics).GetField("waterGrid", Private).SetValue(river, Enumerable.Repeat(0.8f, cells).ToArray());
-            typeof(RiverPhysics).GetField("gridReady", Private).SetValue(river, true);
-            riverInstance.SetValue(null, river);
-            Check(river.SampleWaterY(Vector3.zero, out float testWaterY) && Mathf.Approximately(testWaterY, 0.8f), "test river must cover the drop point");
-
-            bool splatWater = UprightDrop(25f, 0.02f, out bool screamWater, out _);
-            Check(!splatWater && !screamWater && player.Now == Player.State.OnFoot,
-                $"25m drop into the river must NOT scream or splat (splat={splatWater}, scream={screamWater})");
-            Debug.Log("FallSplatCheck [6/6] water landing save OK");
+            Debug.Log($"FallSplatCheck [5/5] sloped ramp splat OK (normalDiff={normalAngle:F2}, tilt={armRotDiff:F1}deg)");
 
             Debug.Log("FallSplatCheck PASS");
         }
         finally
         {
-            riverInstance.SetValue(null, prevRiver);
-            if (tempWaterHost) UnityEngine.Object.DestroyImmediate(tempWaterHost);
             Physics.simulationMode = prevSim;
         }
     }

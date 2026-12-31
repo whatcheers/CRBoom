@@ -222,6 +222,16 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Hero_NCSML_Membrane
+    second: {fileID: 2100000, guid: 4ac410e13d7ddcc4ebd90d4b76c07d41, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_NCSML_Shingle
+    second: {fileID: 2100000, guid: 11e1130636b0ee645959e0183c81eff0, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Prop_Metal
     second: {fileID: 2100000, guid: ad9bf11c7adb4a147a71c4157123617e, type: 2}
   - first:
