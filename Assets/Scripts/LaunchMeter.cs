@@ -105,7 +105,7 @@ namespace CedarRally
 
             bool invalid = player.Flying
                         || player.Now == Player.State.InCar
-                        || player.Now == Player.State.Artillery
+                        || player.Now == Player.State.Artillery || player.Now == Player.State.InMachine
                         || player.Climbing;
 
             bool rocketJump = walk && walk.RocketJumping;

@@ -43,6 +43,25 @@ public class DowntownWalkImport : AssetPostprocessor
             cl.maxTextureSize = 1024;
             return;
         }
+        if (assetPath.Replace('\\', '/').StartsWith("Assets/Textures/Ground/"))
+        {
+            var gt = (TextureImporter)assetImporter;
+            string gn = Path.GetFileNameWithoutExtension(assetPath);
+            gt.npotScale = TextureImporterNPOTScale.None;
+            gt.wrapMode = TextureWrapMode.Repeat;
+            gt.anisoLevel = 8;
+            gt.maxTextureSize = 2048;
+            if (gn.EndsWith("_Normal"))
+            {
+                gt.textureType = TextureImporterType.NormalMap;
+                gt.sRGBTexture = false;
+            }
+            else if (gn.EndsWith("_MetallicSmoothness") || gn.EndsWith("_AO"))
+            {
+                gt.sRGBTexture = false;
+            }
+            return;
+        }
         if (!InDowntownFolder(assetPath, out _)) return;
         var ti = (TextureImporter)assetImporter;
         string n = Path.GetFileNameWithoutExtension(assetPath);
@@ -67,7 +86,21 @@ public class DowntownWalkImport : AssetPostprocessor
                 ti.sRGBTexture = false;
             }
         }
-        if (n.StartsWith("Ground_")) { ti.wrapMode = TextureWrapMode.Repeat; ti.anisoLevel = 8; }
+        if (n.StartsWith("Ground_"))
+        {
+            ti.wrapMode = TextureWrapMode.Repeat;
+            ti.anisoLevel = 8;
+            ti.maxTextureSize = 2048;
+            if (n.EndsWith("_Normal"))
+            {
+                ti.textureType = TextureImporterType.NormalMap;
+                ti.sRGBTexture = false;
+            }
+            else if (n.EndsWith("_AO"))
+            {
+                ti.sRGBTexture = false;
+            }
+        }
         if (n.StartsWith("Facade_") && !n.EndsWith("_MetallicSmoothness"))
         {
             ti.alphaSource = TextureImporterAlphaSource.FromInput;   // alpha = detail mask, not transparency
@@ -96,11 +129,91 @@ public static class DowntownWalkSetup
 {
     [System.Serializable] class Spec
     {
-        public string name, albedo, msmap, detail, detail_bump, emission;
+        public string name, albedo, msmap, bump, ao, detail, detail_bump, emission;
         public bool detail_mask;
-        public float metallic, smoothness, emission_strength, detail_bump_scale;
+        public float metallic, smoothness, emission_strength, detail_bump_scale, bump_scale, ao_strength, uv_scale;
     }
     [System.Serializable] class SpecList { public Spec[] materials; }
+
+    static string DetectPipe()
+    {
+        var rp = GraphicsSettings.currentRenderPipeline;
+        return rp == null ? "builtin" : rp.GetType().Name.Contains("Universal") ? "urp" : rp.GetType().Name.Contains("HD") ? "hdrp" : "builtin";
+    }
+
+    [MenuItem("Tools/Downtown Walk/Refresh Ground Materials")]
+    public static void RefreshGroundMaterials()
+    {
+        const string root = "Assets/DowntownWalk";
+        const string jsonPath = root + "/unity_materials.json";
+        const string matDir = root + "/Materials";
+        var json = AssetDatabase.LoadAssetAtPath<TextAsset>(jsonPath);
+        if (json == null) throw new FileNotFoundException("Missing " + jsonPath);
+        string pipe = DetectPipe();
+        if (!AssetDatabase.IsValidFolder(matDir)) AssetDatabase.CreateFolder(root, "Materials");
+        var list = JsonUtility.FromJson<SpecList>(json.text);
+        int n = 0;
+        foreach (var s in list.materials)
+        {
+            if (string.IsNullOrEmpty(s.name) || !s.name.StartsWith("Ground_")) continue;
+            Build(s, root, pipe, matDir + "/" + s.name + ".mat");
+            n++;
+        }
+
+        // Create/update drag-and-drop sample materials for bonus CC0 demolition/dirt sets.
+        const string bonusDir = "Assets/Textures/Ground";
+        if (AssetDatabase.IsValidFolder(bonusDir))
+        {
+            foreach (var guid in AssetDatabase.FindAssets("t:Texture2D", new[] { bonusDir }))
+            {
+                string tp = AssetDatabase.GUIDToAssetPath(guid);
+                if (tp.EndsWith(".png", System.StringComparison.OrdinalIgnoreCase))
+                    AssetDatabase.ImportAsset(tp, ImportAssetOptions.ForceUpdate);
+            }
+            string[] bonusSets = { "Ground_Gravel_Dirty", "Concrete_Dirty", "Rubble_Construction", "Dirt_Earth" };
+            Shader sh = Shader.Find(pipe == "urp" ? "Universal Render Pipeline/Lit" : pipe == "hdrp" ? "HDRP/Lit" : "Standard");
+            foreach (var b in bonusSets)
+            {
+                var alb = AssetDatabase.LoadAssetAtPath<Texture2D>($"{bonusDir}/{b}.png");
+                if (alb == null) continue;
+                var ms = AssetDatabase.LoadAssetAtPath<Texture2D>($"{bonusDir}/{b}_MetallicSmoothness.png");
+                var nor = AssetDatabase.LoadAssetAtPath<Texture2D>($"{bonusDir}/{b}_Normal.png");
+                var ao = AssetDatabase.LoadAssetAtPath<Texture2D>($"{bonusDir}/{b}_AO.png");
+                string mpath = $"{bonusDir}/{b}.mat";
+                var m = AssetDatabase.LoadAssetAtPath<Material>(mpath);
+                if (m == null) { m = new Material(sh); AssetDatabase.CreateAsset(m, mpath); }
+                else m.shader = sh;
+                if (pipe == "urp")
+                {
+                    m.SetTexture("_BaseMap", alb); m.SetColor("_BaseColor", Color.white);
+                    m.SetFloat("_Metallic", 0f); m.SetFloat("_Smoothness", 1f);
+                    if (ms != null) { m.SetTexture("_MetallicGlossMap", ms); m.EnableKeyword("_METALLICSPECGLOSSMAP"); }
+                    if (nor != null) { m.SetTexture("_BumpMap", nor); m.SetFloat("_BumpScale", 0.85f); m.EnableKeyword("_NORMALMAP"); }
+                    if (ao != null) { m.SetTexture("_OcclusionMap", ao); m.SetFloat("_OcclusionStrength", 0.75f); }
+                }
+                else if (pipe == "hdrp")
+                {
+                    m.SetTexture("_BaseColorMap", alb); m.SetColor("_BaseColor", Color.white);
+                }
+                else
+                {
+                    m.SetTexture("_MainTex", alb); m.SetColor("_Color", Color.white);
+                    m.SetFloat("_Metallic", 0f); m.SetFloat("_Glossiness", 1f);
+                    if (ms != null)
+                    {
+                        m.SetTexture("_MetallicGlossMap", ms); m.SetFloat("_GlossMapScale", 1f);
+                        m.SetFloat("_SmoothnessTextureChannel", 0f); m.EnableKeyword("_METALLICGLOSSMAP");
+                    }
+                    if (nor != null) { m.SetTexture("_BumpMap", nor); m.SetFloat("_BumpScale", 0.85f); m.EnableKeyword("_NORMALMAP"); }
+                    if (ao != null) { m.SetTexture("_OcclusionMap", ao); m.SetFloat("_OcclusionStrength", 0.75f); }
+                }
+                EditorUtility.SetDirty(m);
+            }
+        }
+
+        AssetDatabase.SaveAssets();
+        Debug.Log($"Downtown Walk: refreshed {n} Ground_* materials ({pipe})");
+    }
 
     [MenuItem("Tools/Downtown Walk/Set Up Materials")]
     public static void Setup() => Setup(false);
@@ -109,8 +222,7 @@ public static class DowntownWalkSetup
 
     static void Setup(bool onlyNew)
     {
-        var rp = GraphicsSettings.currentRenderPipeline;
-        string pipe = rp == null ? "builtin" : rp.GetType().Name.Contains("Universal") ? "urp" : rp.GetType().Name.Contains("HD") ? "hdrp" : "builtin";
+        string pipe = DetectPipe();
         int totalMats = 0, totalModels = 0;
         // A picture imported under the old 2048 limit keeps it until it is imported again
         const string map = "Assets/Resources/UI/cedar_rapids_map.png";
@@ -184,7 +296,8 @@ public static class DowntownWalkSetup
         if (m == null) { m = new Material(sh); AssetDatabase.CreateAsset(m, path); }
         else m.shader = sh;
 
-        var albedo = Tex(dir, s.albedo); var ms = Tex(dir, s.msmap); var det = Tex(dir, s.detail); var detN = Tex(dir, s.detail_bump); var em = Tex(dir, s.emission);
+        var albedo = Tex(dir, s.albedo); var ms = Tex(dir, s.msmap); var bump = Tex(dir, s.bump); var ao = Tex(dir, s.ao); var det = Tex(dir, s.detail); var detN = Tex(dir, s.detail_bump); var em = Tex(dir, s.emission);
+        Vector2 sc = s.uv_scale > 0f ? new Vector2(s.uv_scale, s.uv_scale) : Vector2.one;
         if (sh.name == "DowntownWalk/Facade URP")
         {
             m.SetTexture("_BaseMap", albedo);
@@ -199,9 +312,14 @@ public static class DowntownWalkSetup
         }
         else if (pipe == "urp")
         {
-            m.SetTexture("_BaseMap", albedo); m.SetColor("_BaseColor", Color.white);
+            m.SetTexture("_BaseMap", albedo); m.SetTextureScale("_BaseMap", sc); m.SetColor("_BaseColor", Color.white);
             m.SetFloat("_Metallic", s.metallic); m.SetFloat("_Smoothness", s.smoothness);
             if (ms != null) { m.SetTexture("_MetallicGlossMap", ms); m.EnableKeyword("_METALLICSPECGLOSSMAP"); }
+            else { m.SetTexture("_MetallicGlossMap", null); m.DisableKeyword("_METALLICSPECGLOSSMAP"); }
+            if (bump != null) { m.SetTexture("_BumpMap", bump); m.SetFloat("_BumpScale", s.bump_scale > 0f ? s.bump_scale : 1f); m.EnableKeyword("_NORMALMAP"); }
+            else { m.SetTexture("_BumpMap", null); m.DisableKeyword("_NORMALMAP"); }
+            if (ao != null) { m.SetTexture("_OcclusionMap", ao); m.SetFloat("_OcclusionStrength", s.ao_strength > 0f ? s.ao_strength : 1f); }
+            else { m.SetTexture("_OcclusionMap", null); }
             if (em != null) Emission(m, em, s.emission_strength);
         }
         else if (pipe == "hdrp")
@@ -212,12 +330,38 @@ public static class DowntownWalkSetup
         else
         {
             m.SetTexture("_MainTex", albedo);
+            m.SetTextureScale("_MainTex", sc);
             m.SetColor("_Color", s.name == "Ground_Ground_base" ? new Color(0.68f, 0.79f, 0.58f, 1f) : Color.white);
             m.SetFloat("_Metallic", s.metallic); m.SetFloat("_Glossiness", s.smoothness);
             if (ms != null)
             {
                 m.SetTexture("_MetallicGlossMap", ms); m.SetFloat("_GlossMapScale", 1f);
                 m.SetFloat("_SmoothnessTextureChannel", 0f); m.EnableKeyword("_METALLICGLOSSMAP");
+            }
+            else
+            {
+                m.SetTexture("_MetallicGlossMap", null);
+                m.DisableKeyword("_METALLICGLOSSMAP");
+            }
+            if (bump != null)
+            {
+                m.SetTexture("_BumpMap", bump);
+                m.SetFloat("_BumpScale", s.bump_scale > 0f ? s.bump_scale : 1f);
+                m.EnableKeyword("_NORMALMAP");
+            }
+            else
+            {
+                m.SetTexture("_BumpMap", null);
+                m.DisableKeyword("_NORMALMAP");
+            }
+            if (ao != null)
+            {
+                m.SetTexture("_OcclusionMap", ao);
+                m.SetFloat("_OcclusionStrength", s.ao_strength > 0f ? s.ao_strength : 1f);
+            }
+            else
+            {
+                m.SetTexture("_OcclusionMap", null);
             }
             if (det != null)
             {

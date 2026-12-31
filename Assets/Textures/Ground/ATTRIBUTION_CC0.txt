@@ -1,0 +1,25 @@
+CRBoom 2K CC0 Ground PBR Texture Attribution
+=============================================
+All textures below are licensed under CC0 1.0 Universal (Public Domain).
+Free for any use including commercial redistribution, no attribution required.
+Recorded here for asset provenance and reproducibility via downtown-walk/scripts/fetch_ground_pbr.py.
+
+- Ground_Roads  <-  Poly Haven asphalt_03 (https://polyhaven.com/a/asphalt_03)  [Assets/DowntownWalk/textures]  AO=yes
+- Ground_Parking_lots  <-  Poly Haven asphalt_04 (https://polyhaven.com/a/asphalt_04)  [Assets/DowntownWalk/textures]  AO=yes
+- Ground_Bridge_decks  <-  Poly Haven concrete_floor_02 (https://polyhaven.com/a/concrete_floor_02)  [Assets/DowntownWalk/textures]  AO=yes
+- Ground_Sidewalks  <-  ambientCG Concrete034 (https://ambientcg.com/view?id=Concrete034)  [Assets/DowntownWalk/textures]  AO=yes
+- Ground_Plazas  <-  ambientCG PavingStones118 (https://ambientcg.com/view?id=PavingStones118)  [Assets/DowntownWalk/textures]  AO=yes
+- Ground_Kerbs  <-  ambientCG Concrete034 (https://ambientcg.com/view?id=Concrete034)  [Assets/DowntownWalk/textures]  AO=no
+- Ground_Bridge_parapets  <-  ambientCG Concrete042A (https://ambientcg.com/view?id=Concrete042A)  [Assets/DowntownWalk/textures]  AO=yes
+- Ground_Grass  <-  ambientCG Grass004 (https://ambientcg.com/view?id=Grass004)  [Assets/DowntownWalk/textures]  AO=yes
+- Ground_Scrub  <-  ambientCG Grass001 (https://ambientcg.com/view?id=Grass001)  [Assets/DowntownWalk/textures]  AO=yes
+- Ground_Ground_base  <-  ambientCG Ground054 (https://ambientcg.com/view?id=Ground054)  [Assets/DowntownWalk/textures]  AO=yes
+- Ground_Gravel_Dirty  <-  Poly Haven ground_grey (https://polyhaven.com/a/ground_grey)  [Assets/Textures/Ground]  AO=yes
+- Concrete_Dirty  <-  Poly Haven dirty_concrete (https://polyhaven.com/a/dirty_concrete)  [Assets/Textures/Ground]  AO=yes
+- Rubble_Construction  <-  ambientCG Ground111 (https://ambientcg.com/view?id=Ground111)  [Assets/Textures/Ground]  AO=yes
+- Dirt_Earth  <-  ambientCG Ground080 (https://ambientcg.com/view?id=Ground080)  [Assets/Textures/Ground]  AO=yes
+
+Untouched procedural/baked ground textures retained in Assets/DowntownWalk/textures/:
+- Ground_Railway.png (baked crossties + steel rails)
+- Ground_Lane_markings_white.png, Ground_Lane_markings_yellow.png
+- Ground_River.png, Ground_Riverbed.png, Ground_Far_terrain.png

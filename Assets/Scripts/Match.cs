@@ -227,7 +227,7 @@ namespace CedarRally
         }
 
         // ---------------------------------------------------------------- Getting hurt. Host only
-        static bool Mortal(Player p) => current && !current.replica && p && !p.Flying && p.Now != Player.State.Artillery
+        static bool Mortal(Player p) => current && !current.replica && p && !p.Flying && p.Now != Player.State.Artillery && p.Now != Player.State.InMachine
             && SessionManager.AllowKnockback && !Dead(p.PlayerId) && !(Campaign.Immune && p.IsLocal)
             && SafeLeft(p.PlayerId) <= 0;
 

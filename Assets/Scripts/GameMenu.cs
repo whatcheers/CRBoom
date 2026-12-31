@@ -29,7 +29,7 @@ namespace AlliantTower
 
         static readonly string[] BypassTitleFlags =
         {
-            "-noTitle", "-summitTest", "-avatarCheck", "-reducedMapCheck", "-wave4Check",
+            "-noTitle", "-dirtTest", "-summitTest", "-avatarCheck", "-reducedMapCheck", "-wave4Check",
             "-crHost", "-crJoin", "-crSteamHost", "-crSteamJoin", "-crBrowse", "-crBrowseJoin",
             "-crExercise", "-crDriveExercise", "-crCombatExercise", "-crLateJoinExercise",
             "-crStressExercise", "-crHeavyExercise"

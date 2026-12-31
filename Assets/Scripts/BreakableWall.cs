@@ -153,10 +153,10 @@ namespace AlliantTower
             CedarRally.StructuralReplication.Shattered(piece);
         }
 
-        public void FragmentBroke(Piece fragment)
+        public void FragmentBroke(Piece fragment, bool cosmetic = false)
         {
             fragment.transform.SetParent(transform.parent, true);                 // so it does not move with the wall
-            DetachGeometry(fragment);
+            DetachGeometry(fragment, cosmetic);
             if (!piece.IsBroken && chunks.Count(c => !c.loose) < chunks.Count * HoldsAbove) piece.Break(Vector3.zero);
         }
 
@@ -185,7 +185,8 @@ namespace AlliantTower
         internal void ReplicaCosmetic(Piece p, Vector3 at, Vector3 impulse, int seed, bool spawn)
         {
             if (p.IsBroken) return;
-            if (spawn) CosmeticDebris.Emit(p, at, impulse, seed);
+            if (spawn && !CedarRally.DirtSite.TryEmitMasonry(p.Box.bounds, impulse, Materials, 1.0f))
+                CosmeticDebris.Emit(p, at, impulse, seed);
             p.ApplyReplica(true);
             RetireCosmetic(p);
         }
@@ -198,12 +199,12 @@ namespace AlliantTower
             Destroy(p.gameObject);
         }
 
-        void DetachGeometry(Piece p)
+        void DetachGeometry(Piece p, bool cosmetic = false)
         {
             var c = chunks[p.FragmentIndex - 1];
             if (c.loose) return;
             enabled = c.loose = dirty = true;
-            if (Small(p)) return;
+            if (cosmetic || Small(p)) return;
             var part = new Mesh { name = "Major wall rubble" };
             CopyFragment(p.FragmentIndex - 1, part);
             p.gameObject.AddComponent<MeshFilter>().sharedMesh = part;

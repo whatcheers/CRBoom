@@ -73,7 +73,7 @@ namespace CedarRally
 
         void Update()
         {
-            if (player.Now == Player.State.Artillery || player.Now == Player.State.Splatted) return;
+            if (player.Now == Player.State.Artillery || player.Now == Player.State.InMachine || player.Now == Player.State.Splatted) return;
             var command = player.Command;
             view.Zoomed = false;
             if (player.Now == Player.State.InCar && !player.Flying) return;

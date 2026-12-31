@@ -180,6 +180,7 @@ namespace AlliantTower
                 if (HelpOpen) DrawHelp(sw, sh);
                 return;
             }
+            if (player && player.Now == Player.State.InMachine) { player.Machine.DrawHud(sw, sh); return; }
             if (CamBotRaid.Active && !Campaign.Watching) DrawCamBot(sw, sh, cam);
             if (Campaign.Active) DrawCampaign(sw, sh, player, cam);
             else if (!CamBotRaid.Active) DrawMatch(sw, sh, player, cam);
@@ -355,7 +356,8 @@ namespace AlliantTower
             if (player.Climbing) return;
             if (!Weapons.Holstered && weapons) DrawReticle(cx, cy, weapons);
 
-            if (player.NearCar) Ui.Prompt(cx, below, "E", player.NearCar.Invites ? "Ride" : "Drive");
+            if (Bulldozer.InReach(player)) Ui.Prompt(cx, below, "E", "Bulldozer");
+            else if (player.NearCar) Ui.Prompt(cx, below, "E", player.NearCar.Invites ? "Ride" : "Drive");
             else if (player.NearParkedCarDrivable && !string.IsNullOrEmpty(player.NearParkedCarName))
                 Ui.Prompt(cx, below, "E", $"Drive {player.NearParkedCarName}");
             else if (ParkedCarManager.Instance && ParkedCarManager.Instance.LockedNoticeRemaining > 0f)

@@ -141,6 +141,38 @@ namespace AlliantTower
 
         void Loosen(Vector3 push, Vector3? spin = null)
         {
+            if (CedarRally.DirtSite.Active && CedarRally.DirtSite.Active.Ready && !SummitDebris)
+            {
+                if (IsFragment && !IsLatched)
+                {
+                    var bounds = Box.bounds;
+                    float vol = bounds.size.x * bounds.size.y * bounds.size.z;
+                    float maxDim = Mathf.Max(bounds.size.x, Mathf.Max(bounds.size.y, bounds.size.z));
+                    if (vol < 1.2f && maxDim < 2.6f)
+                    {
+                        if (CedarRally.DirtSite.TryEmitMasonry(bounds, push, Wall.Materials, 1.0f))
+                        {
+                            var at = transform.position;
+                            int seed = unchecked(at.GetHashCode() * 31 + FragmentIndex);
+                            CedarRally.StructuralReplication.Cosmetic(this, at, push, seed);
+                            Box.enabled = false;
+                            Wall.FragmentBroke(this, cosmetic: true);
+                            Wall.RetireCosmetic(this);
+                            if (DustEmitter.Instance) DustEmitter.Instance.Burst(bounds, 1);
+                            return;
+                        }
+                    }
+                    else
+                    {
+                        CedarRally.DirtSite.TryEmitMasonry(bounds, push, Wall.Materials, 0.30f);
+                    }
+                }
+                else if (!IsFragment && (kind == PieceKind.Column || kind == PieceKind.Slab))
+                {
+                    var mr = GetComponent<MeshRenderer>();
+                    CedarRally.DirtSite.TryEmitMasonry(Box.bounds, push, mr ? mr.sharedMaterials : null, 0.18f);
+                }
+            }
             if (IsFragment && Wall.Small(this) && !IsLatched)
             {
                 var at = transform.position;

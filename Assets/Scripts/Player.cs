@@ -11,8 +11,9 @@ namespace CedarRally
     [RequireComponent(typeof(PlayerWalk), typeof(PlayerRagdoll), typeof(PlayerCamera))]
     public class Player : MonoBehaviour
     {
-        public enum State { OnFoot, GettingIn, InCar, Down, Artillery, Splatted }
+        public enum State { OnFoot, GettingIn, InCar, Down, Artillery, Splatted, InMachine }
         public SummitGun Gun { get; private set; }
+        public Bulldozer Machine { get; private set; }
 
         public static Player Instance => PlayerRegistry.LocalPlayer;
         public ulong PlayerId { get; internal set; }
@@ -109,7 +110,7 @@ namespace CedarRally
         public float SplatRemaining => Now == State.Splatted ? Mathf.Max(0f, SplatDuration - splatElapsed) : 0f;
         public Vector3 SplatNormal { get; private set; } = Vector3.up;
         public bool FallScreaming => fallScreamActive;
-        public Vector3 Position => Now == State.InCar && Car ? Car.transform.position : Now == State.Down ? ragdoll.Pelvis.position : transform.position;
+        public Vector3 Position => Now == State.InCar && Car ? Car.transform.position : Now == State.InMachine && Machine ? Machine.transform.position : Now == State.Down ? ragdoll.Pelvis.position : transform.position;
         public Vector3 DowntownStart { get; private set; }
 
         PlayerWalk walk;
@@ -234,7 +235,7 @@ namespace CedarRally
         {
             if (Dead) command = new PlayerCommand { Sequence = command.Sequence, LookDelta = command.LookDelta };
             Command = command;
-            if (IsLocal && Now != State.Artillery && Now != State.Splatted && command.ToggleFly) ToggleFly();
+            if (IsLocal && Now != State.Artillery && Now != State.InMachine && Now != State.Splatted && command.ToggleFly) ToggleFly();
             if (!Flying && Now != State.Splatted && command.Use && !NetworkPlayer.Client) UseCar();
             walk.SetInput(command, Aiming);
         }
@@ -310,6 +311,7 @@ namespace CedarRally
         public void UseCar()
         {
             if (Now == State.Artillery) { LeaveGun(); return; }
+            if (Now == State.InMachine) { LeaveMachine(); return; }
             if (Now == State.InCar) { if (!PassengerLocked) GetOut(); return; }
             if (Now != State.OnFoot || ragdoll.Rising) return;
             if (NetworkWeapons.CanMount(this))
@@ -322,6 +324,7 @@ namespace CedarRally
                 if (IsLocal) Gun.Mount();
                 return;
             }
+            if (Bulldozer.InReach(this)) { EnterMachine(Bulldozer.Active); return; }
             near = NearestCar();
             if (!near && ParkedCarManager.Instance &&
                 ParkedCarManager.Instance.TryFindNearestIntactParkedCar(transform.position, ParkedDoorReach, out int pIdx, out _, out bool pDrivable, out _) &&
@@ -335,6 +338,29 @@ namespace CedarRally
             Now = State.GettingIn;
             float stepX = near.vehicleBounds.x * 0.5f + 0.30f;
             walk.StepTo(near.transform, new Vector3(side * stepX, 0, 0), Sit);
+        }
+
+        internal void EnterMachine(Bulldozer machine)
+        {
+            Machine = machine;
+            Now = State.InMachine;
+            walk.Stop();
+            Show(false);
+            shoulder.enabled = false;
+            machine.TakeSeat(this);
+        }
+
+        void LeaveMachine()
+        {
+            var machine = Machine;
+            machine.LeaveSeat();
+            Vector3 at = machine.DoorStep();
+            Now = State.OnFoot;
+            Machine = null;
+            Show(true);
+            walk.Place(at, Vector3.zero, at);
+            shoulder.Face(machine.transform.eulerAngles.y);
+            Apply();
         }
 
         void LeaveGun()
@@ -352,7 +378,7 @@ namespace CedarRally
             if (Car == car) return;
             if (Now == State.Down) ragdoll.ResetStanding();
             if (Now == State.Splatted) { walk.ResetSplatPose(); StopFallScream(); }
-            if (Now == State.Artillery) LeaveGun();
+            if (Now == State.Artillery) LeaveGun(); if (Now == State.InMachine) LeaveMachine();
             if (Car && !passenger) Car.playerControl = false;
             passenger = passengerLocked = false;
             Car = car;
@@ -405,7 +431,7 @@ namespace CedarRally
             if (!car || Dead || Replica || SessionManager.Online || Now == State.Splatted) return false;
             if (!IsPassenger || Car != car)
             {
-                if (Now == State.Artillery) LeaveGun();
+                if (Now == State.Artillery) LeaveGun(); if (Now == State.InMachine) LeaveMachine();
                 if (Now == State.Down || ragdoll.Rising) ragdoll.ResetStanding();
                 if (Now == State.InCar && Car && Car != car) LeaveWheel();
                 walk.Stop();
@@ -535,7 +561,7 @@ namespace CedarRally
         public void Knock(Vector3 velocity, bool sweptLegs = false, bool voluntary = false)
         {
             if (Now == State.Splatted) return;
-            if (Now == State.Artillery) LeaveGun();
+            if (Now == State.Artillery) LeaveGun(); if (Now == State.InMachine) LeaveMachine();
             if (Now == State.InCar) return;
             // Once per fall, from the top. A tumble she chose is silent until something hits her.
             if (PlayImpactVoices && IsLocal && !voluntary && (Now != State.Down || voluntaryTumble)) knockedOver.Play();
@@ -569,7 +595,7 @@ namespace CedarRally
         /// <summary>Flattens the player cartoonishly onto the ground for SplatDuration seconds.</summary>
         public void Splat(Vector3 groundPoint, Vector3 groundNormal)
         {
-            if (Now == State.InCar || Now == State.Artillery || Now == State.Splatted) return;
+            if (Now == State.InCar || Now == State.Artillery || Now == State.InMachine || Now == State.Splatted) return;
             if (Now == State.Down || (ragdoll && ragdoll.Rising)) ragdoll.ResetStanding();
             walk.Stop();
             Now = State.Splatted;
@@ -585,7 +611,7 @@ namespace CedarRally
         public void Vaporise()
         {
             if (Now == State.Splatted || Dead) return;
-            if (Now == State.Artillery) LeaveGun();
+            if (Now == State.Artillery) LeaveGun(); if (Now == State.InMachine) LeaveMachine();
             if (Now == State.InCar) GetOut();
             Vector3 at = Now == State.Down ? Position : transform.position;       // not where the body was when it fell
             if (Now == State.Down || ragdoll && ragdoll.Rising) ragdoll.ResetStanding();
@@ -623,7 +649,7 @@ namespace CedarRally
         {
             Boned = false;
             bones.Mend();
-            Show(Now != State.Artillery);
+            Show(Now != State.Artillery && Now != State.InMachine);
         }
 
         void PlaySplatEffects(Vector3 groundPoint, Vector3 groundNormal)
@@ -729,7 +755,7 @@ namespace CedarRally
         internal void Die()
         {
             if (IsPassenger) KeepSeat();
-            if (Now == State.Artillery) LeaveGun();
+            if (Now == State.Artillery) LeaveGun(); if (Now == State.InMachine) LeaveMachine();
             if (Now == State.InCar)
             {
                 Vector3 speed = Car.GetComponent<Rigidbody>().linearVelocity, above = Car.transform.position + Vector3.up * 1.8f;
@@ -751,7 +777,7 @@ namespace CedarRally
                 if (IsLocal) ToggleFly();
                 else SetFlight(false, at);
             }
-            if (Now == State.Artillery) LeaveGun();
+            if (Now == State.Artillery) LeaveGun(); if (Now == State.InMachine) LeaveMachine();
             if (Now == State.InCar) { if (Car) LeaveWheel(); SetSeat(null); }
             if (Now == State.Down || ragdoll.Rising) ragdoll.ResetStanding();
             if (Now == State.Splatted) { walk.ResetSplatPose(); StopFallScream(); splatElapsed = 0; }
@@ -900,7 +926,7 @@ namespace CedarRally
                 if (Physics.Raycast(probe, Vector3.down, out var hit, 320f, World, QueryTriggerInteraction.Ignore))
                     ground = hit.point;
             }
-            if (Now == State.Artillery) LeaveGun();
+            if (Now == State.Artillery) LeaveGun(); if (Now == State.InMachine) LeaveMachine();
 
             if (Flying && !IsLocal)
             {

@@ -154,6 +154,52 @@ namespace AlliantTower
                 Emit(at + Random.insideUnitSphere * 2f, Random.insideUnitSphere * (radius * 1.8f), Random.Range(.6f, 1.2f) * radius, Random.Range(2.5f, 6f), Dust(.6f));
         }
 
+        ParticleSystem earth;
+
+        /// <summary>One puff of brown dust off dry dirt. It has a system of its own, because the shared one stops everything within a metre or two.</summary>
+        public void Earth(Vector3 at, Vector3 velocity, float size, float life, float alpha)
+        {
+            if (!earth)
+            {
+                var go = new GameObject("Earth dust");
+                go.transform.SetParent(transform, false);
+                earth = go.AddComponent<ParticleSystem>();
+                var main = earth.main;
+                main.simulationSpace = ParticleSystemSimulationSpace.World;
+                main.maxParticles = 600;
+                main.gravityModifier = .03f;
+                var emission = earth.emission;
+                emission.enabled = false;
+                var shape = earth.shape;
+                shape.enabled = false;
+                var grow = earth.sizeOverLifetime;
+                grow.enabled = true;
+                grow.size = new ParticleSystem.MinMaxCurve(1.4f, AnimationCurve.EaseInOut(0, .3f, 1, 1));
+                var drag = earth.limitVelocityOverLifetime;
+                drag.enabled = true;
+                drag.limit = 100f;
+                drag.dampen = 0f;
+                drag.drag = 1.5f;
+                drag.multiplyDragByParticleSize = false;
+                drag.multiplyDragByParticleVelocity = false;
+                var color = earth.colorOverLifetime;
+                color.enabled = true;
+                var fade = new Gradient();
+                fade.SetKeys(
+                    new[] { new GradientColorKey(Color.white, 0), new GradientColorKey(Color.white, 1) },
+                    new[] { new GradientAlphaKey(0, 0), new GradientAlphaKey(1, .07f), new GradientAlphaKey(.55f, .45f), new GradientAlphaKey(0, 1) });
+                color.color = fade;
+                var r = go.GetComponent<ParticleSystemRenderer>();
+                r.sharedMaterial = material;
+                r.maxParticleSize = 1f;
+            }
+            float g = Random.Range(.88f, 1.08f);
+            earth.Emit(new ParticleSystem.EmitParams
+            {
+                position = at, velocity = velocity, startSize = size, startLifetime = life, startColor = new Color(.66f * g, .54f * g, .41f * g, alpha), rotation = Random.Range(0f, 360f)
+            }, 1);
+        }
+
         float untilPuff;
 
         /// <summary>Smoke along the path a rocket just flew, and the flame at the end of it.</summary>

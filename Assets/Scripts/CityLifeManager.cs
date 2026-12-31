@@ -788,6 +788,7 @@ namespace AlliantTower
         {
             CedarRally.FlockCameras.Blast(center, radius, pushSpeed);             // each client's own, so clients too
             if (SessionManager.IsReplica) return;
+            CedarRally.DirtSite.Blast(center, radius, pushSpeed);
             if (ParkedCarManager.Instance) ParkedCarManager.Instance.Blast(center, radius, pushSpeed);
             if (Pack3FlavorManager.Instance) Pack3FlavorManager.Instance.Blast(center, radius, pushSpeed);
             CedarRally.YardProps.Blast(center, radius, pushSpeed);
