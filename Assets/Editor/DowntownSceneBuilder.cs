@@ -42,6 +42,7 @@ namespace AlliantTower.EditorTools
             NoCollider.Any(n => name.StartsWith(n, System.StringComparison.OrdinalIgnoreCase)) ||
             name.StartsWith("Skywalk ", System.StringComparison.OrdinalIgnoreCase) ||
             name.EndsWith(TrimSuffix, System.StringComparison.Ordinal) ||       // handed to its building by AttachTrim
+            name.EndsWith(InteriorSuffix, System.StringComparison.Ordinal) ||   // rooms you can walk through, set up by AttachCourthouse
             name.StartsWith("Landscape ", System.StringComparison.Ordinal);      // solid scenery, not a breakable building (e.g. the East roundabout island)
 
         [MenuItem("Alliant Tower/Build Downtown Scene")]
@@ -147,6 +148,7 @@ namespace AlliantTower.EditorTools
             var conveyors = new List<Skywalk>();
             var all = buildings.Concat(SplitDetails(city, buildings, store, pad, inner, conveyors)).ToArray();
             AttachTrim(city, buildings, store);
+            if (buildings.FirstOrDefault(x => x.name == Courthouse) is { } court && city.Find(Courthouse + InteriorSuffix)) AttachCourthouse(city, court, store);
             SplitSkywalks(city, all, inner, store);
             foreach (var c in conveyors) FindEnds(c, all);
             var canopy = city.Find("McGrath Amphitheatre").gameObject.AddComponent<Skywalk>();   // a tent: no walls or floors, so it falls in sections too
@@ -604,6 +606,114 @@ namespace AlliantTower.EditorTools
                 b.details = Child(r, b.transform, r.GetComponent<MeshFilter>().sharedMesh);
                 r.gameObject.SetActive(false);
             }
+        }
+
+        const string InteriorSuffix = " interior", Courthouse = "U.S. District Court Northern District of Iowa";
+        [System.Serializable] class CourtDoor { public float hx, hy, fx, fy, z, h; public string look; }
+        [System.Serializable] class CourtPlan { public CourtDoor[] doors; public float[] floors; public float[] up, down; }
+
+        /// <summary>Gives the Federal Courthouse its solid windows and its rooms, doors and lifts. The files come from build_fedcourt_blender.py.</summary>
+        static void AttachCourthouse(Transform city, BreakableBuilding b, MeshStore store)
+        {
+            Material Get(string name) => AssetDatabase.LoadAssetAtPath<Material>($"Assets/DowntownWalk/Materials/{name}.mat");
+            Material Own(string name, Material from, float glow)
+            {
+                string path = $"Assets/DowntownWalk/Materials/{name}.mat";
+                var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+                if (!m) AssetDatabase.CreateAsset(m = new Material(from), path);
+                m.shader = from.shader;
+                m.CopyPropertiesFromMaterial(from);
+                if (glow > 0)                                                     // the light inside, without lamps
+                {
+                    m.SetTexture("_EmissionMap", from.mainTexture);
+                    m.SetColor("_EmissionColor", Color.white * glow);
+                    m.EnableKeyword("_EMISSION");
+                    m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+                }
+                EditorUtility.SetDirty(m);
+                return m;
+            }
+            var clear = Get("Hero_FedCourt_Clear");
+            clear.shader = Shader.Find("CRBoom/Room Glass");
+            clear.SetColor("_Tint", new Color(.05f, .08f, .08f, .16f));
+            clear.renderQueue = -1;
+            EditorUtility.SetDirty(clear);
+
+            // Windows are part of the trim, which has no collider: add their panes to the walls' collision shape
+            var walls = b.GetComponent<MeshFilter>().sharedMesh;
+            var glass = b.details.GetComponent<MeshFilter>().sharedMesh;
+            var panes = b.details.sharedMaterials;
+            var points = walls.vertices.ToList();
+            var tris = walls.triangles.ToList();
+            var from = glass.vertices;
+            var toWall = b.transform.worldToLocalMatrix * b.details.transform.localToWorldMatrix;
+            for (int i = 0; i < panes.Length; i++)
+                if (panes[i] == clear || panes[i].name == "Detailed_Glass")
+                    foreach (int k in glass.GetTriangles(i)) { tris.Add(points.Count); points.Add(toWall.MultiplyPoint3x4(from[k])); }
+            string solidName = b.name + " solid";
+            foreach (var old in AssetDatabase.LoadAllAssetsAtPath(MeshPath).Where(o => o is Mesh && o.name == solidName).ToArray()) Object.DestroyImmediate(old, true);
+            var solid = new Mesh { name = solidName, indexFormat = IndexFormat.UInt32 };
+            solid.SetVertices(points);
+            solid.SetTriangles(tris, 0);
+            solid.RecalculateBounds();
+            AssetDatabase.AddObjectToAsset(solid, store);
+            b.GetComponent<MeshCollider>().sharedMesh = solid;
+
+            var rooms = city.Find(b.name + InteriorSuffix).GetComponent<MeshRenderer>();
+            foreach (var wrong in new System.Type[] { typeof(BreakableBuilding) }) if (rooms.TryGetComponent(wrong, out var c)) Object.DestroyImmediate(c);
+            GameObjectUtility.SetStaticEditorFlags(rooms.gameObject, 0);
+            rooms.shadowCastingMode = ShadowCastingMode.Off;                       // the walls and roof around them already do
+            var shape = rooms.GetComponent<MeshCollider>();
+            if (!shape) shape = rooms.gameObject.AddComponent<MeshCollider>();
+            shape.sharedMesh = rooms.GetComponent<MeshFilter>().sharedMesh;
+            rooms.sharedMaterials = rooms.sharedMaterials.Select(m => m == clear || m.name.EndsWith(" Inside") ? m : Own(m.name + " Inside", m, m.name.EndsWith("_Light") ? 1.1f : .42f)).ToArray();
+
+            var plan = JsonUtility.FromJson<CourtPlan>(System.IO.File.ReadAllText("Assets/DowntownWalk/fedcourt_doors.json"));
+            var court = rooms.GetComponent<FederalCourthouse>();
+            if (!court) court = rooms.gameObject.AddComponent<FederalCourthouse>();
+            Vector3 At(float x, float y, float z) => new Vector3(x, z, y);         // Blender is z up; the city stands at the origin
+            court.building = b;
+            court.leaves = plan.doors.Select(d => new FederalCourthouse.Leaf { hinge = At(d.hx, d.hy, d.z), edge = At(d.fx, d.fy, d.z), height = d.h, glass = d.look == "glass" }).ToArray();
+            court.up = At(plan.up[0], plan.up[1], 0); court.upOut = At(plan.up[2], plan.up[3], 0);
+            court.down = At(plan.down[0], plan.down[1], 0); court.downOut = At(plan.down[2], plan.down[3], 0);
+            court.floors = plan.floors;
+            court.wood = rooms.sharedMaterials.First(m => m.name == "Hero_FedCourt_Wood Inside");
+            court.metal = Own("Hero_FedCourt_Metal Inside", Get("Hero_FedCourt_Black"), 0);
+            court.metal.mainTexture = null;
+            court.metal.color = new Color(.72f, .73f, .72f);
+            court.glass = clear;
+            court.farGlass = panes.First(m => m.name == "Detailed_Glass");
+            EditorUtility.SetDirty(court.metal);
+            EditorUtility.SetDirty(court);
+            foreach (var l in court.leaves)
+                if (!rooms.bounds.Contains(l.hinge + Vector3.up)) throw new System.InvalidOperationException($"Courthouse door at {l.hinge} is outside {rooms.bounds}");
+            Debug.Log($"Courthouse rooms: {rooms.bounds}, {court.leaves.Length} doors, {tris.Count / 3} solid wall triangles, {string.Join(", ", rooms.sharedMaterials.Select(m => m.name))}");
+        }
+
+        /// <summary>Batch: puts the rebuilt Federal Courthouse, inside and out, into the saved scene, without building the scene again. Run after build_fedcourt_blender.py.</summary>
+        public static void CourthouseInSavedScene()
+        {
+            if (!AssetDatabase.LoadAssetAtPath<Material>("Assets/DowntownWalk/Materials/Hero_FedCourt_Clear.mat")) DowntownWalkSetup.Setup();   // makes the materials; slow, it imports every tile again
+            var scene = EditorSceneManager.OpenScene(ScenePath);
+            var b = Object.FindObjectsByType<BreakableBuilding>(FindObjectsInactive.Include).Single(x => x.name == Courthouse);
+            var city = b.transform.parent;
+            var store = AssetDatabase.LoadAssetAtPath<MeshStore>(MeshPath);
+            AttachTrim(city, new[] { b }, store);
+            AttachCourthouse(city, b, store);
+            var grounds = city.Find("Landscape Federal Courthouse").gameObject;
+            var solid = grounds.GetComponent<MeshCollider>();
+            if (!solid) solid = grounds.AddComponent<MeshCollider>();
+            solid.sharedMesh = grounds.GetComponent<MeshFilter>().sharedMesh;
+            var rooms = city.Find(Courthouse + InteriorSuffix).GetComponent<MeshCollider>();
+            rooms.enabled = false;                                                // the street is sampled, not the floors inside
+            Physics.SyncTransforms();
+            SampleGround(b, b.GetComponent<Renderer>().bounds);
+            rooms.enabled = true;
+            EditorUtility.SetDirty(b);
+            EditorSceneManager.MarkSceneDirty(scene);
+            AssetDatabase.SaveAssets();
+            Debug.Log($"Courthouse: bounds {b.GetComponent<Renderer>().bounds}, materials {string.Join(", ", b.GetComponent<MeshRenderer>().sharedMaterials.Select(m => m ? m.name : "none"))}; trim {string.Join(", ", b.details.sharedMaterials.Select(m => m ? m.name : "none"))}; street {b.streetY:F2}, {b.ground.Length} ground points; saved {EditorSceneManager.SaveScene(scene)}");
+            if (Application.isBatchMode) EditorApplication.Exit(0);
         }
 
         /// <summary>Batch: puts the rebuilt casino and its grounds into the saved scene, without building the scene again. Run after build_casino_blender.py.</summary>

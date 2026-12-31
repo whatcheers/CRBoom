@@ -4,7 +4,7 @@ A physics-driven destruction sandbox, competitive shooter, and story campaign se
 
 **Version: Alpha 1.1** (Windows 64-bit)
 
-Every downtown building can be blown apart — complete with clear windows, furnished interior rooms, skywalks, and detailed local landmarks including the Alliant Tower, Quaker Oats, Cedar Crossing Casino, and Mercy Medical Center. Get around on foot with rocket jumping and wall climbing, drive eight rally cars powered by *Richard Burns Rally* NGP handling physics, place sticky charges, or fire the Mount Trashmore howitzer. Play solo through the story campaign, face off against an AI rival or up to eight players on LAN, or take on the standalone CamBot boss mode.
+Every downtown building can be blown apart — complete with clear windows, furnished interior rooms, skywalks, and detailed local landmarks including the Alliant Tower, Quaker Oats, Cedar Crossing Casino, Mercy Medical Center, and the Federal Courthouse, which you can walk through on all eight floors. Get around on foot with rocket jumping and wall climbing, drive eight rally cars powered by *Richard Burns Rally* NGP handling physics, place sticky charges, or fire the Mount Trashmore howitzer. Play solo through the story campaign, face off against an AI rival or up to eight players on LAN, or take on the standalone CamBot boss mode.
 
 ## Game Modes
 

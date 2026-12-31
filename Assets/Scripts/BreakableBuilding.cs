@@ -24,6 +24,8 @@ namespace AlliantTower
         public Material innerMaterial, padMaterial;
         [Tooltip("Real rooms behind the windows, if it has them.")]
         public BuildingInterior interior;
+        /// <summary>Rooms you can walk through, which stay while the frame around them stands.</summary>
+        [System.NonSerialized] public FederalCourthouse rooms;
         [Tooltip("Detailed landmarks only: the plain solid inside, which is what gets cut, and the hole in the ground under it.")]
         public Mesh core, footprint;
         public float coreBottom;
@@ -106,11 +108,16 @@ namespace AlliantTower
         // Those that were hit share one budget, so that a blast between several does not stall the game
         float Share => waiting.Count > 0 ? Mathf.Max(FrameMilliseconds, HitMilliseconds / Mathf.Max(1, splitting)) : FrameMilliseconds;
 
-        IEnumerator Split()
+        Task<BuildingCutter> cutting;
+
+        /// <summary>Works out the pieces ahead of time without showing any, so that a first hit is answered sooner.</summary>
+        internal void Precut()
         {
-            while (splitting >= (waiting.Count > 0 ? MaxHit : MaxSplitting)) yield return null;
-            splitting++;
-            holdsTurn = true;
+            if (!started && !Collapsed && !baked) cutting ??= Cut();
+        }
+
+        Task<BuildingCutter> Cut()
+        {
             var model = new CutSource(GetComponent<MeshFilter>().sharedMesh, transform.localToWorldMatrix, core);
             var trim = details ? new CutSource(details.GetComponent<MeshFilter>().sharedMesh, details.transform.localToWorldMatrix) : null;
             var around = ground;
@@ -119,7 +126,16 @@ namespace AlliantTower
             float bottom = coreBottom;
             int most = maxPieces;
             int clear = GlassIndex();
-            var job = Task.Run(() => solid != null ? new BuildingCutter(solid, model, around, bottom, hole, most, clear) : new BuildingCutter(model, trim, around, most));
+            return Task.Run(() => solid != null ? new BuildingCutter(solid, model, around, bottom, hole, most, clear) : new BuildingCutter(model, trim, around, most));
+        }
+
+        IEnumerator Split()
+        {
+            while (splitting >= (waiting.Count > 0 ? MaxHit : MaxSplitting)) yield return null;
+            splitting++;
+            holdsTurn = true;
+            var job = cutting ?? Cut();
+            cutting = null;
             while (!job.IsCompleted) yield return null;
             if (job.IsFaulted) { Debug.LogException(job.Exception.InnerException, this); EndTurn(); yield break; }
             var cut = job.Result;
@@ -146,6 +162,7 @@ namespace AlliantTower
                 if (clock.Elapsed.TotalMilliseconds > Share) { yield return null; clock.Restart(); }
             }
             for (int i = 0; i < pieces.Length; i++) pieces[i].restsOn = cut.Pieces[i].restsOn.Select(j => pieces[j]).ToArray();
+            if (rooms) rooms.Hide(pieces, innerMaterial);
             foreach (var group in pieces.GroupBy(p => p.floor))
             {
                 floors[group.Key].Build(group.ToArray());

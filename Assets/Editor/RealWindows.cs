@@ -16,7 +16,7 @@ namespace AlliantTower.EditorTools
 
         /// <summary>The downtown buildings. The outer tiles have no wall coordinates to line rooms up with.</summary>
         static BreakableBuilding[] Downtown() => Object.FindObjectsByType<BreakableBuilding>(FindObjectsInactive.Exclude)
-            .Where(b => b.name != "Cedar Rapids City Hall" && b.transform.root.name.StartsWith("downtown_cedar_rapids") && (HasWindows(b.GetComponent<MeshRenderer>()) || HasWindows(b.details))).ToArray();
+            .Where(b => b.name != "Cedar Rapids City Hall" && b.name != "U.S. District Court Northern District of Iowa" && b.transform.root.name.StartsWith("downtown_cedar_rapids") && (HasWindows(b.GetComponent<MeshRenderer>()) || HasWindows(b.details))).ToArray();
 
         /// <summary>Opens the windows of every downtown building and the tower, and adds the street reflections for their glass.</summary>
         static void Apply(BreakableBuilding[] chosen)

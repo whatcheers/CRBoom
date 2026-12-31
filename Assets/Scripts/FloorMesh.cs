@@ -39,6 +39,7 @@ namespace AlliantTower
             var toFloor = transform.worldToLocalMatrix;
             foreach (var r in parts)
             {
+                if (r.forceRenderingOff) { part++; continue; }                    // hidden behind real rooms, see FederalCourthouse
                 var m = r.GetComponent<MeshFilter>().sharedMesh;
                 var materials = r.sharedMaterials;
                 for (int s = 0; s < m.subMeshCount; s++)
