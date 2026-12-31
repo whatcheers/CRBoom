@@ -94,3 +94,14 @@ Three stereo loops made from recordings under the [Mixkit Sound Effects Free Lic
 ## Live engine sound simulation
 
 Vehicle engines are simulated live at 96 kHz via `FiringOrderUnity.dll`, built from [firing-order](https://github.com/Meenic/firing-order) by Meenic (MIT License; source and licence copy in `NativePlugins/FiringOrder/`). Legacy `engine-*.wav` and `campaign-jeep-idle.wav` recordings remain only as fallbacks when the native plugin is unavailable.
+
+## D8H bulldozer
+
+`Resources/Dirt/d8-engine.bytes` holds the engine and tracks, cut into engine cycles, equalized and played at the machine's rpm.
+
+| Part | Recording | By | Licence |
+|---|---|---|---|
+| Idle and low speed | [1968 Caterpillar D8H dozer](https://www.youtube.com/watch?v=rYuLuB60x04) | Purple Wave | [CC BY](https://creativecommons.org/licenses/by/3.0/), changed |
+| Middle speed | [1967 Caterpillar D8H dozer](https://www.youtube.com/watch?v=LLMMiSLsg4M) | Purple Wave | [CC BY](https://creativecommons.org/licenses/by/3.0/), changed |
+| Full speed and low end | [G15-20 Caterpillar Working](https://archive.org/details/GOLD_TAPE_15_Tanks_Bulldozers) | USC Cinema / Sunset Editorial | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| Tracks | [G15-18 Bulldozer Driving](https://archive.org/details/GOLD_TAPE_15_Tanks_Bulldozers) | USC Cinema / Sunset Editorial | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |

@@ -61,6 +61,23 @@ namespace CedarRally
             Dozer.Remote = true; you.EnterMachine(Dozer); yield return new WaitForSeconds(4);
             Say($"{Screen.width} x {Screen.height}, {(offscreen ? "no window: frame times mean nothing" : "window")}, quality {GraphicsPreset.Current}, {SystemInfo.graphicsDeviceName}, {SystemInfo.graphicsDeviceType}; bulldozer stands {Dozer.transform.position.y - Site.Soil.TopAt(Dozer.transform.position):0.00} m over the lawn");
             double all = Kept(); Shot("1-start");
+            var machine = Dozer.transform;
+            Shot("D8H", machine.TransformPoint(new Vector3(-6.5f, 2.45f, 5.8f)), machine.TransformPoint(new Vector3(0, 1.5f, .85f)));
+            if (Environment.GetCommandLineArgs().Contains("-d8Photos"))
+            {
+                Dozer.Put(Site.StartSpot + machine.forward * 6, Site.StartYaw);
+                var sound = machine.GetComponent<BulldozerEngine>(); sound.Peak = 0;
+                yield return Drive(.8f, 0, .14f, false);
+                yield return new WaitForSeconds(1); Pass(sound.Peak > .05f, $"engine sound plays, peak {sound.Peak:0.00}");
+                var centre = machine.TransformPoint(new Vector3(0,1.53f,.45f));
+                cam.fieldOfView = 38;
+                Shot("profile", machine.TransformPoint(new Vector3(-8.8f,1.6f,.45f)), centre);
+                Shot("three-quarter", machine.TransformPoint(new Vector3(6.65f,3.25f,6.45f)),centre);
+                Shot("rear", machine.TransformPoint(new Vector3(-6.3f,3.6f,-5.35f)),centre);
+                Pass(faults == 0, $"{faults} exceptions");
+                Finish();
+                yield break;
+            }
             Site.Frozen = Site.Hidden = true; yield return Drive(1, 0, .35f, false); yield return Sample(3, "Game without soil"); Site.Hidden = false; yield return Sample(3, "Soil drawn, not moving"); Site.Hidden = true; Site.Frozen = false; yield return Sample(3, "Soil working, not drawn"); Site.Hidden = false; yield return Sample(3, "Soil, standing");
             var ahead = Quaternion.Euler(0, Site.StartYaw, 0); times.Clear(); own.Clear();
             for (int pass = 0; pass < Passes; pass++)
