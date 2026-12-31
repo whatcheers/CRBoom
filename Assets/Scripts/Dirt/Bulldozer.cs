@@ -21,6 +21,7 @@ public sealed class Bulldozer : MonoBehaviour
     DirtSite site; BoxCollider hull, plate; Transform blade, armL, armR, stack; readonly List<(int side, float at)> shoes = new(); Mesh tracks; Vector3[] shoeP, shoeN, trackP, trackN; readonly List<Mesh> made = new(); readonly Dictionary<Color, Material> paints = new();
     readonly Vector3[] lastPos = new Vector3[5]; readonly Quaternion[] lastRot = new Quaternion[5]; readonly float[] trackRise = { .13f, .13f }; readonly RaycastHit[] hits = new RaycastHit[12];
     int filteredEpoch;
+    HeavyEquipment equipment;
     bool placed, cab; float bladeTilt, rolledL, rolledR, wheel, yaw, pitch = 24, zoom = 11, usualView; Vector3 smoothPush, smoothTwist, eye;
     static readonly Color Yellow = new(.8f, .5f, .04f), Dark = new(.06f, .06f, .065f), Steel = new(.36f, .35f, .34f), Glass = new(.12f, .17f, .2f);
 
@@ -32,6 +33,7 @@ public sealed class Bulldozer : MonoBehaviour
         d.plate = d.blade.gameObject.AddComponent<BoxCollider>(); d.plate.size = new Vector3(BladeWidth + 1.9f * WingWidth, BladeHeight * .85f, .3f); d.plate.center = new Vector3(0, .08f, .05f);
         d.Body = d.gameObject.AddComponent<Rigidbody>(); d.Body.mass = Mass; d.Body.centerOfMass = new Vector3(0, .95f, .1f); d.Body.inertiaTensor = new Vector3(52000, 58000, 26000); d.Body.inertiaTensorRotation = Quaternion.identity; d.Body.angularDamping = .3f; d.Body.interpolation = RigidbodyInterpolation.Interpolate; d.Body.sleepThreshold = 0;
         d.gameObject.AddComponent<BulldozerEngine>().dozer = d;
+        d.equipment = d.gameObject.AddComponent<HeavyEquipment>();
         return d;
     }
     void OnDestroy() { if (Active == this) Active = null; foreach (var m in paints.Values) Destroy(m); foreach (var m in made) Destroy(m); }
@@ -157,6 +159,12 @@ public sealed class Bulldozer : MonoBehaviour
         torque.z = Mathf.Clamp(torque.z, -rollLimit, rollLimit);
         torque.y = Mathf.Clamp(torque.y, -pitchLimit, pitchLimit);
         Body.AddForce(smoothPush); Body.AddRelativeTorque(torque);
+        // Only the traction left after cutting soil can crush a solid obstacle.
+        // PhysX supplies the opposing impulse on the blade.
+        float available = Driven && Throttle > 0 ? Mathf.Max(0, pull - BladeLoad) : 0;
+        equipment.Drive(plate, available);
+        if (Driven)
+            ParkedCarManager.PreparePush(plate, Body.GetPointVelocity(plate.transform.position) * h);
         float speed = Vector3.Dot(Body.linearVelocity, transform.forward), fastest = Mathf.Max(Mathf.Abs(BeltL), Mathf.Abs(BeltR));
         Slip = Mathf.Lerp(Slip, Mathf.Clamp01((fastest - Mathf.Abs(speed) - Mathf.Abs(Body.angularVelocity.y) * Gauge / 2) / Mathf.Max(fastest, .4f)), .15f);
         Strain = Mathf.Lerp(Strain, Mathf.Clamp01(Mathf.Abs(pull) / 160000), .1f);

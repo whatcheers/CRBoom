@@ -66,6 +66,8 @@ namespace AlliantTower
             public GameObject Go;
             public int ModelId;
             public float ExpireAt;
+            public BoxCollider PushBody;
+            public float LastPush = float.NegativeInfinity;
         }
 
         sealed class PromotedCar
@@ -81,6 +83,9 @@ namespace AlliantTower
         readonly Dictionary<long, SpatialCell> cells = new Dictionary<long, SpatialCell>();
         readonly List<SpatialCell> allCells = new List<SpatialCell>();
         readonly Queue<DynamicCar> dynamicQueue = new Queue<DynamicCar>();
+        readonly List<BoxCollider> pushChain = new(MaxActiveDynamic + 1);
+        Vector3 pushOrigin;
+        float pushUntil;
         readonly List<PromotedCar> promoted = new List<PromotedCar>();
         float nextDemoteCheck;
 
@@ -159,6 +164,7 @@ namespace AlliantTower
 
         void OnSceneLoaded(Scene s, LoadSceneMode m)
         {
+            pushUntil = 0;
             ClearDynamic();
             ClearPromoted();
             lockedUntil = 0f;
@@ -503,6 +509,12 @@ namespace AlliantTower
             while (dynamicQueue.Count > 0 && Time.time >= dynamicQueue.Peek().ExpireAt)
             {
                 var old = dynamicQueue.Dequeue();
+                if (old.PushBody && old.LastPush + DynamicLifetime > Time.time)
+                {
+                    old.ExpireAt = Time.time + DynamicLifetime;
+                    dynamicQueue.Enqueue(old);
+                    continue;
+                }
                 if (old.Go) Destroy(old.Go);
             }
 
@@ -643,6 +655,7 @@ namespace AlliantTower
                 }
             }
 
+            if (Time.time < pushUntil) GatherAround(pushOrigin, ColliderReach);
             if (Player.Instance) GatherAround(Player.Instance.Position, ColliderReach);
             for (int c = 0; c < RallyCar.All.Count; c++)
             {
@@ -677,6 +690,100 @@ namespace AlliantTower
         // =========================================================================
         // 3. Ramming & Explosive Blast Physics
         // =========================================================================
+        internal BoxCollider TestParkedCar(Vector3 ground, Quaternion rotation)
+        {
+            int index = cars.Length;
+            Array.Resize(ref cars, index + 1);
+            ref readonly var spec = ref Specs[0];
+            cars[index] = new ParkedCarItem
+            {
+                Pos = ground, YawRad = rotation.eulerAngles.y * Mathf.Deg2Rad,
+                Matrix = Matrix4x4.TRS(ground, rotation, Vector3.one),
+                PaintColor = spec.Palette[0],
+                HitRadius = Mathf.Sqrt(spec.Width * spec.Width + spec.Length * spec.Length) * .42f
+            };
+            GetOrCreateCell(ground).Cars.Add(index);
+            dataLoaded = dirtyPositions = true;
+            pushOrigin = ground;
+            pushUntil = Time.time + 1f;
+            RefreshColliderPool(true);
+            int slot = poolCandidates.FindIndex(p => p.idx == index);
+            return slot >= 0 && slot < boxPool.Length ? boxPool[slot] : null;
+        }
+
+        public static void PreparePush(BoxCollider blade, Vector3 motion)
+        {
+            if (SessionManager.IsReplica || !Instance || !Instance.dataLoaded || !blade || !blade.enabled) return;
+            Instance.PreparePushChain(blade, motion);
+        }
+
+        void PreparePushChain(BoxCollider blade, Vector3 motion)
+        {
+            Vector3 origin = blade.transform.position;
+            bool refresh = Time.time >= pushUntil || (pushOrigin - origin).sqrMagnitude > 64f;
+            pushOrigin = origin;
+            pushUntil = Time.time + .5f;
+            if (refresh) RefreshColliderPool(true);
+
+            // Look slightly beyond the solver contact offset. A stationary blade still
+            // needs to keep a compressed pile alive when the tracks are slipping.
+            Vector3 direction = motion.sqrMagnitude > 1e-6f ? motion.normalized : blade.transform.forward;
+            Vector3 step = Vector3.ClampMagnitude(motion, .3f) + direction * .05f;
+            pushChain.Clear();
+            pushChain.Add(blade);
+            int count = Mathf.Min(boxPool.Length, poolCandidates.Count);
+            for (int i = 0; i < pushChain.Count; i++)
+            {
+                var source = pushChain[i];
+                Vector3 predicted = source.transform.position + step;
+                Quaternion rotation = source.transform.rotation;
+                bool Touches(BoxCollider other)
+                {
+                    var t = other.transform;
+                    return (t.position - predicted).sqrMagnitude < 144f &&
+                        Physics.ComputePenetration(source, predicted, rotation,
+                            other, t.position, t.rotation, out _, out _);
+                }
+                foreach (var d in dynamicQueue)
+                {
+                    if (!d.PushBody || !d.PushBody.gameObject.activeInHierarchy ||
+                        pushChain.Contains(d.PushBody) || !Touches(d.PushBody)) continue;
+                    d.LastPush = Time.time;
+                    pushChain.Add(d.PushBody);
+                }
+                for (int slot = 0; slot < count; slot++)
+                {
+                    var box = boxPool[slot];
+                    int idx = poolCandidates[slot].idx;
+                    if (!box.gameObject.activeSelf || cars[idx].Displaced || cars[idx].Flat || !Touches(box)) continue;
+                    var body = LaunchCar(idx, Vector3.zero, deferRefresh: true, pushed: true);
+                    if (!body) break;
+                    box.gameObject.SetActive(false);
+                    nextPoolRefresh = 0;
+                    pushChain.Add(body);
+                }
+            }
+            pushChain.Clear();
+        }
+
+        bool MakeDynamicRoom()
+        {
+            if (dynamicQueue.Count < MaxActiveDynamic) return true;
+            for (int i = 0; i < MaxActiveDynamic; i++)
+            {
+                var old = dynamicQueue.Dequeue();
+                if (old.PushBody && Time.time - old.LastPush < .5f)
+                {
+                    old.ExpireAt = Time.time + DynamicLifetime;
+                    dynamicQueue.Enqueue(old);
+                    continue;
+                }
+                if (old.Go) Destroy(old.Go);
+                return true;
+            }
+            return false;
+        }
+
         internal bool Ram(Collider collider, Vector3 point, Vector3 launch, bool arm = true)
         {
             if (!dataLoaded || boxPool == null || collider is not BoxCollider box) return false;
@@ -687,9 +794,9 @@ namespace AlliantTower
             if (cars[idx].Displaced || cars[idx].Flat ||
                 (box.transform.position - point).sqrMagnitude > 16f) return false;
             // Keep slot identities stable until every contact in this simulation has been delivered.
+            if (!LaunchCar(idx, launch, arm, true)) return false;
             box.gameObject.SetActive(false);
             nextPoolRefresh = 0;
-            LaunchCar(idx, launch, arm, true);
             return true;
         }
 
@@ -782,11 +889,12 @@ namespace AlliantTower
         // No two quite alike
         internal static Vector3 Pressed(int seed) => new Vector3(FlatSpread, FlatHeight * (.8f + .1f * (seed % 5)), FlatSpread * (.94f + .02f * (seed % 4)));
 
-        void LaunchCar(int idx, Vector3 launchVel, bool rammed = false, bool deferRefresh = false)
+        BoxCollider LaunchCar(int idx, Vector3 launchVel, bool rammed = false, bool deferRefresh = false, bool pushed = false)
         {
+            if (!MakeDynamicRoom()) return null;
             ref var pc = ref cars[idx];
             pc.Displaced = true;
-            Wrecked++;
+            if (!pushed) Wrecked++;
             if (!deferRefresh) RefreshColliderPool(true);
 
             int m = pc.ModelId;
@@ -839,17 +947,28 @@ namespace AlliantTower
             rb.angularDamping = 0.45f;
             rb.linearVelocity = launchVel;
             if (rammed) RamLanding.Arm(go);
-            Vector3 axisDir = launchVel.sqrMagnitude > 1e-4f ? launchVel.normalized : Vector3.forward;
-            rb.angularVelocity = (!rammed && launchVel.sqrMagnitude < 100f)
-                ? Vector3.Cross(Vector3.up, axisDir) * 0.35f
-                : Vector3.Cross(Vector3.up, axisDir) * 2.4f + UnityEngine.Random.insideUnitSphere * 1.4f;
-
-            while (dynamicQueue.Count >= MaxActiveDynamic)
+            if (pushed)
             {
-                var old = dynamicQueue.Dequeue();
-                if (old.Go) Destroy(old.Go);
+                // The box rests directly on the road. Default contact friction
+                // resists sliding in proportion to the car's normal load.
+                rb.centerOfMass = Vector3.up * (spec.Height * .38f);
+                rb.solverIterations = 12;
+                rb.solverVelocityIterations = 4;
+                rb.maxDepenetrationVelocity = 2f;
             }
-            dynamicQueue.Enqueue(new DynamicCar { Go = go, ModelId = m, ExpireAt = Time.time + DynamicLifetime });
+            else
+            {
+                Vector3 axisDir = launchVel.sqrMagnitude > 1e-4f ? launchVel.normalized : Vector3.forward;
+                rb.angularVelocity = (!rammed && launchVel.sqrMagnitude < 100f)
+                    ? Vector3.Cross(Vector3.up, axisDir) * 0.35f
+                    : Vector3.Cross(Vector3.up, axisDir) * 2.4f + UnityEngine.Random.insideUnitSphere * 1.4f;
+            }
+            dynamicQueue.Enqueue(new DynamicCar
+            {
+                Go = go, ModelId = m, ExpireAt = Time.time + DynamicLifetime,
+                PushBody = pushed ? bc : null, LastPush = pushed ? Time.time : float.NegativeInfinity
+            });
+            return bc;
         }
 
         // =========================================================================

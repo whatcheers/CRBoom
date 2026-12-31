@@ -38,6 +38,16 @@ namespace CedarRally
             float began = Time.realtimeSinceStartup; while (!(Site && Site.Ready) && Time.realtimeSinceStartup - began < 40) yield return null;
             if (!Site || !Site.Ready) { Say("FAIL the site did not start"); Finish(); yield break; }
             var you = Player.Instance;
+            if (Environment.GetCommandLineArgs().Contains("-heavyTest"))
+            {
+                you.keyboard = false;
+                Dozer.Remote = true;
+                you.EnterMachine(Dozer);
+                yield return new WaitForSeconds(3);
+                yield return HeavyTest();
+                Finish();
+                yield break;
+            }
             if (!Application.isBatchMode)
             {
                 // The way a player meets it: beside the bulldozer, E, instruments
@@ -73,6 +83,115 @@ namespace CedarRally
         }
 
         // Real C4, thrown by hand and set off as a player does it: one on a fresh pile, one on the lawn, then three together
+        IEnumerator HeavyTest()
+        {
+            var cars = ParkedCarManager.Instance;
+            int wrecks = cars ? cars.Wrecked : 0;
+            var start = Site.StartSpot;
+            float yaw = Site.StartYaw + 180;
+            var forward = Quaternion.Euler(0, yaw, 0) * Vector3.forward;
+            Dozer.Put(start, yaw);
+            var at = start + forward * 5;
+            at.y = Site.Soil.TopAt(at);
+            if (cars && cars.TestParkedCar(at, Quaternion.Euler(0, yaw + 90, 0)))
+            {
+                Rigidbody car = null;
+                float peak = 0;
+                Dozer.Throttle = .85f;
+                for (float elapsed = 0; elapsed < 5; elapsed += Time.fixedDeltaTime)
+                {
+                    yield return new WaitForFixedUpdate();
+                    if (!car)
+                        foreach (var c in Physics.OverlapSphere(at + Vector3.up, 2))
+                            if (c.attachedRigidbody && c.attachedRigidbody.name == "BrokenParkedCar")
+                                car = c.attachedRigidbody;
+                    if (car) peak = Mathf.Max(peak, car.position.y - at.y);
+                }
+                float moved = car ? Vector3.Dot(car.position - at, forward) : 0;
+                Pass(car && moved > 4 && peak < 1.5f, $"sideways sedan push {moved:F2} m, rise {peak:F2} m");
+                if (car) car.gameObject.SetActive(false);
+
+                Dozer.Put(start, yaw);
+                for (int i = 0; i < 3; ++i)
+                {
+                    var slot = at + forward * (2.3f * i);
+                    if (Site.Contains(slot)) slot.y = Site.Soil.TopAt(slot);
+                    if (!cars.TestParkedCar(slot, Quaternion.Euler(0, yaw + 90, 0)))
+                        Say("FAIL could not place pileup sedan");
+                }
+                yield return new WaitForSeconds(5);
+                var pile = Physics.OverlapSphere(at + forward * 9, 9)
+                    .Select(c => c.attachedRigidbody).Where(r => r && r.name == "BrokenParkedCar").Distinct().ToArray();
+                float far = pile.Length == 0 ? 0 : pile.Max(r => Vector3.Dot(r.position - at, forward));
+                Pass(pile.Length == 3 && far > 6 && cars.Wrecked == wrecks,
+                    $"pushed {pile.Length} sedans, front moved {far - 4.6f:F2} m, wreck count change {cars.Wrecked - wrecks}");
+                foreach (var r in pile) r.gameObject.SetActive(false);
+
+                var stop = new GameObject("Rigid test barrier").AddComponent<BoxCollider>();
+                stop.size = new Vector3(8, 5, .5f);
+                stop.transform.SetPositionAndRotation(at + Vector3.up, Quaternion.Euler(0, yaw, 0));
+                Dozer.Put(start, yaw);
+                Dozer.Throttle = 1;
+                yield return new WaitForSeconds(4);
+                float travel = Vector3.Dot(Dozer.Body.position - start, forward);
+                float speed = Vector3.Dot(Dozer.Body.linearVelocity, forward);
+                Pass(travel > 1 && travel < 3 && Mathf.Abs(speed) < .25f,
+                    $"rigid barrier stopped tracks after {travel:F2} m, forward speed {speed:F2} m/s");
+                Destroy(stop.gameObject);
+            }
+            else Say("FAIL could not place parked sedan");
+            Dozer.Throttle = 0;
+
+            // Choose a street-level facade with room for the tracks. Leave preparation
+            // to the machine so the test also covers the transition from the intact mesh.
+            foreach (var b in FindObjectsByType<BreakableBuilding>(FindObjectsSortMode.None)
+                .Where(x => !x.whole && !x.sturdy && !x.Started && x.GetComponent<Renderer>())
+                .OrderBy(x => (x.GetComponent<Renderer>().bounds.center - start).sqrMagnitude))
+            {
+                var bounds = b.GetComponent<Renderer>().bounds;
+                var dir = Vector3.ProjectOnPlane(start - bounds.center, Vector3.up).normalized;
+                var origin = bounds.center + dir * (bounds.extents.magnitude + 8);
+                origin.y = b.streetY + 1.6f;
+                if (!Physics.Raycast(origin, -dir, out var hit, bounds.extents.magnitude + 9, Player.World)
+                    || hit.collider.GetComponentInParent<BreakableBuilding>() != b || Mathf.Abs(hit.normal.y) > .1f) continue;
+                var normal = Vector3.ProjectOnPlane(hit.normal, Vector3.up).normalized;
+                if (!Physics.Raycast(hit.point + normal * 5 + Vector3.up, Vector3.down, out var road, 5, Player.World)
+                    || road.normal.y < .95f) continue;
+                var face = Quaternion.LookRotation(-normal);
+                if (Physics.CheckBox(road.point + Vector3.up * 1.6f, new Vector3(1.7f, 1.25f, 3.5f), face, Player.World)) continue;
+                Dozer.Put(road.point + Vector3.up * .05f, face.eulerAngles.y);
+                yield return new WaitForSeconds(.6f);
+                var tool = Dozer.GetComponent<HeavyEquipment>();
+                int before = tool.BrokenFragments;
+                Dozer.Throttle = 1;
+                float lateral = 0;
+                for (float t = 0; t < 10; t += Time.fixedDeltaTime)
+                {
+                    yield return new WaitForFixedUpdate();
+                    var offset = Dozer.Body.position - hit.point;
+                    lateral = Mathf.Max(lateral, Mathf.Abs(Vector3.Dot(offset, face * Vector3.right)));
+                    if (Vector3.Dot(offset, -normal) > 1) break;
+                }
+                Dozer.Throttle = 0;
+                float depth = Vector3.Dot(hit.point - Dozer.Body.position, normal);
+                int broken = tool.BrokenFragments - before;
+                if (depth <= 0)
+                {
+                    Say($"Stopped with slip {Dozer.Slip:F2}, strain {Dozer.Strain:F2}, soil {Dozer.BladeLoad:F0} N");
+                    foreach (var box in Dozer.GetComponentsInChildren<BoxCollider>())
+                    foreach (var c in Physics.OverlapBox(box.transform.TransformPoint(box.center), box.size * .5f + Vector3.one * .08f, box.transform.rotation).Take(12))
+                    {
+                        var p = c.GetComponent<Piece>();
+                        Say($"Near {box.name} found {c.name} at {c.bounds.center} kind {p?.kind} broken {p?.IsBroken}");
+                    }
+                }
+                Pass(b.Ready && tool.LastBreach == b && broken > 0 && depth > 0 && lateral < 1.4f && Dozer.transform.up.y > .8f,
+                    $"{b.name} at {hit.point} ready={b.Ready}, {broken} fragments, {tool.BrokenColumns} columns, chassis {depth:F2} m past facade, lateral drift {lateral:F2} m");
+                yield break;
+            }
+            Say("FAIL no accessible facade");
+        }
+
         IEnumerator Charges(Player you)
         {
             Site.Restart(); Dozer.Remote = false; yield return new WaitForSeconds(1); var soil = Site.Soil; double all = Kept(); var c4 = ChargePlacer.Instance; var pile = new Vector3(375.5f, 0, 171.3f); var lawn = new Vector3(366, 0, 176);
