@@ -3,7 +3,7 @@
 param([string]$out="$PSScriptRoot\..\Logs\dirt",[int]$limit=330,[string]$more="")
 if(Get-Process CRBoom -ErrorAction SilentlyContinue){'CRBoom is running: not testing'; exit 1}
 Add-Type 'using System;using System.Runtime.InteropServices;public class W{[DllImport("user32.dll")]public static extern bool LockSetForegroundWindow(uint c);[DllImport("user32.dll")]public static extern bool SetWindowPos(IntPtr h,IntPtr a,int x,int y,int w,int t,uint f);[DllImport("user32.dll")]public static extern bool ShowWindow(IntPtr h,int c);[DllImport("user32.dll")]public static extern bool SetProcessDPIAware();}'
-$exe=(Resolve-Path "$PSScriptRoot\..\Build\CRBoomDirt\CRBoom.exe").Path; New-Item -ItemType Directory -Force $out | Out-Null; $out=(Resolve-Path $out).Path; Remove-Item "$out\report.txt" -ErrorAction SilentlyContinue
+$exe=(Resolve-Path "$PSScriptRoot\..\Build\CRBoom\CRBoom.exe").Path; New-Item -ItemType Directory -Force $out | Out-Null; $out=(Resolve-Path $out).Path; Remove-Item "$out\report.txt" -ErrorAction SilentlyContinue
 [void][W]::SetProcessDPIAware(); [void][W]::LockSetForegroundWindow(1)
 "Card before: " + (nvidia-smi --query-gpu=utilization.gpu,memory.used --format=csv,noheader)
 $p=Start-Process $exe -WindowStyle Minimized -PassThru -ArgumentList "-screen-fullscreen 0 -screen-width 1920 -screen-height 1080 -popupwindow -keepWindow -crQuality 3 -dirtTest `"$out`" $more -logFile `"$out\player.log`""

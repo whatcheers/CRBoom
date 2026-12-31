@@ -29,11 +29,13 @@ public class DirtSim : IDisposable
         public int index, x, z; public float[] floor; public NativeArray<float> tops; public NativeArray<uint> covers; public bool fresh = true, askedTops, askedCover; public int born;
         /// <summary>A new copy of its heights came in.</summary>
         public bool news; internal long laid; internal bool due; internal uint stamp;
+        internal bool saving, saved;
+        internal long revision, savedRevision, savedEpoch, savedVolume;
     }
     public const int Side = 128, PageSize = Side * Side, ActiveMost = 64;
     readonly Page[] pageOf; readonly Page[] slots; readonly Stack<int> free = new(); readonly uint[] table, squares; readonly List<Page> open = new(); bool tableNew = true; long laid;
     /// <summary>Every square with soil.</summary>
-    public IReadOnlyList<Page> Open => open; public int RoomLeft => free.Count; public int Pages => slots.Length - 1;
+    public IReadOnlyList<Page> Open => open; public int RoomLeft => free.Count; public int FreeCount => free.Count; public int Pages => slots.Length - 1;
     /// <summary>m3 of soil in the squares that are open, as they were laid.</summary>
     public double Laid => (laid + spawnedRubble) * (double)GrainVolume;
     /// <summary>m: soil lower than this stays ground until the machine gets near it.</summary>
@@ -209,21 +211,111 @@ public class DirtSim : IDisposable
             bedUp[i] = low; p.floor[i] = low * cell; countsUp[i] = (uint)over | (dug ? (uint)(soil - sod) << 12 | (uint)sod << 24 : 0); topsUp[i] = top + over / (float)PerCell; p.laid += over + (dug ? soil : 0);
             coverUp[i] = (over > 0 ? 4u | (uint)Mathf.Min(over, 255) << 8 : k > 0 ? 2u : 0) | (dug ? 16u : 64u) | (kind[i] > 128 ? 128u : 0) | (k > 0 ? (uint)(k - 1) << 24 : 0) | (!dug && over == 0 ? 8u : 0);
         }
+        touched.SetData(zero, 0, at, 1);
         int first = at * PageSize; bed.SetData(bedUp, 0, first, PageSize); floorBuffer.SetData(topsUp, 0, first, PageSize); topBuffer.SetData(topsUp, 0, first, PageSize); counts.SetData(countsUp, 0, first, PageSize); cover.SetData(coverUp, 0, first, PageSize); change.SetData(still, 0, at * 1024, 1024);
         p.tops.CopyFrom(topsUp); p.covers.CopyFrom(coverUp); laid += p.laid;
-        slots[at] = p; pageOf[x + z * world.x] = p; table[x + z * world.x] = (uint)at; squares[at] = (uint)(x | z << 16); open.Add(p); tableNew = true; p.stamp = stampsKnown[at]; return p;
+        slots[at] = p; pageOf[x + z * world.x] = p; table[x + z * world.x] = (uint)at; squares[at] = (uint)(x | z << 16); open.Add(p); tableNews.Add(x + z * world.x); p.stamp = stampsKnown[at]; return p;
     }
+    // Flight and slumping can write outside Active. Invalidate every outstanding copy
+    // for such a pass, but only the affected squares for ordinary machine work.
+    long archiveEpoch;
+    bool settle;
+    public bool CanArchive(Page p)
+    {
+        if (disposed || p == null || At(p.x, p.z) != p || p.saving || p.askedTops || p.askedCover ||
+            p.due || p.stamp != stampsKnown[p.index] || Stirred(p) || Restless || flightFree != FlyRoom) return false;
+        // A parked machine keeps its grain window even when machine is false.
+        return !placed || (p.x + 1) * Side <= corner.x * 4 || p.x * Side >= (corner.x + window.x) * 4 ||
+                          (p.z + 1) * Side <= corner.z * 4 || p.z * Side >= (corner.z + window.z) * 4;
+    }
+    bool Current(Page p) => p.saved && p.savedRevision == p.revision && p.savedEpoch == archiveEpoch;
+    public bool SnapshotValid(Page p) => CanArchive(p) && Current(p);
+
+    static int Amount(uint v) => (int)((v & 4095) + ((v >> 12) & 4095) + (v >> 24));
+
+    /// <summary>False means no callback. Recheck SnapshotValid after writing, before eviction.</summary>
+    public bool TrySnapshot(Page p, Action<uint[], uint[]> done)
+    {
+        if (done == null || !CanArchive(p)) return false;
+        p.saving = true;
+        p.saved = false;
+        long revision = p.revision, epoch = archiveEpoch;
+        int remaining = 2, offset = p.index * PageSize * 4;
+        uint[] packed = null, surface = null;
+        void Finish()
+        {
+            if (--remaining != 0) return;
+            p.saving = false;
+            if (packed == null || surface == null || !CanArchive(p) || revision != p.revision || epoch != archiveEpoch)
+            {
+                done(null, null);
+                return;
+            }
+            p.savedVolume = 0;
+            foreach (uint v in packed) p.savedVolume += Amount(v);
+            p.savedRevision = revision;
+            p.savedEpoch = epoch;
+            p.saved = true;
+            done(packed, surface);
+        }
+        AsyncGPUReadback.Request(counts, PageSize * 4, offset, q =>
+        {
+            if (!q.hasError) packed = q.GetData<uint>().ToArray();
+            Finish();
+        });
+        AsyncGPUReadback.Request(cover, PageSize * 4, offset, q =>
+        {
+            if (!q.hasError) surface = q.GetData<uint>().ToArray();
+            Finish();
+        });
+        return true;
+    }
+
+    /// <summary>Apply immediately after Lay on the same terrain, before any solver work.</summary>
+    public void Restore(Page p, uint[] counts, uint[] covers)
+    {
+        if (disposed || p == null || At(p.x, p.z) != p || counts?.Length != PageSize || covers?.Length != PageSize)
+            throw new ArgumentException("Invalid soil page or snapshot");
+        p.revision++;
+        long total = 0;
+        for (int i = 0; i < PageSize; ++i)
+        {
+            int n = Amount(counts[i]);
+            total += n;
+            topsUp[i] = p.floor[i] / cell + n / (float)PerCell;
+        }
+        int first = p.index * PageSize;
+        this.counts.SetData(counts, 0, first, PageSize);
+        cover.SetData(covers, 0, first, PageSize);
+        floorBuffer.SetData(topsUp, 0, first, PageSize);
+        topBuffer.SetData(topsUp, 0, first, PageSize);
+        p.tops.CopyFrom(topsUp);
+        p.covers.CopyFrom(covers);
+        laid += total - p.laid;
+        p.laid = total;
+    }
+
+    /// <summary>For shutdown after flight has ended. Use the teleport conversion without opening another window.</summary>
+    public void SettleWindow()
+    {
+        machine = false;
+        if (!placed) return;
+        settle = machine = true;
+        try { Advance(step); }
+        finally { settle = machine = false; }
+    }
+
     static readonly uint[] zero = new uint[1];
-    /// <summary>Gives a square's memory back. Only for squares nobody changed.</summary>
+    /// <summary>Gives a square's memory back. Only for unchanged squares or a validated archive.</summary>
     public void Free(Page p)
     {
-        int at = p.x + p.z * world.x; if (pageOf[at] != p) return; pageOf[at] = null; table[at] = 0; asked.SetData(zero, 0, at, 1); slots[p.index] = null; free.Push(p.index); open.Remove(p); stirred.Remove(p); laid -= p.laid; tableNew = true; Drop(p);
+        int at = p.x + p.z * world.x; if (pageOf[at] != p) return; pageOf[at] = null; table[at] = 0; asked.SetData(zero, 0, at, 1); slots[p.index] = null; free.Push(p.index); open.Remove(p); stirred.Remove(p); Active.Remove(p); laid -= Current(p) ? p.savedVolume : p.laid; tableNews.Add(at); Drop(p);
     }
     static void Drop(Page p) { p.tops.Dispose(); p.covers.Dispose(); }
     /// <summary>No soil anywhere, nothing in the air.</summary>
     public void Clear()
     {
-        AsyncGPUReadback.WaitAllRequests(); foreach (var p in open) { p.tops.Dispose(); p.covers.Dispose(); slots[p.index] = null; free.Push(p.index); }
+        archiveEpoch++; AsyncGPUReadback.WaitAllRequests(); foreach (var p in open) { p.tops.Dispose(); p.covers.Dispose(); slots[p.index] = null; free.Push(p.index); }
         open.Clear(); stirred.Clear(); Active.Clear(); Array.Clear(pageOf, 0, pageOf.Length); Array.Clear(table, 0, table.Length); laid = 0; tableNew = true; Wanted.Clear(); wantsRead = 0;
         weighed = stillListed = false; touched.SetData(new uint[touched.count]); asked.SetData(new uint[asked.count]); wants.SetData(new uint[1025]); live.SetData(new uint[1]); weights.SetData(new uint[weights.count]); timers.SetData(new uint[timers.count]); sums.SetData(new uint[sums.count]); aloft.SetData(new uint[7]); flyArgs.SetData(new uint[8]); crumbArgs.SetData(new uint[4]); drawArgs.SetData(new uint[4]);
         ForgetReactions();
@@ -241,7 +333,12 @@ public class DirtSim : IDisposable
         for (int i = 0; i < Active.Count; i++) activeIds[i] = (uint)Active[i].index; cmd.SetBufferData(activeBuffer, activeIds, 0, 0, Mathf.Max(Active.Count, 1)); spanned = Active.Count * PageSize;
     }
     public void SendTableNow() => SendTable();
-    void SendTable() { if (!tableNew) return; tableNew = false; pagesBuffer.SetData(table); squaresBuffer.SetData(squares); }
+    readonly List<int> tableNews = new();         // the table covers the whole map: send only what is new
+    void SendTable()
+    {
+        if (!tableNew && tableNews.Count == 0) return; if (tableNew || tableNews.Count > 64) pagesBuffer.SetData(table); else foreach (int i in tableNews) pagesBuffer.SetData(table, i, i, 1);
+        tableNew = false; tableNews.Clear(); squaresBuffer.SetData(squares);
+    }
 
     void Run(string kernel, int items, params (string, ComputeBuffer)[] with) { if (items <= 0) return; int k = Bind(kernel, with); cmd.DispatchCompute(cs, k, (items + 63) / 64, 1, 1); }
     void RunLive(string kernel, params (string, ComputeBuffer)[] with) { int k = Bind(kernel, with); cmd.DispatchCompute(cs, k, liveArgs, 0); }
@@ -291,7 +388,7 @@ public class DirtSim : IDisposable
         // The window follows the machine. If it was set down somewhere else, all grains become ground first
         // Survey often enough that driving at top speed never looks like a teleport.
         sinceSurvey += seconds;
-        bool survey = machine && (frame % sortEvery == 0 || sinceSurvey >= .16f || !placed);
+        bool survey = machine && (settle || frame % sortEvery == 0 || sinceSurvey >= .16f || !placed);
         frame++;
         bool leave = false; var goal = corner;
         if (survey)
@@ -301,7 +398,7 @@ public class DirtSim : IDisposable
             goal = new Vector3Int(Low(focus.x - origin.x, window.x, world.x * Side / 4), Mathf.Max(Mathf.RoundToInt((focus.y - origin.y) / cell / 4 - window.y * .45f), 0), Low(focus.z - origin.z, window.z, world.y * Side / 4));
             if (!placed || goal != corner) ForgetReactions();
             if (!placed) { corner = goal; placed = true; }
-            leave = Mathf.Abs(goal.x - corner.x) > 3 || Mathf.Abs(goal.z - corner.z) > 3 || Mathf.Abs(goal.y - corner.y) > 6;
+            leave = settle || Mathf.Abs(goal.x - corner.x) > 3 || Mathf.Abs(goal.z - corner.z) > 3 || Mathf.Abs(goal.y - corner.y) > 6;
             if (!leave && corner != goal)
             {
                 bool capture = auditBalances && !auditedShift;
@@ -344,7 +441,7 @@ public class DirtSim : IDisposable
                 Capture("after compaction");
                 if (leave) auditedLeave = true; else auditedConversion = true;
             }
-            if (leave) { frame = 0; foreach (var p in Active) Stir(p, 1); placed = false; }
+            if (leave) { frame = 0; if (!settle) foreach (var p in Active) Stir(p, 1); placed = false; }
         }
         int nb = machine ? states.count : 0;
         Run("CalmBlocks", nb, ("_Timers", timers)); Run("WakeBlocks", nb, ("_Timers", timers), ("_Colliders", colliderBuffer));
@@ -359,13 +456,13 @@ public class DirtSim : IDisposable
             if (count > 0) Run("MoveColliders", 1, ("_Colliders", colliderBuffer));
             cmd.DispatchCompute(cs, Bind("GridToGrains", new[] { ("_Live", live), ("_Grains", grains), ("_GroupList", groupList), ("_States", states), ("_Timers", timers), ("_Grid", grid), ("_Floor", floorBuffer), ("_Colliders", colliderBuffer) }), args, 12);
         }
-        bool thrown = Restless; if (thrown) ThrowAndSlide(seconds);
+        bool thrown = Restless; if (thrown) { archiveEpoch++; ThrowAndSlide(seconds); }
         // Without a machine the grains lie still, and what they weigh stays as it was
         if (machine || thrown || !weighed) Weigh(); weighed = !machine && !thrown;
         if (thrown) { int k = Bind("TopColumns", new[] { ("_Change", change), ("_Floor", floorBuffer), ("_Bed", bed), ("_Weights", weights), ("_Counts", counts), ("_Tops", topBuffer), ("_Cover", cover), ("_Asked", asked), ("_Wants", wants) }); cmd.SetComputeBufferParam(cs, k, "_Active", landed); cmd.DispatchCompute(cs, k, landedArgs, 0); }
         Run("TopColumns", spanned, ("_Change", change), ("_Floor", floorBuffer), ("_Bed", bed), ("_Weights", weights), ("_Counts", counts), ("_Tops", topBuffer), ("_Cover", cover), ("_Asked", asked), ("_Wants", wants));
         if (machine || !stillListed) Run("ClearVisible", 1, ("_DrawArgs", drawArgs)); if (machine || !stillListed) RunLive("ListVisible", ("_Live", live), ("_Grains", grains), ("_Tops", topBuffer), ("_Visible", visible), ("_DrawArgs", drawArgs));
-        Graphics.ExecuteCommandBuffer(cmd); substepsDone = n; stillListed = !machine; foreach (var p in Active) p.due = true;
+        Graphics.ExecuteCommandBuffer(cmd); substepsDone = n; stillListed = !machine; foreach (var p in Active) { p.revision++; p.due = true; }
         if (count == 0) ForgetReactions();
         else if (!askedReactions)
         {
@@ -501,6 +598,6 @@ public class DirtSim : IDisposable
     }
     public void WaitForCard() { aloft.GetData(new uint[4]); }
     public Vector3[] Positions() { int count = LiveNow(); if (count == 0) return new Vector3[0]; var v = new Vector4[count]; grains.GetData(v, 0, 0, count); var o = origin + new Vector3(corner.x, 0, corner.z) * (4 * cell); var seen = new List<Vector3>(count); foreach (var p in v) if ((BitConverter.SingleToInt32Bits(p.w) & 0xffff) != 3) seen.Add((Vector3)p * cell + o); return seen.ToArray(); }
-    public void Dispose() { AsyncGPUReadback.WaitAllRequests(); disposed = true; foreach (var p in open) { p.tops.Dispose(); p.covers.Dispose(); } dress.Dispose(); foreach (var b in new[] { burstBuffer, crumbs, crumbArgs, flying, landing, events, aloft, flyArgs, live, liveArgs, visible, drawArgs, bed, counts, weights, topBuffer, cover, change, grains, spare, timers, states, blockList, groupList, args, sums, grid, floorBuffer, colliderBuffer, reactions, pagesBuffer, squaresBuffer, activeBuffer, nearBuffer, asked, wants, touched, landed, stamps, landedArgs }) b.Dispose(); foreach (var l in levels) l.Dispose(); cmd.Dispose(); UnityEngine.Object.Destroy(cs); }
+    public void Dispose() { disposed = true; AsyncGPUReadback.WaitAllRequests(); foreach (var p in open) { p.tops.Dispose(); p.covers.Dispose(); } dress.Dispose(); foreach (var b in new[] { burstBuffer, crumbs, crumbArgs, flying, landing, events, aloft, flyArgs, live, liveArgs, visible, drawArgs, bed, counts, weights, topBuffer, cover, change, grains, spare, timers, states, blockList, groupList, args, sums, grid, floorBuffer, colliderBuffer, reactions, pagesBuffer, squaresBuffer, activeBuffer, nearBuffer, asked, wants, touched, landed, stamps, landedArgs }) b.Dispose(); foreach (var l in levels) l.Dispose(); cmd.Dispose(); UnityEngine.Object.Destroy(cs); }
 }
 }

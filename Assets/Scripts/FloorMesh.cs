@@ -7,7 +7,8 @@ namespace AlliantTower
 {
     /// <summary>
     /// Draws a whole untouched floor as one mesh, one draw call per material. The first break on the floor
-    /// switches back to the separate piece renderers. Purely visual: the collapse works the same without it.
+    /// switches back to the separate piece renderers. When nothing has broken there for a few seconds, what still stands is merged again.
+    /// Purely visual: the collapse works the same without it.
     /// </summary>
     public class FloorMesh : MonoBehaviour
     {
@@ -71,6 +72,7 @@ namespace AlliantTower
             merged.AddComponent<MeshFilter>().sharedMesh = mesh;
             merged.AddComponent<MeshRenderer>().sharedMaterials = byMaterial.Keys.ToArray();
             if (assignFloor) foreach (var p in pieces) p.FloorMesh = this;
+            building = assignFloor;
         }
 
         public void Show()
@@ -96,6 +98,7 @@ namespace AlliantTower
         public void Unmerge()
         {
             if (interior) { interior.Swap(); interior = null; }
+            if (building) { Split(); Merger.Later(this); }
             if (!merged) return;
             foreach (var r in parts) if (r) r.enabled = true;
             merged.SetActive(false);                                              // Destroy only takes effect at the end of the frame
@@ -104,6 +107,112 @@ namespace AlliantTower
             merged = null;
         }
 
-        void OnDestroy() { if (mesh) Destroy(mesh); }
+        // ---- merging again what is left of a broken floor ----
+        const float Quiet = 3;                                                    // s without a break before it is merged again
+        const int Worthwhile = 6;                                                 // fewer separate parts than this may stay as they are
+        internal static bool Again = true;                                        // off only for a test
+        bool building;
+        float due;
+        readonly List<MeshRenderer> kept = new();
+        readonly List<GameObject> joined = new();
+
+        internal void Split()
+        {
+            if (joined.Count == 0) return;
+            foreach (var r in kept) if (r) r.enabled = true;
+            kept.Clear();
+            foreach (var go in joined) if (go) { go.SetActive(false); Destroy(go.GetComponent<MeshFilter>().sharedMesh); Destroy(go); }
+            joined.Clear();
+        }
+
+        void MergeAgain()
+        {
+            if (merged || joined.Count > 0) return;
+            foreach (var p in GetComponentsInChildren<Piece>())
+            {
+                if (p.IsBroken || p.IsFragment || p.Body || !p.TryGetComponent(out MeshRenderer own) || own.forceRenderingOff) continue;
+                if (Fits(own)) kept.Add(own);
+                foreach (Transform t in p.transform)                              // what is left of a chipped wall, and the rooms on a slab
+                    if (t.gameObject.activeSelf && t.TryGetComponent(out MeshRenderer r) && Fits(r) &&
+                        (t.name == "Shattered wall" || r.shadowCastingMode == ShadowCastingMode.Off && t.childCount == 0 && !t.TryGetComponent<Collider>(out _) && !t.TryGetComponent<Explosive>(out _))) kept.Add(r);
+            }
+            if (kept.Count < Worthwhile) { kept.Clear(); return; }
+            var toFloor = transform.worldToLocalMatrix;
+            foreach (var look in kept.GroupBy(r => r.shadowCastingMode))
+            {
+                var byMaterial = new Dictionary<Material, List<CombineInstance>>();
+                foreach (var r in look)
+                {
+                    var m = r.GetComponent<MeshFilter>().sharedMesh;
+                    var materials = r.sharedMaterials;
+                    for (int s = 0; s < m.subMeshCount; s++)
+                    {
+                        if (m.GetIndexCount(s) == 0) continue;
+                        if (!byMaterial.TryGetValue(materials[s], out var list)) byMaterial[materials[s]] = list = new List<CombineInstance>();
+                        list.Add(new CombineInstance { mesh = m, subMeshIndex = s, transform = toFloor * r.transform.localToWorldMatrix });
+                    }
+                }
+                if (byMaterial.Count == 0) continue;
+                var perMaterial = byMaterial.Values.Select(list =>
+                {
+                    var m = new Mesh { indexFormat = IndexFormat.UInt32 };
+                    m.CombineMeshes(list.ToArray(), true, true);
+                    return m;
+                }).ToArray();
+                var all = new Mesh { name = name + " merged again", indexFormat = IndexFormat.UInt32 };
+                all.CombineMeshes(perMaterial.Select(m => new CombineInstance { mesh = m }).ToArray(), false, false);
+                foreach (var m in perMaterial) Destroy(m);
+                all.RecalculateUVDistributionMetric(0);
+                all.UploadMeshData(true);
+                var go = new GameObject("Merged again");
+                go.transform.SetParent(transform, false);
+                go.AddComponent<MeshFilter>().sharedMesh = all;
+                var shown = go.AddComponent<MeshRenderer>();
+                shown.sharedMaterials = byMaterial.Keys.ToArray();
+                shown.shadowCastingMode = look.Key;
+                joined.Add(go);
+            }
+            foreach (var r in kept) r.enabled = false;
+        }
+
+        static bool Fits(MeshRenderer r) => r.enabled && !r.forceRenderingOff && !r.HasPropertyBlock() && r.TryGetComponent(out MeshFilter f) && f.sharedMesh && f.sharedMesh.isReadable
+            && f.sharedMesh.subMeshCount <= r.sharedMaterials.Length && !System.Array.Exists(r.sharedMaterials, m => !m);
+
+        /// <summary>The longest it held up one frame, ms.</summary>
+        internal static double Worst;
+        /// <summary>Does a floor or two a frame.</summary>
+        sealed class Merger : MonoBehaviour
+        {
+            static Merger only;
+            readonly HashSet<FloorMesh> waiting = new();
+            internal static void Later(FloorMesh floor)
+            {
+                if (!Again) return;
+                if (!only) only = new GameObject("Floor merger").AddComponent<Merger>();
+                floor.due = Time.time + Quiet;
+                only.waiting.Add(floor);
+            }
+
+            void Update()
+            {
+                if (waiting.Count == 0 || DebrisManager.HeavyCollapse) return;
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                while (clock.Elapsed.TotalMilliseconds < 1.5)
+                {
+                    FloorMesh next = null;
+                    foreach (var f in waiting) if (!f || f.due <= Time.time) { next = f; break; }
+                    if (next is null) return;
+                    waiting.Remove(next);
+                    if (next) next.MergeAgain();
+                    Worst = System.Math.Max(Worst, clock.Elapsed.TotalMilliseconds);
+                }
+            }
+        }
+
+        void OnDestroy()
+        {
+            if (mesh) Destroy(mesh);
+            foreach (var go in joined) if (go) Destroy(go.GetComponent<MeshFilter>().sharedMesh);
+        }
     }
 }

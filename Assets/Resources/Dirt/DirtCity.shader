@@ -31,7 +31,9 @@ Shader "Dirt/City lawn"
             clip(i.worldPos.y + 1e5);                                  // always true: without it Unity does not see that the position is needed, and leaves it empty
         #if defined(SHADER_API_D3D11) || defined(SHADER_API_VULKAN)
             // Its surface begins and ends in the middle of a column
-            if (PageAt((int2)floor(((i.worldPos.xz - _Origin.xz) / _Cell - .5) / 128)) != 0) discard;
+            // On a slope the two do not meet exactly, so at the outer edge the lawn runs on a little under it
+            float2 at = ((i.worldPos.xz - _Origin.xz) / _Cell - .5) / 128; float lap = clamp(distance(i.worldPos, _WorldSpaceCameraPos) * .003, .06, .5) / (_Cell * 128); int2 low = (int2)floor(at - lap), high = (int2)floor(at + lap);
+            if (PageAt((int2)floor(at)) != 0 && PageAt(low) != 0 && PageAt(high) != 0 && PageAt(int2(low.x, high.y)) != 0 && PageAt(int2(high.x, low.y)) != 0) discard;
         #endif
             fixed4 c = tex2D(_MainTex, i.uv_MainTex) * _Color; o.Albedo = c.rgb;
         #ifdef _METALLICGLOSSMAP

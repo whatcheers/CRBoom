@@ -204,6 +204,7 @@ namespace AlliantTower
             var c = chunks[p.FragmentIndex - 1];
             if (c.loose) return;
             enabled = c.loose = dirty = true;
+            if (piece.FloorMesh) piece.FloorMesh.Unmerge();                       // the rest of the wall may have been merged with its floor again
             if (cosmetic || Small(p)) return;
             var part = new Mesh { name = "Major wall rubble" };
             CopyFragment(p.FragmentIndex - 1, part);

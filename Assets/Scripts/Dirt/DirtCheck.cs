@@ -10,7 +10,7 @@ using UnityEngine;
 namespace CedarRally
 {
     /// <summary>Hidden test of the digging site: CRBoom.exe -batchmode -dirtTest folder. Drives by itself, times whole frames at 1080p, writes report.txt and pictures.</summary>
-    public sealed class DirtCheck : MonoBehaviour
+    public sealed partial class DirtCheck : MonoBehaviour
     {
         string folder; bool townOnly, without, rubbleOnly; int collections; readonly StringBuilder report = new(); readonly List<float> times = new(); readonly List<double> own = new(); bool offscreen, shot; int drawn, faults; const int Passes = 3; Camera cam; RenderTexture target;
         DirtSite Site => DirtSite.Active; Bulldozer Dozer => Bulldozer.Active;
@@ -38,6 +38,10 @@ namespace CedarRally
             float began = Time.realtimeSinceStartup; while (!(Site && Site.Ready) && Time.realtimeSinceStartup - began < 40) yield return null;
             if (!Site || !Site.Ready) { Say("FAIL the site did not start"); Finish(); yield break; }
             var you = Player.Instance;
+            if (DirtSite.Soaking) { yield return Endurance(you); Finish(); yield break; }
+            if (Environment.GetCommandLineArgs().Contains("-worldTest")) { yield return World(you); Finish(); yield break; }
+            if (Environment.GetCommandLineArgs().Contains("-wreckTest")) { yield return Wreck(you); Finish(); yield break; }
+            if (Environment.GetCommandLineArgs().Contains("-pagingTest")) { yield return Site.PagingCheck(Pass); Finish(); yield break; }
             if (Environment.GetCommandLineArgs().Contains("-heavyTest"))
             {
                 you.keyboard = false;
@@ -100,6 +104,64 @@ namespace CedarRally
         }
 
         // Real C4, thrown by hand and set off as a player does it: one on a fresh pile, one on the lawn, then three together
+        IEnumerator Endurance(Player you)
+        {
+            string csv = Path.Combine(folder, "telemetry.csv");
+            File.WriteAllText(csv, "seconds,cycle,site,open,waiting,evictions,restores,storageErrors,exceptions,allocatedMiB,reservedMiB,p95ms,maxms,travelMetres,peakBladeN,minUp,liveGrains,volumeDeltaM3\n");
+            var locations = new List<Vector3> { Site.StartSpot };
+            var random = new System.Random(5);
+            for (int i = 0; i < 5000 && locations.Count < 24; i++)
+            {
+                if (i % 40 == 0) yield return null;
+                var g = Site.City.Work(DirtSite.DownX + random.Next(4,122), DirtSite.DownZ + random.Next(4,122));
+                if (g == null || g.lawn < 10000 || g.kind[8256] is 0 or > 127) continue;
+                var at = new Vector3(Site.City.corner.x + (g.x + .5f) * 12.8f, g.height[8256], Site.City.corner.y + (g.z + .5f) * 12.8f);
+                if (locations.Any(v => (v-at).sqrMagnitude < 110*110) || Physics.Raycast(at + Vector3.up*.5f, Vector3.up, 40, Player.World)) continue;
+                locations.Add(at);
+            }
+            Pass(locations.Count >= 10, $"found {locations.Count} work sites");
+            you.keyboard = false; Dozer.Remote = true; you.EnterMachine(Dozer);
+            Application.targetFrameRate = 30;
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            int cycle = 0, pushes = 0, blocked = 0, tipped = 0;
+            double initial = Kept();
+            while (watch.Elapsed.TotalSeconds < 7200)
+            {
+                int index = cycle % locations.Count;
+                var at = locations[index];
+                Site.Prepare(at);
+                if (Site.Soil.Has(at)) at.y = Site.Soil.TopAt(at) + .05f;
+                Dozer.Put(at, Site.StartYaw + 90 * ((cycle / locations.Count) % 4));
+                float peak = 0, upright = 1, travel = 0;
+                times.Clear();
+                double start = watch.Elapsed.TotalSeconds;
+                while (watch.Elapsed.TotalSeconds - start < 18)
+                {
+                    double t = watch.Elapsed.TotalSeconds - start;
+                    Dozer.Throttle = t < 2 ? 0 : t < 11 ? 1 : t < 16 ? -1 : 0;
+                    Dozer.Lift = Mathf.Clamp(((t < 11 ? -.08f : .45f) - Dozer.BladeEdge) * 12, -1, 1);
+                    yield return null;
+                    times.Add(Time.unscaledDeltaTime * 1000);
+                    peak = Mathf.Max(peak, Dozer.BladeLoad);
+                    travel = Mathf.Max(travel, Vector3.Distance(at, Dozer.transform.position));
+                    upright = Mathf.Min(upright, Dozer.transform.up.y);
+                }
+                times.Sort();
+                if (travel > 2 && peak > 1000) pushes++;
+                if (upright <= 0) tipped++;
+                if (!Site.Soil.Has(at)) blocked++;
+                cycle++;
+                long allocated = UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong() >> 20;
+                long reserved = UnityEngine.Profiling.Profiler.GetTotalReservedMemoryLong() >> 20;
+                double delta = Kept() - initial;
+                File.AppendAllText(csv, FormattableString.Invariant($"{watch.Elapsed.TotalSeconds:F1},{cycle},{index},{Site.OpenSquares},{Site.Waiting},{Site.Evictions},{Site.Restores},{Site.StorageFailures},{faults},{allocated},{reserved},{times[(int)(times.Count*.95)]:F2},{times[^1]:F2},{travel:F2},{peak:F0},{upright:F3},{Site.Soil.LiveNow()},{delta:F4}\n"));
+            }
+            Pass(pushes >= cycle / 2, $"{pushes} loaded pushes in {cycle} runs over {watch.Elapsed.TotalHours:F3} hours, {tipped} rollovers");
+            Pass(Site.Evictions > 0 && Site.Restores > 0, $"{Site.Evictions} evictions, {Site.Restores} restores");
+            Pass(blocked == 0 && Site.StorageFailures == 0 && faults == 0, $"{blocked} unavailable sites, {Site.StorageFailures} archive errors, {faults} exceptions");
+            Pass(Math.Abs(Kept() - initial) < .1, $"volume drift {Kept()-initial:F4} m3");
+        }
+
         IEnumerator HeavyTest()
         {
             var cars = ParkedCarManager.Instance;
@@ -252,7 +314,7 @@ namespace CedarRally
             Site.Restart(); yield return new WaitForSeconds(1); var soil = Site.Soil; double all = Kept(); var random = new System.Random(5); var places = new List<Vector3>(); int tried = 0;
             while (places.Count < 9 && tried++ < 4000)
             {
-                var g = Site.City.Work(random.Next(4, 122), random.Next(4, 122)); if (g == null || g.lawn < 9000) continue; var at = new Vector3(Site.City.corner.x + (g.x + (float)random.NextDouble()) * 12.8f, 0, Site.City.corner.y + (g.z + (float)random.NextDouble()) * 12.8f);
+                var g = Site.City.Work(DirtSite.DownX + random.Next(4, 122), DirtSite.DownZ + random.Next(4, 122)); if (g == null || g.lawn < 9000) continue; var at = new Vector3(Site.City.corner.x + (g.x + (float)random.NextDouble()) * 12.8f, 0, Site.City.corner.y + (g.z + (float)random.NextDouble()) * 12.8f);
                 int cx = (int)((at.x - Site.City.corner.x) / .1f) - g.x * 128, cz = (int)((at.z - Site.City.corner.y) / .1f) - g.z * 128; if (cx is < 0 or > 127 || cz is < 0 or > 127 || g.kind[cx + cz * 128] is 0 or > 127) continue;
                 at.y = g.height[cx + cz * 128]; if (places.Any(p => (p - at).sqrMagnitude < 120 * 120) || Physics.Raycast(at + Vector3.up * .5f, Vector3.up, 40, Player.World)) continue; places.Add(at);
             }

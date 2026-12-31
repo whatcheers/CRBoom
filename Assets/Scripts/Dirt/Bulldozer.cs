@@ -23,7 +23,7 @@ public sealed partial class Bulldozer : MonoBehaviour
     public bool Driven => Driver || Remote;
 
     DirtSite site; BoxCollider hull, plate; Transform blade, armL, armR, stack; readonly List<(int side, float at)> shoes = new(); Mesh tracks; Vector3[] shoeP, shoeN, trackP, trackN; readonly List<Mesh> made = new(); readonly Dictionary<Color, Material> paints = new();
-    readonly Vector3[] lastPos = new Vector3[5]; readonly Quaternion[] lastRot = new Quaternion[5]; readonly float[] trackRise = { .13f, .13f }; readonly RaycastHit[] hits = new RaycastHit[12];
+    readonly Vector3[] lastPos = new Vector3[5]; readonly Quaternion[] lastRot = new Quaternion[5]; readonly float[] trackRise = { .13f, .13f }; readonly RaycastHit[] hits = new RaycastHit[64];
     int filteredEpoch;
     HeavyEquipment equipment;
     bool placed, cab; float bladeTilt, rolledL, rolledR, wheel, yaw, pitch = 24, zoom = 11, usualView; Vector3 smoothPush, smoothTwist, eye;
@@ -89,7 +89,7 @@ public sealed partial class Bulldozer : MonoBehaviour
             wheel = Mathf.MoveTowards(Mathf.Clamp(wheel + Input.mouseScrollDelta.y * .16f, -.6f, .6f), 0, dt);
             Lift = Mathf.Clamp(Key(KeyCode.Space, KeyCode.LeftControl) + (wheel > .01f ? 1 : wheel < -.01f ? -1 : 0), -1, 1); Tilt = Key(KeyCode.X, KeyCode.Z);
             if (Input.GetKeyDown(KeyCode.C)) { cab = !cab; yaw = cab ? 0 : 25; pitch = cab ? 20 : 24; }
-            if (Input.GetKeyDown(KeyCode.Backspace)) site.Restart();
+            if (Input.GetKeyDown(KeyCode.Backspace)) site.RecoverMachine();
             var look = Driver.Command.LookDelta; yaw += look.x * 2.4f; pitch = Mathf.Clamp(pitch - look.y * 1.8f, cab ? -30 : 4, 80);
         }
         else if (!Remote) Throttle = Turn = Lift = Tilt = 0;
@@ -110,6 +110,8 @@ public sealed partial class Bulldozer : MonoBehaviour
         if (site.Contains(at)) { bed = site.Soil.BedAt(at); float top = site.Soil.TopAt(at); dirt = top - bed > .06f; return top; }
         int n = Physics.RaycastNonAlloc(at + Vector3.up * 1.2f, Vector3.down, hits, 6, Player.World, QueryTriggerInteraction.Ignore); float best = float.MinValue;
         for (int i = 0; i < n; i++) if (hits[i].collider.attachedRigidbody != Body && hits[i].normal.y > .3f && hits[i].point.y > best) best = hits[i].point.y;
+        // Sunk below the road in one long frame, or the ray found only rubble: the map still knows where the ground is
+        if (best < at.y - .3f && site.City.HeightAt(at.x, at.z) is { } map && map > best && map < at.y + 4) best = map;
         return bed = best;
     }
 
@@ -247,7 +249,7 @@ public sealed partial class Bulldozer : MonoBehaviour
     {
         float speed = Mathf.Abs(Vector3.Dot(Body.linearVelocity, transform.forward)) * 3.6f;
         Ui.Over(new Rect(0, sh - 112, sw, 36), $"D8H     {Revs:0} rpm     {speed:0.0} km/h     Blade {BladeEdge * 100:+0;-0;0} cm     Pushing {BladeLoad / 9810:0.0} t     On the road {site.OnRoad:0.0} m\u00b3", Ui.Body, Ui.Cream, TextAnchor.MiddleCenter);
-        Ui.Over(new Rect(0, sh - 70, sw, 36), "WASD drive     Wheel or Space / Ctrl blade     Z X tilt     C cab     Backspace new dirt     E climb out", Ui.Body, Ui.Fade(Ui.Cream, .75f), TextAnchor.MiddleCenter);
+        Ui.Over(new Rect(0, sh - 70, sw, 36), "WASD drive     Wheel or Space / Ctrl blade     Z X tilt     C cab     Backspace recover    Shift+Backspace reset soil     E climb out", Ui.Body, Ui.Fade(Ui.Cream, .75f), TextAnchor.MiddleCenter);
     }
 
     // D8H open station. Static pieces are batched by paint after assembly.

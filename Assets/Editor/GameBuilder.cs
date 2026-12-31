@@ -12,14 +12,6 @@ namespace AlliantTower.EditorTools
         /// <summary>The unfinished story campaign, for tests only: the game people play stays as it is.</summary>
         public static void BuildStory() => BuildWindows("Build/CRBoomStory/CRBoom.exe");
 
-        /// <summary>The digging test at Greene Square. The site only wakes up beside a file called dirt.txt, so the normal game never has it.</summary>
-        public static void BuildDirt()
-        {
-            System.IO.Directory.CreateDirectory("Build/CRBoomDirt");
-            System.IO.File.WriteAllText("Build/CRBoomDirt/dirt.txt", "Turns on the digging test at Greene Square.");
-            BuildWindows("Build/CRBoomDirt/CRBoom.exe");
-        }
-
         [MenuItem("Alliant Tower/Build Reduced Windows Preview")]
         public static void BuildReducedPreview() => BuildWindows("Build/CRBoomReduced/CRBoom.exe");
 
