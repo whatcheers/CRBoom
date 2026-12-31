@@ -294,6 +294,21 @@ namespace CedarRally
 
         internal static Vector3 Middle(Player p) => p.Now == Player.State.OnFoot ? p.Position + Vector3.up : p.Position;
 
+        static Player FindDebrisCredit(Vector3 at)
+        {
+            Player by = Toppler(at, DebrisCredit);                      // not whoever fired last while it came down
+            float now = SessionManager.Clock;
+            for (int i = current.blasts.Count - 1; i >= 0 && !by; i--)
+            {
+                var b = current.blasts[i];
+                if (now - b.when > DebrisCredit) break;
+                Vector3 off = b.at - at;
+                off.y = 0;
+                if (off.sqrMagnitude < DebrisWithin * DebrisWithin) by = PlayerRegistry.LookupPlayer(b.by);
+            }
+            return by;
+        }
+
         /// <summary>Something heavy ran into him.</summary>
         internal static void Struck(Player victim, RallyCar car, float speed, float share)
         {
@@ -305,19 +320,17 @@ namespace CedarRally
             }
             else
             {
-                float now = SessionManager.Clock;
-                by = Toppler(victim.Position, DebrisCredit);                      // not whoever fired last while it came down
-                for (int i = current.blasts.Count - 1; i >= 0 && !by; i--)
-                {
-                    var b = current.blasts[i];
-                    if (now - b.when > DebrisCredit) break;
-                    Vector3 off = b.at - victim.Position;
-                    off.y = 0;
-                    if (off.sqrMagnitude < DebrisWithin * DebrisWithin) by = PlayerRegistry.LookupPlayer(b.by);
-                }
+                by = FindDebrisCredit(victim.Position);
             }
             float damage = Mathf.Max(0, speed - 3.5f) * share * 7f;
             Hurt(victim, by, by == victim && !Campaign.Active ? damage * .5f : damage, car ? Cause.RunOver : Cause.Buried);
+        }
+
+        /// <summary>A large airborne chunk landed directly on him: half his health.</summary>
+        internal static void Crushed(Player victim)
+        {
+            if (!Mortal(victim)) return;
+            Hurt(victim, FindDebrisCredit(victim.Position), FullHealth * .5f, Cause.Buried);
         }
 
         /// <summary>He fell far enough to go flat. In a match that is the end of him.</summary>

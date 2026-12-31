@@ -664,6 +664,9 @@ namespace AlliantTower
                         landed = true;
                     }
                     var position = center - rotation * offset;
+                    if (!CedarRally.SessionManager.IsReplica && p.Body && p.Body.mass >= CedarRally.PlayerRagdoll.CrushMinMass
+                        && f.velocity.y <= -CedarRally.PlayerRagdoll.CrushMinDownSpeed)
+                        CheckFlightCrush(p, start, center, rotation, f.halfSize, f.velocity, dt);
                     if (!landed && center.y > -500f)
                     {
                         if (drawn) { t.SetPositionAndRotation(position, rotation); flights[i] = f; continue; }
@@ -687,6 +690,18 @@ namespace AlliantTower
                 if (f.summit) SummitBallistic--;
                 flights[i] = flights[flights.Count - 1];
                 flights.RemoveAt(flights.Count - 1);
+            }
+        }
+
+        static void CheckFlightCrush(Piece p, Vector3 start, Vector3 center, Quaternion rotation, Vector3 halfSize, Vector3 velocity, float dt)
+        {
+            if (Mathf.Max(halfSize.x, Mathf.Max(halfSize.y, halfSize.z)) * 2f < CedarRally.PlayerRagdoll.CrushMinSize) return;
+            if (-velocity.y < velocity.magnitude * CedarRally.PlayerRagdoll.CrushMinDownRatio) return;
+            foreach (var player in CedarRally.PlayerRegistry.ConnectedPlayers)
+            {
+                if (!player || player.Replica || player.Dead || player.Flying) continue;
+                if (player.Now != CedarRally.Player.State.OnFoot && player.Now != CedarRally.Player.State.Down) continue;
+                if (player.Ragdoll) player.Ragdoll.TryCrushByBallisticPiece(p, start, center, rotation, halfSize, velocity, dt);
             }
         }
 

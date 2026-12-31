@@ -15,6 +15,13 @@ namespace CedarRally
     {
         const float HitSpeed = 3.5f, HitMomentum = 160f;                          // m/s and kg m/s at which something knocks him over
         const float HitReach = .38f, HitAhead = .62f;                             // m round him that counts, and how far past that to look for what arrives next step
+        internal const float CrushMinMass = 350f;                                 // kg: columns, slabs, unshattered walls (excludes small/medium fragments)
+        internal const float CrushMinSize = 1.2f;                                 // m: largest world-scaled BoxCollider dimension
+        internal const float CrushMinDownSpeed = 5.0f;                            // m/s: steep airborne fall (ignores settled/rolling rubble)
+        internal const float CrushMinDownRatio = 0.55f;                           // -vel.y / |vel|: sideways hits remain ragdoll knocks
+        const float CrushDirectRadius = 0.35f;                                    // m: horizontal tolerance at predicted impact
+        const float CrushGroundReach = 1.5f;                                      // m: requires solid surface below
+        static readonly RaycastHit[] crushGroundHits = new RaycastHit[16];
         const float StillSpeed = .5f, StillFor = .7f, AtLeast = 1.3f, AtMost = 9f;
         const float GetUpBlend = .85f;
 
@@ -355,6 +362,11 @@ namespace CedarRally
                     ragdollPeakY = Pelvis.position.y;
                     recentDownSpeed = 0f;
                 }
+                if (!Latched && CanBeCrushed(false))
+                {
+                    int downCount = Physics.OverlapSphereNonAlloc(Pelvis.position + Vector3.up * 0.6f, 1.2f, touching, Player.World, QueryTriggerInteraction.Ignore);
+                    if (TryFallingChunkCrush(downCount, new Vector3(Pelvis.position.x, Pelvis.position.y - 0.35f, Pelvis.position.z), false)) return;
+                }
             }
             if (parts[0].linearVelocity.magnitude > StillSpeed) stillSince = Time.time;
             float down = Time.time - downSince;
@@ -402,6 +414,7 @@ namespace CedarRally
             if (Match.SafeLeft(player.PlayerId) > 0) return;
             Vector3 feet = transform.position, middle = feet + Vector3.up * .95f;
             int count = Physics.OverlapCapsuleNonAlloc(feet + Vector3.up * .5f, feet + Vector3.up * 1.8f, HitReach + HitAhead, touching, Player.World, QueryTriggerInteraction.Ignore);
+            if (CanBeCrushed(true) && TryFallingChunkCrush(count, feet, true)) return;
             for (int i = 0; i < count; i++)
             {
                 var other = touching[i].attachedRigidbody;
@@ -415,11 +428,163 @@ namespace CedarRally
                 if (Vector3.Distance(point, beside) - HitReach > speed * Time.fixedDeltaTime) continue;
                 var car = other.GetComponent<RallyCar>();
                 if (walk.RocketJumping && !car) continue;
+                if (IsPendingOverheadCrush(touching[i], feet)) continue;
                 float share = other.mass / (other.mass + 80);                     // a small piece hardly moves him, a car takes him along
                 Match.Struck(player, car, speed, share);
                 player.Knock(Vector3.ClampMagnitude(at * share + Vector3.up * Mathf.Min(4, speed * .25f), 25), car);
                 return;
             }
+        }
+
+        internal static bool IsLargeCrushChunk(Piece piece, float mass, Vector3 worldSize) =>
+            piece && piece.IsBroken && !piece.Resting && mass >= CrushMinMass
+            && Mathf.Max(worldSize.x, Mathf.Max(worldSize.y, worldSize.z)) >= CrushMinSize;
+
+        static Vector3 WorldBoxSize(BoxCollider box)
+        {
+            Vector3 s = box.transform.lossyScale;
+            return new Vector3(
+                Mathf.Abs(box.size.x * s.x),
+                Mathf.Abs(box.size.y * s.y),
+                Mathf.Abs(box.size.z * s.z));
+        }
+
+        static Vector3 ClosestPointOnOrientedBox(Vector3 point, Vector3 center, Quaternion rotation, Vector3 halfSize)
+        {
+            Vector3 local = Quaternion.Inverse(rotation) * (point - center);
+            local.x = Mathf.Clamp(local.x, -halfSize.x, halfSize.x);
+            local.y = Mathf.Clamp(local.y, -halfSize.y, halfSize.y);
+            local.z = Mathf.Clamp(local.z, -halfSize.z, halfSize.z);
+            return center + rotation * local;
+        }
+
+        bool CanBeCrushed(bool onFoot)
+        {
+            if (player.Replica || player.Flying || player.Dead || !SessionManager.AllowKnockback
+                || (Campaign.Immune && player.IsLocal) || Match.SafeLeft(player.PlayerId) > 0)
+                return false;
+            return onFoot
+                ? player.Now == Player.State.OnFoot && !(walk.RocketJumping && !walk.Grounded)
+                : player.Now == Player.State.Down && !Latched;
+        }
+
+        bool TryFindCrushGround(Vector3 basePos, Transform ignorePiece, out Vector3 groundPoint, out Vector3 groundNormal)
+        {
+            groundPoint = basePos;
+            groundNormal = Vector3.up;
+            int count = Physics.RaycastNonAlloc(basePos + Vector3.up * 0.5f, Vector3.down, crushGroundHits,
+                CrushGroundReach + 0.5f, Player.World, QueryTriggerInteraction.Ignore);
+            float bestDist = float.MaxValue;
+            RaycastHit best = default;
+            for (int i = 0; i < count; i++)
+            {
+                var hit = crushGroundHits[i];
+                if (hit.distance >= bestDist || !hit.collider) continue;
+                if (hit.transform == ignorePiece || hit.transform.IsChildOf(ignorePiece)) continue;
+                if (hit.rigidbody && !hit.rigidbody.isKinematic) continue;
+                if (hit.normal.y <= 0.45f || walk.InRiver(hit.point)) continue;
+                best = hit;
+                bestDist = hit.distance;
+            }
+            if (bestDist >= float.MaxValue) return false;
+            groundPoint = best.point;
+            groundNormal = best.normal.y > 0.5f ? best.normal : Vector3.up;
+            return true;
+        }
+
+        bool EvaluateChunkCrush(Piece piece, Vector3 pieceCenter, Vector3 probePoint, Vector3 vel, Vector3 feet, bool onFoot, float stepDt)
+        {
+            float downSpeed = -vel.y;
+            if (downSpeed < CrushMinDownSpeed) return false;
+            float speed = vel.magnitude;
+            if (speed < 0.001f || downSpeed < speed * CrushMinDownRatio) return false;
+            float topOffset = onFoot ? PlayerWalk.Height : 0.6f;
+            Vector3 bodyTop = feet + Vector3.up * topOffset;
+            if (pieceCenter.y <= feet.y + (onFoot ? 0.85f : 0.35f) || probePoint.y < feet.y + (onFoot ? 0.65f : 0.15f))
+                return false;
+            float verticalGap = probePoint.y - bodyTop.y;
+            float maxAheadTime = Mathf.Max(stepDt, Time.fixedDeltaTime) * 1.5f;
+            if (verticalGap > downSpeed * maxAheadTime + 0.10f) return false;
+            Vector3 impactPt = probePoint + (verticalGap > 0f ? vel * Mathf.Min(verticalGap / downSpeed, maxAheadTime) : Vector3.zero);
+            float dx = impactPt.x - feet.x, dz = impactPt.z - feet.z;
+            if (dx * dx + dz * dz > CrushDirectRadius * CrushDirectRadius) return false;
+            if (verticalGap > 0.05f && Physics.Linecast(bodyTop, probePoint, out var shieldHit, Player.World, QueryTriggerInteraction.Ignore)
+                && shieldHit.transform != piece.transform && !shieldHit.transform.IsChildOf(piece.transform))
+                return false;
+            if (!TryFindCrushGround(feet, piece.transform, out var groundPoint, out var groundNormal)) return false;
+            player.Crush(groundPoint, groundNormal);
+            return true;
+        }
+
+        bool IsPendingOverheadCrush(Collider col, Vector3 feet)
+        {
+            if (!CanBeCrushed(true) || col is not BoxCollider box) return false;
+            var body = box.attachedRigidbody;
+            if (!body || body.isKinematic || !box.TryGetComponent(out Piece piece)) return false;
+            if (!IsLargeCrushChunk(piece, body.mass, WorldBoxSize(box))) return false;
+            Vector3 bodyTop = feet + Vector3.up * PlayerWalk.Height;
+            Vector3 probePoint = box.ClosestPoint(bodyTop);
+            if (probePoint.y <= bodyTop.y || box.bounds.center.y <= feet.y + 0.85f) return false;
+            Vector3 vel = body.GetPointVelocity(probePoint);
+            float downSpeed = -vel.y;
+            if (downSpeed < CrushMinDownSpeed || downSpeed < vel.magnitude * CrushMinDownRatio) return false;
+            float verticalGap = probePoint.y - bodyTop.y;
+            Vector3 impactPt = probePoint + vel * (verticalGap / downSpeed);
+            float dx = impactPt.x - feet.x, dz = impactPt.z - feet.z;
+            if (dx * dx + dz * dz > CrushDirectRadius * CrushDirectRadius) return false;
+            if (Physics.Linecast(bodyTop, probePoint, out var shieldHit, Player.World, QueryTriggerInteraction.Ignore)
+                && shieldHit.transform != piece.transform && !shieldHit.transform.IsChildOf(piece.transform))
+                return false;
+            return TryFindCrushGround(feet, piece.transform, out _, out _);
+        }
+
+        bool TryFallingChunkCrush(int overlapCount, Vector3 feet, bool onFoot)
+        {
+            Vector3 bodyTop = feet + Vector3.up * (onFoot ? PlayerWalk.Height : 0.6f);
+            for (int i = 0; i < overlapCount; i++)
+            {
+                if (touching[i] is not BoxCollider box) continue;
+                var body = box.attachedRigidbody;
+                if (!body || body.isKinematic) continue;
+                if (!box.TryGetComponent(out Piece piece)) continue;
+                if (!IsLargeCrushChunk(piece, body.mass, WorldBoxSize(box))) continue;
+                Vector3 probePoint = box.ClosestPoint(bodyTop);
+                Vector3 vel = body.GetPointVelocity(probePoint);
+                if (EvaluateChunkCrush(piece, box.bounds.center, probePoint, vel, feet, onFoot, Time.fixedDeltaTime))
+                    return true;
+            }
+            return false;
+        }
+
+        internal bool TryCrushByBallisticPiece(Piece piece, Vector3 startCenter, Vector3 endCenter, Quaternion rotation, Vector3 halfSize, Vector3 velocity, float dt)
+        {
+            if (!piece || !piece.IsBroken || piece.Resting) return false;
+            bool onFoot = player.Now == Player.State.OnFoot;
+            if (!CanBeCrushed(onFoot)) return false;
+            if (!onFoot && Airborne) return false;
+            Vector3 feet = onFoot
+                ? transform.position
+                : new Vector3(Pelvis.position.x, Pelvis.position.y - 0.35f, Pelvis.position.z);
+            float topOffset = onFoot ? PlayerWalk.Height : 0.6f;
+            Vector3 bodyTop = feet + Vector3.up * topOffset;
+
+            Vector3 r = rotation * Vector3.right, u = rotation * Vector3.up, f = rotation * Vector3.forward;
+            float ex = Mathf.Abs(r.x) * halfSize.x + Mathf.Abs(u.x) * halfSize.y + Mathf.Abs(f.x) * halfSize.z;
+            float ey = Mathf.Abs(r.y) * halfSize.x + Mathf.Abs(u.y) * halfSize.y + Mathf.Abs(f.y) * halfSize.z;
+            float ez = Mathf.Abs(r.z) * halfSize.x + Mathf.Abs(u.z) * halfSize.y + Mathf.Abs(f.z) * halfSize.z;
+            float pad = CrushDirectRadius + 0.15f;
+            if (feet.x < Mathf.Min(startCenter.x, endCenter.x) - ex - pad || feet.x > Mathf.Max(startCenter.x, endCenter.x) + ex + pad
+                || feet.z < Mathf.Min(startCenter.z, endCenter.z) - ez - pad || feet.z > Mathf.Max(startCenter.z, endCenter.z) + ez + pad
+                || endCenter.y + ey < feet.y || startCenter.y - ey > bodyTop.y + 0.5f)
+                return false;
+
+            Vector3 midCenter = (startCenter + endCenter) * 0.5f;
+            Vector3 probeEnd = ClosestPointOnOrientedBox(bodyTop, endCenter, rotation, halfSize);
+            Vector3 probeMid = ClosestPointOnOrientedBox(bodyTop, midCenter, rotation, halfSize);
+            bool useMid = (probeMid - bodyTop).sqrMagnitude < (probeEnd - bodyTop).sqrMagnitude;
+            Vector3 chosenCenter = useMid ? midCenter : endCenter;
+            Vector3 chosenProbe = useMid ? probeMid : probeEnd;
+            return EvaluateChunkCrush(piece, chosenCenter, chosenProbe, velocity, feet, onFoot, dt);
         }
 
         // The nearest place with room to stand: where he lies, then around it, then on top of whatever buries him

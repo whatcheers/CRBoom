@@ -14,6 +14,7 @@ namespace CedarRally
         public enum State { OnFoot, GettingIn, InCar, Down, Artillery, Splatted, InMachine }
         public SummitGun Gun { get; private set; }
         public Bulldozer Machine { get; private set; }
+        internal PlayerRagdoll Ragdoll => ragdoll;
 
         public static Player Instance => PlayerRegistry.LocalPlayer;
         public ulong PlayerId { get; internal set; }
@@ -593,7 +594,9 @@ namespace CedarRally
         }
 
         /// <summary>Flattens the player cartoonishly onto the ground for SplatDuration seconds.</summary>
-        public void Splat(Vector3 groundPoint, Vector3 groundNormal)
+        public void Splat(Vector3 groundPoint, Vector3 groundNormal) => Splat(groundPoint, groundNormal, true);
+
+        public void Splat(Vector3 groundPoint, Vector3 groundNormal, bool fromFall)
         {
             if (Now == State.InCar || Now == State.Artillery || Now == State.InMachine || Now == State.Splatted) return;
             if (Now == State.Down || (ragdoll && ragdoll.Rising)) ragdoll.ResetStanding();
@@ -604,7 +607,15 @@ namespace CedarRally
             transform.position = groundPoint;
             walk.StartSplat(SplatNormal);
             PlaySplatEffects(groundPoint, SplatNormal);
-            Match.Fell(this);
+            if (fromFall) Match.Fell(this);
+        }
+
+        /// <summary>Squished flat by a large falling chunk: plays the splat animation and costs half health.</summary>
+        public void Crush(Vector3 groundPoint, Vector3 groundNormal)
+        {
+            if (Now == State.InCar || Now == State.Artillery || Now == State.InMachine || Now == State.Splatted || Dead) return;
+            Splat(groundPoint, groundNormal, false);
+            Match.Crushed(this);
         }
 
         /// <summary>Burnt down to a skeleton that stands where she stood, for SplatDuration seconds.</summary>
