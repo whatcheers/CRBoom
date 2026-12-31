@@ -283,7 +283,7 @@ namespace CedarRally
             }
             made.GetComponent<MeshRenderer>().enabled = made.GetComponent<MeshCollider>().enabled = true;
             if (made.details) made.details.enabled = true;
-            if (made.ground != null) for (int i = 0; i < made.ground.Length; i++) made.ground[i] += by;
+            if (made.ground != null) made.ground = System.Array.ConvertAll(made.ground, g => g + by);
             made.streetY += by.y;
             StoryStage.Keep(made.gameObject);
             return made;

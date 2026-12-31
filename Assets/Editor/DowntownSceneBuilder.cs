@@ -140,9 +140,8 @@ namespace AlliantTower.EditorTools
                 .Select(r =>
             {
                 var b = r.gameObject.AddComponent<BreakableBuilding>();
-                b.padMaterial = pad;
-                b.innerMaterial = inner;
                 SampleGround(b, r.bounds);
+                BuildingTypeSetup.Sort(b);
                 return b;
             }).ToArray();
             var conveyors = new List<Skywalk>();
@@ -285,9 +284,8 @@ namespace AlliantTower.EditorTools
                     .Select(r =>
                     {
                         var b = r.gameObject.AddComponent<BreakableBuilding>();
-                        b.padMaterial = pad;
-                        b.innerMaterial = inner;
                         SampleGround(b, r.bounds);
+                        BuildingTypeSetup.Sort(b);
                         return b;
                     }).ToArray();
                 totalBld += blds.Length;
@@ -785,8 +783,9 @@ namespace AlliantTower.EditorTools
             foreach (var r in parts.Where(r => !IsNonBuilding(r.name)))
             {
                 var b = r.GetComponent<BreakableBuilding>();
-                if (!b) { b = r.gameObject.AddComponent<BreakableBuilding>(); b.padMaterial = old.padMaterial; b.innerMaterial = old.innerMaterial; }
+                if (!b) b = r.gameObject.AddComponent<BreakableBuilding>();
                 SampleGround(b, r.bounds);
+                BuildingTypeSetup.Sort(b);
                 EditorUtility.SetDirty(b);
                 Debug.Log($"Mercy {b.name}: {r.bounds}, street {b.streetY:F2}, {b.ground.Length} ground points, {string.Join(", ", r.sharedMaterials.Select(m => m ? m.name : "none"))}");
             }
@@ -869,12 +868,10 @@ namespace AlliantTower.EditorTools
                     var go = SurfaceObject(part.name, root, surface, skin, store);
                     if (part.name == LimestoneBuilding) Limestone(go.GetComponent<MeshRenderer>());
                     var b = go.AddComponent<BreakableBuilding>();
-                    b.padMaterial = pad;
-                    b.innerMaterial = inner;
                     b.core = Save(CoreMesh(part), part.name + " core", store);
                     b.coreBottom = part.levels[0].bottom;
                     b.footprint = Save(Flat(part.pad, 0), part.name + " footprint", store);
-                    if (part.tiled) b.maxPieces = 900;                            // Quaker Oats: 27 sections, coarser pieces
+                    if (part.tiled) b.type = BuildingType.Mill;                            // Quaker Oats: 27 sections, coarser pieces
                     made.Add(b);
                 }
                 SampleOutline(marks[group.Key], made.Skip(made.Count - real.Count).ToArray());

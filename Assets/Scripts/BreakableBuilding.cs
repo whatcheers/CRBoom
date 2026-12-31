@@ -21,7 +21,13 @@ namespace AlliantTower
 
         [Tooltip("Windows and trim of this building, broken along with its walls.")]
         public MeshRenderer details;
-        public Material innerMaterial, padMaterial;
+        [Tooltip("What it is built like. The settings of each type are in Resources/BuildingTypes.")]
+        public BuildingType type;
+        BuildingTypes.Settings Settings => BuildingTypes.Of(type);
+        public Material innerMaterial => Settings.broken;
+        public Material padMaterial => Settings.pad;
+        public int maxPieces => Settings.maxPieces;
+        public float storeyFails => Settings.storeyFails;
         [Tooltip("Real rooms behind the windows, if it has them.")]
         public BuildingInterior interior;
         /// <summary>Rooms you can walk through, which stay while the frame around them stands.</summary>
@@ -29,14 +35,16 @@ namespace AlliantTower
         [Tooltip("Detailed landmarks only: the plain solid inside, which is what gets cut, and the hole in the ground under it.")]
         public Mesh core, footprint;
         public float coreBottom;
-        [Tooltip("Landmarks only: a lower limit makes larger pieces.")]
-        public int maxPieces = 1500;
-        [Tooltip("Points on the ground around the walls.")]
-        public Vector3[] ground;
+        /// <summary>Points on the ground around the walls, to the centimetre. Assign the whole array: changes to one point are not kept.</summary>
+        public Vector3[] ground
+        {
+            get => points ??= GroundPoints.Unpack(groundPacked);
+            set { points = value; groundPacked = GroundPoints.Pack(value); }
+        }
+        [SerializeField, HideInInspector] byte[] groundPacked;                    // as numbers in the scene file they were a fifth of it
+        [System.NonSerialized] Vector3[] points;
         [Tooltip("Height of the lowest ground nearby.")]
         public float streetY;
-        [Tooltip("Share of one storey's columns that can go before the building gives way there.")]
-        [Range(.05f, 1)] public float storeyFails = .34f;
 
         public bool Ready { get; private set; }
         public StructureGraph Graph { get; private set; }
@@ -176,6 +184,7 @@ namespace AlliantTower
             Graph.Building = this;
             Graph.storeyFails = storeyFails;
             Graph.crushing = true;
+            Graph.crushResistance = Settings.crushResistance;
             Graph.leanPerMetre = .2f;
             Graph.topples = !core;                                                // landmarks still come down where they stand
             Graph.Init(pieces);
@@ -264,6 +273,7 @@ namespace AlliantTower
             baked = root.AddComponent<StructureGraph>();
             baked.storeyFails = storeyFails;
             baked.crushing = true;
+            baked.crushResistance = Settings.crushResistance;
             baked.leanPerMetre = .2f;
             baked.pieces = pieces;
         }
@@ -288,7 +298,7 @@ namespace AlliantTower
             p.floor = c.floor;
             p.minSupport = c.minSupport;
             p.anchored = c.anchored;
-            p.maxHealth = c.kind == PieceKind.Facade ? BreakableWall.FragmentHealth : c.kind == PieceKind.Column ? 260 : 300;
+            p.maxHealth = c.kind == PieceKind.Facade ? BreakableWall.FragmentHealth : c.kind == PieceKind.Column ? Settings.column : Settings.slab;
             p.ownsMesh = true;
             if (c.kind == PieceKind.Facade)
             {

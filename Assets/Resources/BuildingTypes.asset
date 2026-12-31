@@ -1,0 +1,55 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e50f51dc77e926349a4cc47851335ed9, type: 3}
+  m_Name: BuildingTypes
+  m_EditorClassIdentifier: Assembly-CSharp::AlliantTower.BuildingTypes
+  types:
+  - name: Frame (offices, landmarks)
+    broken: {fileID: 2100000, guid: 7e81c89869e1c6f409f99c7a0ecb2034, type: 2}
+    pad: {fileID: 2100000, guid: 734c4fbecc9b3c04a80af8686a66691d, type: 2}
+    column: 260
+    slab: 300
+    storeyFails: 0.34
+    crushResistance: 1
+    maxPieces: 1500
+  - name: House (wood)
+    broken: {fileID: 2100000, guid: d7f030823d89c2d4da4b2893c12a42f3, type: 2}
+    pad: {fileID: 2100000, guid: 734c4fbecc9b3c04a80af8686a66691d, type: 2}
+    column: 150
+    slab: 180
+    storeyFails: 0.25
+    crushResistance: 0.7
+    maxPieces: 1500
+  - name: Brick
+    broken: {fileID: 2100000, guid: 9a6ca23654cd16346a2591d563723e9a, type: 2}
+    pad: {fileID: 2100000, guid: 734c4fbecc9b3c04a80af8686a66691d, type: 2}
+    column: 260
+    slab: 300
+    storeyFails: 0.34
+    crushResistance: 1
+    maxPieces: 1500
+  - name: Shed (light steel)
+    broken: {fileID: 2100000, guid: 7e81c89869e1c6f409f99c7a0ecb2034, type: 2}
+    pad: {fileID: 2100000, guid: 734c4fbecc9b3c04a80af8686a66691d, type: 2}
+    column: 200
+    slab: 200
+    storeyFails: 0.28
+    crushResistance: 0.8
+    maxPieces: 1500
+  - name: Mill (large pieces)
+    broken: {fileID: 2100000, guid: 7e81c89869e1c6f409f99c7a0ecb2034, type: 2}
+    pad: {fileID: 2100000, guid: 734c4fbecc9b3c04a80af8686a66691d, type: 2}
+    column: 260
+    slab: 300
+    storeyFails: 0.34
+    crushResistance: 1
+    maxPieces: 900

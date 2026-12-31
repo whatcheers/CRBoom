@@ -269,7 +269,8 @@ namespace CedarRally
             if (!sampled)
             {
                 string n = m.name.ToLowerInvariant();
-                if (n.Contains("brick"))
+                if (n.StartsWith("broken")) col = m.color;                        // the inside of a building has its own colour
+                else if (n.Contains("brick"))
                 {
                     float h = ((m.name.GetHashCode() & 0xff) / 255f - 0.5f) * 0.08f;
                     col = new Color(Mathf.Clamp01(0.58f + h), Mathf.Clamp01(0.28f + h * 0.5f), Mathf.Clamp01(0.21f + h * 0.4f));
