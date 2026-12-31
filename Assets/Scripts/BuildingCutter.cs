@@ -34,6 +34,10 @@ namespace AlliantTower
         public CutPolygon Clip(Vector3 axis, float limit, bool below)
         {
             float sign = below ? 1 : -1;
+            int inside = 0;
+            for (int i = 0; i < v.Count; i++) if ((Vector3.Dot(v[i].p, axis) - limit) * sign <= 0) inside++;
+            if (inside == 0) return null;                                         // most are: nothing to cut, nothing to allocate
+            if (inside == v.Count) return inside >= 3 && Area() > 1e-4f ? this : null;
             var r = new CutPolygon { normal = normal, material = material };
             for (int i = 0; i < v.Count; i++)
             {
@@ -466,6 +470,7 @@ namespace AlliantTower
         void CutWithin(int most)
         {
             int before = int.MaxValue;
+            counting = true;                                                      // most sizes are only tried for their number of pieces
             for (bay = FirstBay; ; bay *= 1.2f)
             {
                 Pieces.Clear();
@@ -473,17 +478,24 @@ namespace AlliantTower
                 if (Pieces.Count <= most || bay > WideBay && Pieces.Count > before * Gain || bay > 60) break;
                 before = Pieces.Count;
             }
+            counting = false;
+            Pieces.Clear();
+            Cut();
         }
+
+        bool counting;                                                            // no shapes, only the pieces themselves
 
         void Cut()
         {
             int nx = Mathf.Max(1, Mathf.RoundToInt(Extent.width / bay)), nz = Mathf.Max(1, Mathf.RoundToInt(Extent.height / bay));
             Cell[,] below = null;
+            Tier last = null;
             for (int f = 1; f < Levels.Length; f++)
             {
                 var tier = tiers.First(t => t.y > Levels[f] - .01f);
                 bool roof = Mathf.Abs(tier.y - Levels[f]) < .01f;
-                var cells = Grid(tier.polys, nx, nz);
+                var cells = tier == last ? Again(below, nx, nz) : Grid(tier.polys, nx, nz);
+                last = tier;
                 var columns = Columns(f, cells, below, nx, nz);
                 for (int i = 0; i < nx; i++)
                     for (int k = 0; k < nz; k++)
@@ -492,6 +504,7 @@ namespace AlliantTower
                 slabs[f] = cells;
             }
             CutWalls();
+            if (counting) return;
             foreach (var u in undersides) Undersides(u, nx, nz);
             foreach (var s in loose) AttachLoose(s);
         }
@@ -521,6 +534,16 @@ namespace AlliantTower
             }
             foreach (var c in cells)
                 if (c != null) { c.rect = Bounds(c.polys); c.area = c.polys.Sum(p => p.Area()); }
+            return cells;
+        }
+
+        // The storeys under one roof all have the same grid
+        static Cell[,] Again(Cell[,] from, int nx, int nz)
+        {
+            var cells = new Cell[nx, nz];
+            for (int i = 0; i < nx; i++)
+                for (int k = 0; k < nz; k++)
+                    if (from[i, k] != null) cells[i, k] = new Cell { polys = from[i, k].polys, rect = from[i, k].rect, area = from[i, k].area };
             return cells;
         }
 
@@ -623,7 +646,7 @@ namespace AlliantTower
             p.center = flat + Vector3.up * ((high + top - SlabThickness) / 2);
             p.size = new Vector3(Mathf.Max(.2f, cell.rect.width), high - top + SlabThickness, Mathf.Max(.2f, cell.rect.height));
             var toLocal = Quaternion.Euler(0, -Yaw, 0);
-            foreach (var q in cell.polys)
+            if (!counting) foreach (var q in cell.polys)
             {
                 var local = new CutPolygon { material = roof ? q.material : CutMesh.Inner, normal = roof ? toLocal * q.normal : Vector3.up };
                 foreach (var c in q.v)
@@ -663,17 +686,30 @@ namespace AlliantTower
         // Inner floors stop short of the outside walls so they never show through them
         Vector3 PullIn(Vector3 p)
         {
-            Vector3 moved = p;
-            foreach (var plane in planes)
-            foreach (var w in plane.polys)
+            if (pulled.TryGetValue(p, out var moved)) return moved;
+            edges ??= planes.SelectMany(plane => plane.polys.Select(w =>
             {
-                if (Mathf.Abs(Vector3.Dot(p - w.v[0].p, w.normal)) > .03f || Vector3.Dot(moved - w.v[0].p, w.normal) < -.05f) continue;
-                Vector3 along = new Vector3(w.normal.z, 0, -w.normal.x);
-                float s = Vector3.Dot(p, along), lo = w.v.Min(c => Vector3.Dot(c.p, along)), hi = w.v.Max(c => Vector3.Dot(c.p, along));
-                if (s > lo - .03f && s < hi + .03f) moved -= w.normal * (WallThickness + .01f + Mathf.Min(plane.recess, 1.5f));
+                var along = new Vector3(w.normal.z, 0, -w.normal.x);
+                return new Edge
+                {
+                    at = w.v[0].p, normal = w.normal, along = along, back = WallThickness + .01f + Mathf.Min(plane.recess, 1.5f),
+                    lo = w.v.Min(c => Vector3.Dot(c.p, along)), hi = w.v.Max(c => Vector3.Dot(c.p, along))
+                };
+            })).ToArray();
+            moved = p;
+            for (int i = 0; i < edges.Length; i++)
+            {
+                ref var w = ref edges[i];
+                if (Mathf.Abs(Vector3.Dot(p - w.at, w.normal)) > .03f || Vector3.Dot(moved - w.at, w.normal) < -.05f) continue;
+                float s = Vector3.Dot(p, w.along);
+                if (s > w.lo - .03f && s < w.hi + .03f) moved -= w.normal * w.back;
             }
-            return moved;
+            return pulled[p] = moved;
         }
+
+        struct Edge { public Vector3 at, normal, along; public float lo, hi, back; }
+        Edge[] edges;                                                             // every triangle of the walls, as PullIn needs it
+        readonly Dictionary<Vector3, Vector3> pulled = new Dictionary<Vector3, Vector3>();   // the storeys share their corners
 
         class Plane { public float recess; public Rect[] spans; public Vector3 n, along; public float offset; public List<CutPolygon> polys = new List<CutPolygon>(), detail = new List<CutPolygon>(); }
 
@@ -892,7 +928,7 @@ namespace AlliantTower
             foreach (var plane in planes)
             {
                 var runs = Runs(plane);
-                var byRun = plane.detail.ToLookup(d =>
+                var byRun = counting ? null : plane.detail.ToLookup(d =>
                 {
                     float at = d.v.Average(c => Vector3.Dot(c.p, plane.along));
                     return runs.OrderBy(r => Mathf.Max(r.x - at, at - r.y)).First();
@@ -908,9 +944,11 @@ namespace AlliantTower
                         var column = new List<CutPiece>();
                         for (int f = 1; f < Levels.Length; f++)
                         {
+                            if (counting) { if (strip.Any(p => OnFloor(p, f) != null)) Wall(f, plane, strip); continue; }
                             var part = Wall(f, plane, strip.Select(p => OnFloor(p, f)).Where(p => p != null).ToList());
                             if (part != null) column.Add(part);
                         }
+                        if (counting) continue;
                         var hung = byRun[run].Select(p => Between(p, plane.along, i == 0 ? float.MinValue : s0, i == n - 1 ? float.MaxValue : s1)).Where(p => p != null).ToList();
                         for (int c = 0; c < column.Count; c++)
                         {
@@ -1019,7 +1057,9 @@ namespace AlliantTower
         CutPolygon OnFloor(CutPolygon p, int f)
         {
             const float sliver = .4f;
-            float foot = p.v.Min(c => c.p.y), lo = f == 1 ? float.MinValue : Levels[f - 1], hi = f == Levels.Length - 1 ? float.MaxValue : Levels[f];
+            float foot = float.MaxValue;
+            for (int i = 0; i < p.v.Count; i++) foot = Mathf.Min(foot, p.v[i].p.y);
+            float lo = f == 1 ? float.MinValue : Levels[f - 1], hi = f == Levels.Length - 1 ? float.MaxValue : Levels[f];
             if (foot > hi - sliver) return null;
             if (foot > lo - sliver) lo = float.MinValue;
             return Between(p, Vector3.up, lo, hi);
@@ -1028,6 +1068,7 @@ namespace AlliantTower
         CutPiece Wall(int f, Plane plane, List<CutPolygon> polys)
         {
             if (polys.Count == 0) return null;
+            if (counting) { Pieces.Add(new CutPiece { kind = PieceKind.Facade, floor = f }); return Pieces[Pieces.Count - 1]; }
             float y0 = polys.Min(p => p.v.Min(c => c.p.y)), y1 = polys.Max(p => p.v.Max(c => c.p.y));
             float s0 = polys.Min(p => p.v.Min(c => Vector3.Dot(c.p, plane.along))), s1 = polys.Max(p => p.v.Max(c => Vector3.Dot(c.p, plane.along)));
             var piece = new CutPiece

@@ -16,8 +16,8 @@ namespace AlliantTower
         struct Blast { public Vector3 center, way; public float radius, damage, push; public Vector3? from; }
 
         public const float FloorMargin = 25f;
-        const float FrameMilliseconds = 3f;
-        const int MaxSplitting = 2, MaxWaiting = 16;                              // buildings being split at once; blows remembered meanwhile
+        const float FrameMilliseconds = 3f, HitMilliseconds = 10f;               // a frame's share of the work; more once a blast is waiting for it
+        const int MaxSplitting = 2, MaxHit = 4, MaxWaiting = 16;                  // buildings being split at once, and with those that were hit; blows remembered meanwhile
 
         [Tooltip("Windows and trim of this building, broken along with its walls.")]
         public MeshRenderer details;
@@ -103,9 +103,12 @@ namespace AlliantTower
             holdsTurn = false;
         }
 
+        // Those that were hit share one budget, so that a blast between several does not stall the game
+        float Share => waiting.Count > 0 ? Mathf.Max(FrameMilliseconds, HitMilliseconds / Mathf.Max(1, splitting)) : FrameMilliseconds;
+
         IEnumerator Split()
         {
-            while (splitting >= MaxSplitting) yield return null;
+            while (splitting >= (waiting.Count > 0 ? MaxHit : MaxSplitting)) yield return null;
             splitting++;
             holdsTurn = true;
             var model = new CutSource(GetComponent<MeshFilter>().sharedMesh, transform.localToWorldMatrix, core);
@@ -140,17 +143,17 @@ namespace AlliantTower
                     floors[c.floor].mergeOnStart = false;
                 }
                 pieces[i] = Make(c, own, floors[c.floor].transform);
-                if (clock.Elapsed.TotalMilliseconds > FrameMilliseconds) { yield return null; clock.Restart(); }
+                if (clock.Elapsed.TotalMilliseconds > Share) { yield return null; clock.Restart(); }
             }
             for (int i = 0; i < pieces.Length; i++) pieces[i].restsOn = cut.Pieces[i].restsOn.Select(j => pieces[j]).ToArray();
             foreach (var group in pieces.GroupBy(p => p.floor))
             {
                 floors[group.Key].Build(group.ToArray());
-                if (clock.Elapsed.TotalMilliseconds > FrameMilliseconds) { yield return null; clock.Restart(); }
+                if (clock.Elapsed.TotalMilliseconds > Share) { yield return null; clock.Restart(); }
             }
             if (interior)
                 foreach (int _ in interior.Split(pieces))
-                    if (clock.Elapsed.TotalMilliseconds > FrameMilliseconds) { yield return null; clock.Restart(); }
+                    if (clock.Elapsed.TotalMilliseconds > Share) { yield return null; clock.Restart(); }
             MakePad(cut, root.transform);
             Graph = root.AddComponent<StructureGraph>();
             Graph.Building = this;
