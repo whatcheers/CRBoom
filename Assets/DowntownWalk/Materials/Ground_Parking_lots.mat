@@ -8,12 +8,10 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: Ground_Parking_lots
-  m_Shader: {fileID: 46, guid: 0000000000000000f000000000000000, type: 0}
+  m_Shader: {fileID: 4800000, guid: deae73c6e00f1d844aacb813004ed79a, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
-  m_ValidKeywords:
-  - _METALLICGLOSSMAP
-  - _NORMALMAP
+  m_ValidKeywords: []
   m_InvalidKeywords: []
   m_LightmapFlags: 4
   m_EnableInstancingVariants: 0
@@ -25,8 +23,24 @@ Material:
   m_SavedProperties:
     serializedVersion: 3
     m_TexEnvs:
+    - _Broken:
+        m_Texture: {fileID: 2800000, guid: 4353f3b0da85ebe40bb8d5307e6eab51, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _BrokenBump:
+        m_Texture: {fileID: 2800000, guid: 0711e81445e09da43af796a5701d6e0d, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _BumpMap:
-        m_Texture: {fileID: 2800000, guid: 0976ec1cae046824c881484dbb2aba3a, type: 3}
+        m_Texture: {fileID: 2800000, guid: 5df1d5221b3d73046b1674903a49a17b, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _Concrete:
+        m_Texture: {fileID: 2800000, guid: 5a00c689fe851a545ad4531db122018a, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _ConcreteBump:
+        m_Texture: {fileID: 2800000, guid: 6eec69b0a11af7a44a71d1b382e37fc0, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _DetailAlbedoMap:
@@ -45,9 +59,33 @@ Material:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _Gravel:
+        m_Texture: {fileID: 2800000, guid: 9a6016367e37ed347a4254e021e94a78, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _GravelBump:
+        m_Texture: {fileID: 2800000, guid: 901eb1b904ef0b448bba004673129d71, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _LotWays:
+        m_Texture: {fileID: 2800000, guid: fbee1d2237c651747ba89e7d87d0f16c, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _Lots:
+        m_Texture: {fileID: 2800000, guid: 9b6c267e42bc81a47a1c88166268ec45, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _MainTex:
-        m_Texture: {fileID: 2800000, guid: 8adab5657d9007a4795f22b9ff0b1f01, type: 3}
-        m_Scale: {x: 2.5, y: 2.5}
+        m_Texture: {fileID: 2800000, guid: 8158300ba13bd6f4cbdadb9c1f58f497, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _Marks:
+        m_Texture: {fileID: 2800000, guid: e5071d091e921104386d8f61141bbe35, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _MarksBump:
+        m_Texture: {fileID: 2800000, guid: 5e47cd0959b1a7e459fb9f61ff19bef2, type: 3}
+        m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _MetallicGlossMap:
         m_Texture: {fileID: 2800000, guid: 357589c1845670045ab3a13e75abdc5b, type: 3}
@@ -61,6 +99,14 @@ Material:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _Streets:
+        m_Texture: {fileID: 2800000, guid: de598c6feaba11a4da3499a273e3b710, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _Ways:
+        m_Texture: {fileID: 2800000, guid: 8bb6174adb674ba4da20eb06e43b5f5f, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
     - _BumpScale: 0.75
@@ -68,7 +114,7 @@ Material:
     - _DetailNormalMapScale: 1
     - _DstBlend: 0
     - _GlossMapScale: 1
-    - _Glossiness: 1
+    - _Glossiness: 0.12
     - _GlossyReflections: 1
     - _Metallic: 0
     - _Mode: 0
@@ -82,5 +128,8 @@ Material:
     m_Colors:
     - _Color: {r: 1, g: 1, b: 1, a: 1}
     - _EmissionColor: {r: 0, g: 0, b: 0, a: 1}
+    - _HeadCos: {r: 0.007971635, g: 0.9145899, b: 0.78157246, a: 0.503125}
+    - _HeadSin: {r: 0.99996823, g: 0.40438262, b: 0.62381446, a: 0.86421365}
+    - _Map: {r: -2414.016, g: -5632.704, b: 9656.064, a: 6437.376}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

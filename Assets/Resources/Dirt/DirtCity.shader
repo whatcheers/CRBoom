@@ -1,28 +1,23 @@
-// The city's own lawns while there is digging: matches Unity's Standard PBR maps, but not drawn in squares that have soil.
+// The city's own lawns while there is digging: the same as CityLawn.shader, but not drawn in squares that have soil.
 Shader "Dirt/City lawn"
 {
     Properties
     {
-        _Color ("Color", Color) = (1,1,1,1)
-        _MainTex ("Albedo", 2D) = "white" {}
-        _Glossiness ("Smoothness", Range(0,1)) = .5
-        _Metallic ("Metallic", Range(0,1)) = 0
-        _MetallicGlossMap ("Metallic", 2D) = "white" {}
-        _BumpMap ("Normal Map", 2D) = "bump" {}
-        _BumpScale ("Scale", Float) = 1.0
-        _OcclusionMap ("Occlusion", 2D) = "white" {}
-        _OcclusionStrength ("Strength", Range(0,1)) = 1.0
+        _Color ("Color", Color) = (1,1,1,1) _MainTex ("Grass for debris", 2D) = "white" {}
+        _LawnDry ("Dry turf", 2D) = "white" {} _LawnLush ("Green turf", 2D) = "white" {} _LawnWorn ("Worn ground", 2D) = "white" {}
+        [Normal] _LawnBump ("Turf bumps", 2D) = "bump" {} _Tired ("Neglected", Range(0,1)) = .3
+        _Glossiness ("Smoothness", Range(0,1)) = .05 _Metallic ("Metallic", Range(0,1)) = 0
     }
     SubShader
     {
         Tags { "RenderType"="Opaque" }
         CGPROGRAM
-        #pragma surface surf Standard addshadow fullforwardshadows
+        #pragma surface surf Standard vertex:vert addshadow fullforwardshadows
         #pragma target 5.0
-        #pragma multi_compile _ _NORMALMAP
-        #pragma multi_compile _ _METALLICGLOSSMAP
-        sampler2D _MainTex, _MetallicGlossMap, _BumpMap, _OcclusionMap; fixed4 _Color; half _Glossiness, _Metallic, _BumpScale, _OcclusionStrength; float _Cell; float3 _Origin;
-        struct Input { float2 uv_MainTex; float3 worldPos; };
+        #include "Lawn.cginc"
+        sampler2D _LawnBump; fixed4 _Color; half _Tired, _Glossiness; float _Cell; float3 _Origin;
+        struct Input { float3 worldPos; };
+        void vert(inout appdata_full v) { float3 n = UnityObjectToWorldNormal(v.normal); v.tangent = float4(normalize(mul((float3x3)unity_WorldToObject, cross(n, float3(0, 0, 1)) + float3(1e-4, 0, 0))), -1); }
     #if defined(SHADER_API_D3D11) || defined(SHADER_API_VULKAN)
         #include "DirtPages.cginc"
     #endif
@@ -35,16 +30,8 @@ Shader "Dirt/City lawn"
             float2 at = ((i.worldPos.xz - _Origin.xz) / _Cell - .5) / 128; float lap = clamp(distance(i.worldPos, _WorldSpaceCameraPos) * .003, .06, .5) / (_Cell * 128); int2 low = (int2)floor(at - lap), high = (int2)floor(at + lap);
             if (PageAt((int2)floor(at)) != 0 && PageAt(low) != 0 && PageAt(high) != 0 && PageAt(int2(low.x, high.y)) != 0 && PageAt(int2(high.x, low.y)) != 0) discard;
         #endif
-            fixed4 c = tex2D(_MainTex, i.uv_MainTex) * _Color; o.Albedo = c.rgb;
-        #ifdef _METALLICGLOSSMAP
-            fixed4 ms = tex2D(_MetallicGlossMap, i.uv_MainTex); o.Metallic = ms.r; o.Smoothness = ms.a * _Glossiness;
-        #else
-            o.Metallic = _Metallic; o.Smoothness = _Glossiness;
-        #endif
-        #ifdef _NORMALMAP
-            half3 n = UnpackNormal(tex2D(_BumpMap, i.uv_MainTex)); n.xy *= _BumpScale; o.Normal = normalize(n);
-        #endif
-            o.Occlusion = lerp(1.0, tex2D(_OcclusionMap, i.uv_MainTex).g, _OcclusionStrength);
+            float3 mix; o.Albedo = Lawn(i.worldPos.xz, _Tired, mix) * _Color.rgb;
+            half3 n = UnpackNormal(tex2D(_LawnBump, i.worldPos.xz / 1.9)); n.xy *= .6; o.Normal = normalize(n); o.Smoothness = _Glossiness;
         }
         ENDCG
     }

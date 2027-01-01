@@ -97,6 +97,9 @@ namespace CedarRally
             return (counts, covers, laid, road);
         }
 
+        /// <summary>The empty folder goes too.</summary>
+        public void Remove() { lock (Gate) try { Directory.Delete(root); } catch (IOException) { } }
+
         public void Reset()
         {
             lock (Gate)

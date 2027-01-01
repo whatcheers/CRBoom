@@ -25,6 +25,7 @@ namespace AlliantTower
 
         void SetOpacity(Slot s, float opacity)
         {
+            if (s.solid) { s.t.localScale = s.scale * opacity; return; }
             for (int i = 0; i < s.sources.Length; i++)
             {
                 var source = s.sources[i];
@@ -58,7 +59,8 @@ namespace AlliantTower
             public readonly System.Collections.Generic.List<Material> shared = new();
             public Vector3 velocity, spin, scale;
             public float age, remaining, score;
-            public bool resting;
+            public bool resting, solid;                                           // solid: drawn with its own materials, and it shrinks away instead of fading
+            public float thick;
             public int band;
         }
 
@@ -78,15 +80,45 @@ namespace AlliantTower
             int band = Band(d);
             if (band < 0) return;
             if (!current) current = new GameObject("Cosmetic debris").AddComponent<CosmeticDebris>();
-            current.Spawn(p, at, impulse, seed, band, Score(camera, at, d));
+            var s = current.Spawn(at, p.transform.rotation, p.transform.lossyScale, impulse, seed, band, Score(camera, at, d));
+            if (s == null) return;
+            p.Wall.CopyFragment(p.FragmentIndex - 1, s.mesh);
+            s.solid = false;
+            s.sources = p.Wall.Materials;
+            s.shared.Clear();
+            for (int i = 0; i < s.sources.Length; i++) s.shared.Add(current.chip);
+            s.renderer.SetSharedMaterials(s.shared);
+            current.SetOpacity(s, 1);
+            s.renderer.enabled = true;
         }
 
-        void Spawn(Piece p, Vector3 at, Vector3 impulse, int seed, int band, float score)
+        /// <summary>A solid bit of a chunk, with a mesh and materials of its own. Only to look at.</summary>
+        internal static void Shard(System.Action<Mesh> shape, System.Collections.Generic.List<Material> look, Vector3 at, Quaternion turn, Vector3 scale, Vector3 velocity, float thick)
+        {
+            var camera = Camera.main;
+            if (!camera) return;
+            float d = Vector3.Distance(camera.transform.position, at);
+            int band = Band(d);
+            if (band < 0) return;
+            if (!current) current = new GameObject("Cosmetic debris").AddComponent<CosmeticDebris>();
+            var s = current.Spawn(at, turn, scale, velocity, Random.Range(0, 1 << 24), band, Score(camera, at, d));
+            if (s == null) return;
+            shape(s.mesh);
+            s.solid = true;
+            s.remaining = Life(s, band);
+            s.thick = thick;
+            s.sources = null;
+            s.renderer.SetSharedMaterials(look);
+            for (int i = 0; i < look.Count; i++) s.renderer.SetPropertyBlock(null, i);
+            s.renderer.enabled = true;
+        }
+
+        Slot Spawn(Vector3 at, Quaternion turn, Vector3 scale, Vector3 impulse, int seed, int band, float score)
         {
             if (counts[band] >= caps[band])
             {
                 int worst = Worst(band);
-                if (slots[worst].score + 20 < score) return;
+                if (slots[worst].score + 20 < score) return null;
                 Retire(worst);
             }
             if (live == allocated)
@@ -107,16 +139,12 @@ namespace AlliantTower
             s.score = score;
             s.velocity = impulse;
             s.spin = new Vector3((seed & 255) - 128, ((seed >> 8) & 255) - 128, ((seed >> 16) & 255) - 128) * 3;
-            s.t.SetPositionAndRotation(at, p.transform.rotation);
-            s.t.localScale = s.scale = p.transform.lossyScale;
-            p.Wall.CopyFragment(p.FragmentIndex - 1, s.mesh);
-            s.sources = p.Wall.Materials;
-            s.shared.Clear();
-            for (int i = 0; i < s.sources.Length; i++) s.shared.Add(chip);
-            s.renderer.SetSharedMaterials(s.shared);
-            SetOpacity(s, 1);
-            s.renderer.enabled = true;
+            s.t.SetPositionAndRotation(at, turn);
+            s.t.localScale = s.scale = scale;
+            return s;
         }
+
+        static float Life(Slot s, int band) => lifetime[band] * (s.solid ? 2.5f : 1);   // what a chunk leaves lies there for a while
 
         int Worst(int band)
         {
@@ -151,8 +179,13 @@ namespace AlliantTower
                     if (step.y < 0 && Physics.Raycast(at, step, out var hit, step.magnitude, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
                         && hit.normal.y > .55f && !hit.rigidbody)
                     {
-                        s.resting = true;
-                        at = hit.point + hit.normal * .08f;
+                        at = hit.point + hit.normal * (s.solid ? Mathf.Max(.05f, s.thick * .4f) : .08f);
+                        if (s.solid && s.velocity.y < -3.5f)                      // it bounces, slower each time
+                        {
+                            s.velocity = Vector3.Reflect(s.velocity, hit.normal) * .34f;
+                            s.spin *= .6f;
+                        }
+                        else s.resting = true;
                     }
                     else at += step;
                     s.t.SetPositionAndRotation(at, s.t.rotation * Quaternion.Euler(s.spin * dt));
@@ -160,12 +193,12 @@ namespace AlliantTower
                 float d = camera ? Vector3.Distance(camera.transform.position, at) : float.PositiveInfinity;
                 int band = Band(d);
                 s.age += dt;
-                if (band < 0 || s.age >= lifetime[band]) { Retire(i); continue; }
+                if (band < 0 || s.age >= Life(s, band)) { Retire(i); continue; }
                 counts[s.band]--;
                 counts[band]++;
                 s.band = band;
                 s.score = Score(camera, at, d) + s.age * 15 + (s.resting ? 200 : 0);
-                s.remaining = Mathf.Min(s.remaining - dt, lifetime[band] - s.age);
+                s.remaining = Mathf.Min(s.remaining - dt, Life(s, band) - s.age);
                 if (s.remaining <= 0) { Retire(i); continue; }
                 if (s.remaining < 1) SetOpacity(s, Mathf.SmoothStep(0, 1, s.remaining));
             }

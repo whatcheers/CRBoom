@@ -819,6 +819,21 @@ namespace AlliantTower
             int cz0 = Mathf.FloorToInt((center.z - reach) / CellSize);
             int cz1 = Mathf.FloorToInt((center.z + reach) / CellSize);
 
+            // Those already knocked loose fly again. First, so that none thrown below is thrown twice
+            foreach (var d in dynamicQueue)
+            {
+                if (!d.Go || !d.Go.TryGetComponent(out Rigidbody body) || body.isKinematic || !d.Go.TryGetComponent(out BoxCollider box)) continue;
+                float off = Vector3.Distance(box.ClosestPoint(center), center);
+                if (off >= reach) continue;
+                float f = 1f - off / reach;
+                Vector3 push = BlownAway(body.worldCenterOfMass - center, pushSpeed, f);
+                body.WakeUp();
+                body.linearVelocity = Vector3.ClampMagnitude(body.linearVelocity + push, Mathf.Max(push.magnitude, body.linearVelocity.magnitude));
+                body.angularVelocity += Vector3.Cross(Vector3.up, push.normalized) * (2.4f * f) + UnityEngine.Random.insideUnitSphere * f;
+                d.ExpireAt = Time.time + DynamicLifetime;
+                RamLanding.ArmBlown(d.Go);
+            }
+
             bool any = false;
             for (int cx = cx0; cx <= cx1; cx++)
             for (int cz = cz0; cz <= cz1; cz++)
@@ -830,16 +845,24 @@ namespace AlliantTower
                     int idx = list[i];
                     ref var pc = ref cars[idx];
                     if (pc.Displaced || pc.Flat) continue;
-                    Vector3 d = pc.Pos - center;
+                    Vector3 d = pc.Pos + Vector3.up * .7f - center;
                     if (d.sqrMagnitude > reachSq) continue;
                     float dist = Mathf.Sqrt(d.sqrMagnitude);
                     float f = 1f - dist / reach;
-                    Vector3 dir = dist > 0.1f ? d / dist : Vector3.forward;
-                    LaunchCar(idx, (dir + Vector3.up * 0.55f) * (pushSpeed * 0.85f * f), false, true);
+                    var thrown = LaunchCar(idx, BlownAway(d, pushSpeed, f), false, true);
+                    if (thrown) RamLanding.ArmBlown(thrown.gameObject);
                     any = true;
                 }
             }
             if (any) RefreshColliderPool(true);
+        }
+
+        // Away from the blast along the street, and well up: beside a rocket about 15 m/s
+        static Vector3 BlownAway(Vector3 off, float pushSpeed, float share)
+        {
+            off.y = 0;
+            Vector3 flat = off.sqrMagnitude > .01f ? off.normalized : Vector3.forward;
+            return (flat + Vector3.up * .8f) * (pushSpeed * 1.1f * share);
         }
 
         const float FlatHeight = .14f, FlatSpread = 1.18f;                        // of the car's own

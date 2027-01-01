@@ -1,0 +1,6 @@
+Roads and lawns, made by downtown-walk/scripts/make_ground_textures.py. All pictures are CC0 from ambientCG:
+Gravel on unpaved lots: Poly Haven ground_grey (see ../Ground/ATTRIBUTION_CC0.txt)
+LotCondition and LotDirection come from the outlines in the county planimetric data
+Road012A, Road012C, Road014C, Asphalt027C, Concrete034, Grass001, Grass004, Ground037 (https://ambientcg.com/view?id=<name>)
+StreetCondition and StreetDirection come from the public "Cedar Rapids PCI 2023" pavement survey layer:
+https://services1.arcgis.com/WvwdtVyp14hinaBs/arcgis/rest/services/Cedar_Rapids_PCI_2023/FeatureServer/14

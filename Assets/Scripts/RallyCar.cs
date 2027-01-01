@@ -836,16 +836,16 @@ namespace CedarRally
             if (exempt && car.TryGetComponent(out RamLanding landing)) landing.Disarm();
         }
 
-        internal static void RamDamage(Vector3 point)
+        internal static void RamDamage(Vector3 point, float reach = 7f, float damage = 480f)
         {
             // Use the rocket's structural damage without its player splash or mission detonator.
-            foreach (var col in Physics.OverlapSphere(point, 7f))
+            foreach (var col in Physics.OverlapSphere(point, reach))
                 if (col.enabled && col.TryGetComponent(out AlliantTower.BreakableBuilding building))
                 {
                     building.Prepare();
-                    if (!building.Ready) building.Hit(point, 7f, 480f, 13f);
+                    if (!building.Ready) building.Hit(point, reach, damage, 13f);
                 }
-            AlliantTower.Explosive.Damage(point, 7f, 480f, 13f, null);
+            AlliantTower.Explosive.Damage(point, reach, damage, 13f, null);
             if (CameraShake.Instance) CameraShake.Instance.Shake(.45f, point);
             if (GameAudio.Instance) GameAudio.Instance.Rubble(point, 18000f);
         }
@@ -1448,15 +1448,31 @@ namespace CedarRally
     {
         internal static readonly System.Collections.Generic.List<RamLanding> Flying = new();
         float launched;
-        bool armed;
+        bool armed, blown;                                                        // blown: thrown by a blast, so only a building counts as a landing
 
         internal static RamLanding Arm(GameObject car)
         {
             if (!car.TryGetComponent(out RamLanding strike)) strike = car.AddComponent<RamLanding>();
             strike.launched = Time.time;
+            strike.blown = false;
             if (!strike.armed) Flying.Add(strike);
             strike.armed = true;
             return strike;
+        }
+
+        /// <summary>A blast threw this one. It breaks the first building it runs into, and nothing where it merely comes down.</summary>
+        internal static void ArmBlown(GameObject car) => Arm(car).blown = true;
+
+        const float BlownSpeed = 6f, BlownReach = 4f, BlownDamage = 420f;         // m/s into the wall; m; less than a rocket
+
+        void Smash(Collision hit)
+        {
+            if (Time.time - launched < .05f || hit.relativeVelocity.magnitude < BlownSpeed || SessionManager.IsReplica) return;
+            var surface = hit.collider;
+            bool whole = surface.TryGetComponent(out AlliantTower.BreakableBuilding _);
+            if (!whole && !(surface.TryGetComponent(out AlliantTower.Piece piece) && !piece.IsBroken)) return;
+            Disarm();
+            RallyCar.RamDamage(hit.GetContact(0).point, BlownReach, BlownDamage);
         }
 
         internal void Disarm()
@@ -1473,7 +1489,9 @@ namespace CedarRally
 
         void OnCollisionEnter(Collision hit)
         {
-            if (hit.contactCount > 0) Land(hit.collider, hit.GetContact(0).point);
+            if (hit.contactCount == 0) return;
+            if (blown && armed) Smash(hit);
+            else Land(hit.collider, hit.GetContact(0).point);
         }
 
         internal bool Land(Collider surface, Vector3 point)

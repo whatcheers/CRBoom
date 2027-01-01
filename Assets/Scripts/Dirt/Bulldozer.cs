@@ -179,6 +179,23 @@ public sealed partial class Bulldozer : MonoBehaviour
         Strain = Mathf.Lerp(Strain, Mathf.Clamp01(Mathf.Abs(pull) / 160000), .1f);
         Revs = Mathf.Lerp(Revs, GovernedRpm(wantL, wantR), 1 - Mathf.Exp(-h / .28f));
         if (Body.position.y < -60) Put(site.StartSpot, site.StartYaw);
+        else Surface(h);
+    }
+
+    float under, rolled;                                                    // s below the ground; s on its roof or side
+    // Rolled over or thrown through the ground: after half a second it stands on top again, where it went down
+    void Surface(float h)
+    {
+        var at = Body.worldCenterOfMass; float? ground = site.Contains(at) ? site.Soil.BedAt(at) : site.City.HeightAt(at.x, at.z);
+        bool lost = ground is { } g && at.y < g - .5f;
+        // On a road that runs under something, the map's ground can be overhead: there it stands on something
+        if (lost && !site.Contains(at)) { int n = Physics.RaycastNonAlloc(at, Vector3.down, hits, 6, Player.World, QueryTriggerInteraction.Ignore); for (int i = 0; i < n; i++) if (hits[i].collider.attachedRigidbody != Body) lost = false; }
+        under = lost ? under + h : 0;
+        rolled = !lost && Body.rotation * Vector3.up is { y: < .3f } && Body.linearVelocity.sqrMagnitude < 1 ? rolled + h : 0;
+        if (rolled > 3) { Debug.Log("DIRT bulldozer was on its roof, stood up"); rolled = 0; Put(Body.worldCenterOfMass + Vector3.up * .3f, Body.rotation.eulerAngles.y); return; }
+        if (under < .5f) return;
+        under = 0; var spot = new Vector3(at.x, (site.Contains(at) ? Mathf.Max(ground.Value, site.Soil.TopAt(at)) : ground.Value) + .3f, at.z);
+        Debug.Log($"DIRT bulldozer was {ground.Value - at.y:0.0} m under the ground, put back at {spot}"); Put(spot, Body.rotation.eulerAngles.y);
     }
     float GovernedRpm(float left, float right)
     {

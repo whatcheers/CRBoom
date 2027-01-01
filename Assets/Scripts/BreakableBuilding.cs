@@ -238,6 +238,27 @@ namespace AlliantTower
         }
 
 #if UNITY_EDITOR
+        /// <summary>For a building whose pieces are made by hand (the 3rd Avenue Ramp): an empty, sleeping root to put them under. Only while the game is built.</summary>
+        public (Transform root, Vector3 middle) StartPieces()
+        {
+            var root = new GameObject(name + " (pieces)");
+            UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(root, gameObject.scene);
+            root.SetActive(false);
+            var middle = GetComponent<MeshRenderer>().bounds.center;
+            root.transform.position = new Vector3(middle.x, 0, middle.z);
+            return (root.transform, middle);
+        }
+
+        public void FinishPieces(Transform root, Piece[] pieces)
+        {
+            baked = root.gameObject.AddComponent<StructureGraph>();
+            baked.storeyFails = storeyFails;
+            baked.crushing = true;
+            baked.crushResistance = Settings.crushResistance;
+            baked.leanPerMetre = .2f;
+            baked.pieces = pieces;
+        }
+
         // Called only on the build pipeline's temporary copy of the scene.
         public void BakeLandmark()
         {

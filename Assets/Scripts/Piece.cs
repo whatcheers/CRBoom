@@ -36,6 +36,7 @@ namespace AlliantTower
         public float Health => IsBroken ? 0 : maxHealth - damage;
         public bool IsBroken { get; private set; }
         public bool IsFragment { get; set; }
+        public bool IsChunk { get; internal set; }                                // split off a greater lump, see PieceFracture
         public bool IsLatched => latchCount > 0;
         internal void AddLatch() => latchCount++;
         internal void RemoveLatch() => latchCount = Mathf.Max(0, latchCount - 1);
@@ -267,6 +268,28 @@ namespace AlliantTower
                 Body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
                 Body.angularDamping = .4f;
             }
+        }
+
+        /// <summary>Split off a lump, and held where it was until the break reaches it.</summary>
+        internal void BecomeChunk()
+        {
+            IsBroken = true;
+            CreateBody();
+            Body.interpolation = RigidbodyInterpolation.None;
+            Body.isKinematic = true;
+        }
+
+        internal void ReplicaChunk() => IsBroken = true;
+
+        internal void LetGo(Vector3 velocity, Vector3 spin)
+        {
+            Body.position = transform.position;
+            Body.isKinematic = false;
+            Body.interpolation = RigidbodyInterpolation.Interpolate;
+            Body.linearVelocity = velocity;
+            Body.angularVelocity = spin;
+            CedarRally.PlayerRagdoll.OnPieceBodyReady(this);
+            if (DebrisManager.Instance) DebrisManager.Instance.Register(this);
         }
 
         /// <summary>Pushes a piece that is already loose.</summary>

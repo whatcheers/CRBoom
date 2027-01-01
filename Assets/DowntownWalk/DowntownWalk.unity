@@ -680475,97 +680475,6 @@ MeshCollider:
   m_Convex: 0
   m_CookingOptions: 30
   m_Mesh: {fileID: -8946835228087652811, guid: 78febf22c71995b42ba4e8efa90c19bb, type: 3}
---- !u!1 &1107892092
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 1107892095}
-  - component: {fileID: 1107892094}
-  - component: {fileID: 1107892093}
-  m_Layer: 0
-  m_Name: 3rd Avenue Ramp details
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!23 &1107892093
-MeshRenderer:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1107892092}
-  m_Enabled: 1
-  m_CastShadows: 1
-  m_ReceiveShadows: 1
-  m_DynamicOccludee: 1
-  m_StaticShadowCaster: 0
-  m_MotionVectors: 1
-  m_LightProbeUsage: 1
-  m_ReflectionProbeUsage: 1
-  m_RayTracingMode: 2
-  m_RayTraceProcedural: 0
-  m_RayTracingAccelStructBuildFlagsOverride: 0
-  m_RayTracingAccelStructBuildFlags: 1
-  m_SmallMeshCulling: 1
-  m_ForceMeshLod: -1
-  m_MeshLodSelectionBias: 0
-  m_RenderingLayerMask: 1
-  m_RendererPriority: 0
-  m_Materials:
-  - {fileID: 2100000, guid: e17a31bb64d6bf4409e07db2a393eb2b, type: 2}
-  - {fileID: 2100000, guid: 9e1e7a6514bf9e24ca9ed28aec1d9f29, type: 2}
-  m_StaticBatchInfo:
-    firstSubMesh: 0
-    subMeshCount: 0
-  m_StaticBatchRoot: {fileID: 0}
-  m_ProbeAnchor: {fileID: 0}
-  m_LightProbeVolumeOverride: {fileID: 0}
-  m_ScaleInLightmap: 1
-  m_ReceiveGI: 1
-  m_PreserveUVs: 0
-  m_IgnoreNormalsForChartDetection: 0
-  m_ImportantGI: 0
-  m_StitchLightmapSeams: 1
-  m_SelectedEditorRenderState: 3
-  m_MinimumChartSize: 4
-  m_AutoUVMaxDistance: 0.5
-  m_AutoUVMaxAngle: 89
-  m_LightmapParameters: {fileID: 0}
-  m_GlobalIlluminationMeshLod: 0
-  m_SortingLayerID: 0
-  m_SortingLayer: 0
-  m_SortingOrder: 0
-  m_MaskInteraction: 0
-  m_AdditionalVertexStreams: {fileID: 0}
---- !u!33 &1107892094
-MeshFilter:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1107892092}
-  m_Mesh: {fileID: 5255439005984681058, guid: f940ad527ba2ef944ae28114275a0d09, type: 2}
---- !u!4 &1107892095
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1107892092}
-  serializedVersion: 2
-  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 1273879301}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &1108021937
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -811484,6 +811393,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: downtown_cedar_rapids
       objectReference: {fileID: 0}
+    - target: {fileID: 1561314739105063855, guid: 0d5d6f24212278a429a7f0580b4132fb, type: 3}
+      propertyPath: m_Mesh
+      value: 
+      objectReference: {fileID: 4300000, guid: f871912a343c2874fa099ec4e30ca37f, type: 2}
     - target: {fileID: 1562647235619433193, guid: 0d5d6f24212278a429a7f0580b4132fb, type: 3}
       propertyPath: m_CastShadows
       value: 0
@@ -811588,6 +811501,54 @@ PrefabInstance:
       propertyPath: m_IsActive
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 2255434247416002459, guid: 0d5d6f24212278a429a7f0580b4132fb, type: 3}
+      propertyPath: m_Materials.Array.size
+      value: 11
+      objectReference: {fileID: 0}
+    - target: {fileID: 2255434247416002459, guid: 0d5d6f24212278a429a7f0580b4132fb, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 1efeccfa3a6f0ba4881477a2d64edda9, type: 2}
+    - target: {fileID: 2255434247416002459, guid: 0d5d6f24212278a429a7f0580b4132fb, type: 3}
+      propertyPath: 'm_Materials.Array.data[1]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 02f7dc2dd3b520e41b0370017c1a21c4, type: 2}
+    - target: {fileID: 2255434247416002459, guid: 0d5d6f24212278a429a7f0580b4132fb, type: 3}
+      propertyPath: 'm_Materials.Array.data[2]'
+      value: 
+      objectReference: {fileID: 2100000, guid: a96784c7fcc5fd342ba280509bc785ae, type: 2}
+    - target: {fileID: 2255434247416002459, guid: 0d5d6f24212278a429a7f0580b4132fb, type: 3}
+      propertyPath: 'm_Materials.Array.data[3]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 6c5253042fad1104eb0c900bb518f073, type: 2}
+    - target: {fileID: 2255434247416002459, guid: 0d5d6f24212278a429a7f0580b4132fb, type: 3}
+      propertyPath: 'm_Materials.Array.data[4]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 79ebe882908e2a543be0aa9785e98204, type: 2}
+    - target: {fileID: 2255434247416002459, guid: 0d5d6f24212278a429a7f0580b4132fb, type: 3}
+      propertyPath: 'm_Materials.Array.data[5]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 9fa8ba47e5fb84640a61a46cae8c72c4, type: 2}
+    - target: {fileID: 2255434247416002459, guid: 0d5d6f24212278a429a7f0580b4132fb, type: 3}
+      propertyPath: 'm_Materials.Array.data[6]'
+      value: 
+      objectReference: {fileID: 2100000, guid: c504a32a12f27184eb02b06f89ea4eb2, type: 2}
+    - target: {fileID: 2255434247416002459, guid: 0d5d6f24212278a429a7f0580b4132fb, type: 3}
+      propertyPath: 'm_Materials.Array.data[7]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 700dd284faaa6f34483cbe99599e1572, type: 2}
+    - target: {fileID: 2255434247416002459, guid: 0d5d6f24212278a429a7f0580b4132fb, type: 3}
+      propertyPath: 'm_Materials.Array.data[8]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 12611aae7c713b24ea861029aecf6e69, type: 2}
+    - target: {fileID: 2255434247416002459, guid: 0d5d6f24212278a429a7f0580b4132fb, type: 3}
+      propertyPath: 'm_Materials.Array.data[9]'
+      value: 
+      objectReference: {fileID: 2100000, guid: fb5a7af11aaaeb544b54d8517c1403fc, type: 2}
+    - target: {fileID: 2255434247416002459, guid: 0d5d6f24212278a429a7f0580b4132fb, type: 3}
+      propertyPath: 'm_Materials.Array.data[10]'
+      value: 
+      objectReference: {fileID: 2100000, guid: d543c57a285e0ce488c89d6c2fe91777, type: 2}
     - target: {fileID: 2451003759659481957, guid: 0d5d6f24212278a429a7f0580b4132fb, type: 3}
       propertyPath: m_IsActive
       value: 0
@@ -811715,9 +811676,6 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: -8679921383154817045, guid: 0d5d6f24212278a429a7f0580b4132fb, type: 3}
       insertIndex: -1
       addedObject: {fileID: 1655393162}
-    - targetCorrespondingSourceObject: {fileID: -924538356355217017, guid: 0d5d6f24212278a429a7f0580b4132fb, type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 1107892095}
     - targetCorrespondingSourceObject: {fileID: 6468988685805490207, guid: 0d5d6f24212278a429a7f0580b4132fb, type: 3}
       insertIndex: -1
       addedObject: {fileID: 321079786}
@@ -818490,11 +818448,6 @@ GameObject:
   m_CorrespondingSourceObject: {fileID: 2305606838485532631, guid: 0d5d6f24212278a429a7f0580b4132fb, type: 3}
   m_PrefabInstance: {fileID: 1273878645}
   m_PrefabAsset: {fileID: 0}
---- !u!4 &1273879301 stripped
-Transform:
-  m_CorrespondingSourceObject: {fileID: -924538356355217017, guid: 0d5d6f24212278a429a7f0580b4132fb, type: 3}
-  m_PrefabInstance: {fileID: 1273878645}
-  m_PrefabAsset: {fileID: 0}
 --- !u!114 &1273879302
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -818507,7 +818460,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8f6797f602cf6214f9f2b2cf0cba9e3d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::AlliantTower.BreakableBuilding
-  details: {fileID: 1107892093}
+  details: {fileID: 0}
   type: 0
   interior: {fileID: 0}
   core: {fileID: 0}
@@ -818537,7 +818490,7 @@ MeshCollider:
   serializedVersion: 5
   m_Convex: 0
   m_CookingOptions: 30
-  m_Mesh: {fileID: 1079656285441208930, guid: 0d5d6f24212278a429a7f0580b4132fb, type: 3}
+  m_Mesh: {fileID: 4300000, guid: f871912a343c2874fa099ec4e30ca37f, type: 2}
 --- !u!114 &1273879304
 MonoBehaviour:
   m_ObjectHideFlags: 0

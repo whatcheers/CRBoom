@@ -17,7 +17,7 @@ namespace CedarRally
             Tree = 4UL << 60, Prop = 5UL << 60, TypeMask = 15UL << 60;
         readonly string Channel = SessionManager.Channel("cr.world"), Motion = SessionManager.Channel("cr.rubble"),
             RepairChannel = SessionManager.Channel("cr.repair");
-        enum ActionKind : byte { Split, Shatter, Loose, Removed, Collapse, Bridge, FarBridge, CityBody, Cosmetic, Rest }
+        enum ActionKind : byte { Split, Shatter, Loose, Removed, Collapse, Bridge, FarBridge, CityBody, Cosmetic, Rest, Fracture }
         struct Change : INetworkSerializeByMemcpy
         {
             public ulong id;
@@ -167,6 +167,30 @@ namespace CedarRally
             active.Store(id, ActionKind.Shatter, p.transform.position, p.IsBroken ? 1 : 0, p.transform.rotation);
         }
 
+        // Chunks of a split lump: the lump's number, and a fragment number that no wall has
+        const ulong ChunkBit = 2048;
+        readonly HashSet<ulong> split = new();
+
+        /// <summary>A lump of rubble has split into chunks. The seed cuts it the same way on every machine.</summary>
+        public static void Fractured(Piece p, Vector3 hit, int seed)
+        {
+            if (!Recording) return;
+            ulong id = active.Key(p);
+            if (id == 0) return;
+            active.moving.Remove(id);
+            active.resting.Remove(id);
+            active.awake.Remove(id);
+            active.dirty[id] = new Change { id = id, tick = ++active.tick, action = ActionKind.Fracture, position = p.transform.position,
+                rotation = new Quaternion(hit.x, hit.y, hit.z, 0), seed = seed, value = SessionManager.Clock };
+        }
+
+        public static void Chunk(Piece lump, Piece chunk, int n)
+        {
+            if (!active || lump.NetworkKey == 0) return;
+            chunk.NetworkKey = lump.NetworkKey | ChunkBit | (uint)n;
+            active.objects[chunk.NetworkKey] = chunk.transform;
+        }
+
         // Reuse the pose payload for an impact and impulse. Only live deltas
         // carry a playable timestamp on the receiving side.
         public static void Cosmetic(Piece p, Vector3 impact, Vector3 impulse, int seed)
@@ -174,6 +198,9 @@ namespace CedarRally
             if (!Recording) return;
             ulong id = active.Key(p);
             if (id == 0) return;
+            active.moving.Remove(id);
+            active.resting.Remove(id);
+            active.awake.Remove(id);
             active.dirty[id] = new Change { id = id, tick = ++active.tick,
                 action = ActionKind.Cosmetic, position = impact, seed = seed,
                 rotation = new Quaternion(impulse.x, impulse.y, impulse.z, 0),
@@ -250,6 +277,7 @@ namespace CedarRally
             {
                 if (!objects.TryGetValue(id, out var t))
                 {
+                    if ((id & ChunkBit) != 0) return split.Contains(id & ~4095UL);   // it appears once its lump has split
                     if (type == Span) return false;                               // its sections appear once the bridge record is applied
                     if (type == Building && !map.buildings[i].Ready) return false;
                     var g = type == Building ? map.buildings[i].Graph : map.graphs[i];
@@ -267,7 +295,26 @@ namespace CedarRally
                 {
                     var piece = t.GetComponent<Piece>();
                     if (piece.Resting) DebrisManager.Instance?.ReplicaRest(piece, false);
-                    if (c.action == ActionKind.Cosmetic)
+                    if (c.action == ActionKind.Fracture)
+                    {
+                        loose.Remove(id);
+                        if (split.Add(id))
+                        {
+                            piece.ApplyReplica(false);
+                            piece.NetworkKey = id;
+                            var chunks = PieceFracture.Replica(piece, new Vector3(c.rotation.x, c.rotation.y, c.rotation.z), c.seed,
+                                c.value >= 0 && SessionManager.Clock - c.value < 1f);
+                            if (chunks != null) foreach (var (chunk, n) in chunks) { Chunk(piece, chunk, n); loose.Add(chunk.NetworkKey); }
+                            piece.ApplyReplica(true);
+                        }
+                    }
+                    else if (c.action == ActionKind.Cosmetic && !piece.IsFragment)
+                    {
+                        PieceFracture.ReplicaPulverise(piece, c.position, c.rotation.x, c.seed, c.value >= 0 && SessionManager.Clock - c.value < 1f);
+                        piece.ApplyReplica(true);
+                        loose.Remove(id);
+                    }
+                    else if (c.action == ActionKind.Cosmetic)
                     {
                         var impulse = new Vector3(c.rotation.x, c.rotation.y, c.rotation.z);
                         piece.Wall.ReplicaCosmetic(piece, c.position, impulse, c.seed,
@@ -454,7 +501,7 @@ namespace CedarRally
                     foreach (var record in state.Records)
                     {
                         var c = Change.Decode(record);
-                        if (c.action == ActionKind.Cosmetic) c.value = -1;
+                        if (c.action is ActionKind.Cosmetic or ActionKind.Fracture) c.value = -1;
                         queue.Enqueue(c);
                     }
                     waiting = false;

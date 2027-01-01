@@ -130,6 +130,7 @@ namespace CedarRally
         float along;
         /// <summary>It has reached the hospital.</summary>
         public bool There { get; private set; }
+        static readonly Collider[] ahead = new Collider[64];
         AudioSource siren;
         Light lamp;
 
@@ -187,10 +188,35 @@ namespace CedarRally
                 if (left > leg) { left -= leg; continue; }
                 transform.position = Vector3.Lerp(way[i - 1], way[i], left / leg);
                 transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(way[i] - way[i - 1]), 1 - Mathf.Exp(-6 * Time.deltaTime));
+                Plough();
                 return;
             }
             There = true;
             siren.Stop();
+        }
+
+        // Rubble that rolled back onto the road after the way was found open, and wrecked cars: pushed out of the way instead of driven through
+        void Plough()
+        {
+            int n = Physics.OverlapBoxNonAlloc(transform.position + transform.forward * 2.2f + Vector3.up * 1.5f, new Vector3(1.35f, 1.25f, 3.2f), ahead,
+                transform.rotation, Player.World, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++)
+            {
+                var c = ahead[i];
+                if (c is MeshCollider || c.transform.IsChildOf(transform) || c.GetComponentInParent<Player>() || c.GetComponentInParent<RallyCar>()) continue;
+                var heap = c.GetComponentInParent<Blockage>();
+                if (c.TryGetComponent(out Piece piece))
+                {
+                    if (piece.IsBroken && !piece.IsLatched && (!heap || heap.Cleared)) Explosive.Crumble(piece);
+                    continue;
+                }
+                var body = c.attachedRigidbody;
+                if (!body && heap && heap.Cleared) body = c.gameObject.AddComponent<Rigidbody>();   // a flung piece that had come to rest
+                if (!body || body.isKinematic) continue;
+                float side = Vector3.Dot(c.bounds.center - transform.position, transform.right) < 0 ? -1 : 1;
+                body.WakeUp();
+                body.linearVelocity = transform.right * (side * 6) + transform.forward * 4 + Vector3.up * 2.5f;
+            }
         }
     }
 

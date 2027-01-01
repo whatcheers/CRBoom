@@ -38,6 +38,7 @@ namespace AlliantTower
 
         public static bool SafeInside = true;                                     // off: rockets from inside do what any other blast does
         public static float ClearReach = 3.5f;                                    // m from his own blast that loose rubble turns to dust, when he is inside or shut in
+        public static float ClearWithin = 12f;                                    // m from him: what he shoots farther off is not in his way, and breaks up like any other
         public static float ShutReach = 5f;                                       // m each way at chest height that is looked at to see whether he is shut in
         public static int ShutSides = 6;                                          // of 8 ways: this many blocked, one by rubble at least, is shut in
 
@@ -75,7 +76,8 @@ namespace AlliantTower
             var jumper = shooter && shooter.Aiming ? shooter : null;
             foreach (var player in CedarRally.PlayerRegistry.ConnectedPlayers)
             {
-                if (!player || CedarRally.Campaign.Immune && player.IsLocal) continue;
+                // The story keeps him from harm, but his own C5 and rockets still throw him while he has the controls
+                if (!player || CedarRally.Campaign.Immune && player.IsLocal && (player != By && player != jumper || CedarRally.Campaign.Watching)) continue;
                 if (player == jumper)
                 {
                     CedarRally.Match.Splash(player, By, center, radius, hurt, exposed.Contains(player), true);
@@ -131,9 +133,14 @@ namespace AlliantTower
         {
             // His own building keeps its columns and floors, and the walls he opens do not count towards a storey giving way
             StructureGraph home = SafeInside && from.HasValue ? Under(from.Value) : null;
-            bool clears = SafeInside && from.HasValue && (home || Shut(from.Value));
+            bool clears = SafeInside && from.HasValue && (from.Value - center).sqrMagnitude < ClearWithin * ClearWithin && (home || Shut(from.Value));
             StructureGraph.Spared = home;
             var struck = new HashSet<StructureGraph>();
+            var chunks = new List<(Piece piece, float falloff, Vector3 push)>();
+            var again = new List<(Piece piece, float falloff, Vector3 push)>();
+            // What the rocket ran into comes before everything else that lies against it
+            Piece struckPiece = way != Vector3.zero && Physics.Raycast(center - way * .5f, way, out var face, 1.5f, CedarRally.Player.World, QueryTriggerInteraction.Ignore)
+                && face.collider.TryGetComponent(out Piece ahead) ? ahead : null;
             var walls = new HashSet<BreakableWall>();                             // a wall takes the blast once, however many fragments it has
             foreach (var hit in Physics.OverlapSphere(center, radius))
             {
@@ -141,7 +148,7 @@ namespace AlliantTower
                 var graph = piece.Structure;
                 if (!graph && !piece.IsBroken || only && graph != only) continue;   // whole but no graph: still being split
                 if (clears && piece.IsBroken && !piece.IsLatched && !piece.SummitDebris
-                    && (center - hit.ClosestPoint(center)).sqrMagnitude <= ClearReach * ClearReach) { Crumble(piece); continue; }
+                    && (center - hit.ClosestPoint(center)).sqrMagnitude <= ClearReach * ClearReach) { PieceFracture.Pulverise(piece, center, pushSpeed, Vector3.zero, false); continue; }
                 if (home && graph == home && !piece.IsBroken && (piece.kind == PieceKind.Column || piece.kind == PieceKind.Slab)) continue;
                 if (graph && graph != home && graph.topples && !piece.IsBroken && struck.Add(graph)) graph.Struck(center, radius, way);
                 if (piece.Wall && !piece.IsBroken)
@@ -153,13 +160,42 @@ namespace AlliantTower
                 Vector3 push = DestructionSettings.Current.Launch(piece, center, pushSpeed, falloff);
                 // A rocket knocks the frame and the rubble out from under it, not farther in: it goes over towards where it was hit
                 if (way != Vector3.zero && (piece.IsBroken || piece.kind != PieceKind.Facade)) push -= way * Mathf.Max(0, Vector3.Dot(push, way));
-                if (piece.IsBroken) piece.Shove(push);
+                if (piece.IsBroken && !only && piece.IsChunk && !piece.IsLatched && falloff > BurstShare) again.Add((piece, piece == struckPiece ? 2 : falloff, push));
+                else if (piece.IsBroken && !only && falloff > ChunkShare && Chunk(piece)) chunks.Add((piece, piece == struckPiece ? 2 : falloff, push));
+                else if (piece.IsBroken) piece.Shove(push);
                 else piece.TakeDamage(damage * falloff, push);
+            }
+            // The nearest great lumps split into chunks, and the nearest chunks go to shards and grains. The rest are only pushed: a blast in a heap must not turn all of it to gravel at once
+            again.Sort((a, b) => b.falloff.CompareTo(a.falloff));
+            for (int i = 0; i < again.Count; i++)
+                if (i < BurstsPerBlast) PieceFracture.Pulverise(again[i].piece, center, pushSpeed, again[i].push, true);
+                else again[i].piece.Shove(again[i].push);
+            // With very much on the move already only the nearest one splits, and while whole blocks come down it goes straight to shards
+            int most = DebrisManager.Instance && DebrisManager.Instance.ActiveStructural > Crowd ? 1 : ChunksPerBlast;
+            for (int i = 0; i < chunks.Count; i++)
+            {
+                var (piece, _, push) = chunks[i];
+                if (i >= most) piece.Shove(push);
+                else if (DebrisManager.HeavyCollapse) PieceFracture.Pulverise(piece, center, pushSpeed, push, true);
+                else PieceFracture.Break(piece, center, radius, pushSpeed, way, i == 0);
             }
             // Finish shoving existing rubble before any attached fragments become loose.
             foreach (var wall in walls) wall.Hit(center, radius, damage, pushSpeed, true);
             StructureGraph.Spared = null;
             if (clears && DebrisManager.Instance) DebrisManager.Instance.ThawAround(new Bounds(center, Vector3.one * (2 * ClearReach)));   // what lay on it
+        }
+
+        const float ChunkSize = 2.6f, ChunkShare = .45f;                          // m; how near the middle of the blast, 0 to 1
+        const int ChunksPerBlast = 3, BurstsPerBlast = 4;
+        const float BurstShare = .6f;
+        const int Crowd = 850;                                                    // lumps and chunks with a body, out of 1000
+
+        // A floor, roof, column or whole wall that has come down in one lump
+        static bool Chunk(Piece p)
+        {
+            if (p.IsFragment || p.IsChunk || p.IsLatched || p.SummitDebris || p.GetComponentInParent<CedarRally.Blockage>()) return false;
+            var size = Vector3.Scale(p.Box.size, p.transform.lossyScale);
+            return Mathf.Max(size.x, Mathf.Max(size.y, size.z)) >= ChunkSize;
         }
 
         /// <summary>The building whose standing floor or roof is over his head, or null out in the open.</summary>

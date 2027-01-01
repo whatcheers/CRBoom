@@ -58,7 +58,7 @@ namespace AlliantTower
         }
 
         // One shared mesh particle system keeps small chips out of the rigidbody budget.
-        void Spray(Vector3 at, float momentum)
+        void Chips()
         {
             if (!chips)
             {
@@ -81,7 +81,11 @@ namespace AlliantTower
                 chipMaterial = new Material(Shader.Find("Alliant/VertexColor"));
                 renderer.sharedMaterial = chipMaterial;
             }
+        }
 
+        void Spray(Vector3 at, float momentum)
+        {
+            Chips();
             float scale = Mathf.Clamp01(momentum / 90000f);
             int count = 8 + Mathf.RoundToInt(16f * scale);
             for (int i = 0; i < count; i++)
@@ -100,6 +104,39 @@ namespace AlliantTower
                     startColor = Dust(.1f) * Random.Range(.4f, .95f)
                 }, 1);
             }
+        }
+
+        /// <summary>Concrete giving way: bits thrown along `way` and a short hard puff, small enough to see the chunks through it.</summary>
+        public void Masonry(Vector3 at, Vector3 way, float strength, Color of)
+        {
+            Chips();
+            int count = Mathf.RoundToInt(34 * strength);
+            for (int i = 0; i < count; i++)
+            {
+                Vector3 v = (way + Random.insideUnitSphere * .9f).normalized * (Random.Range(4f, 15f) * Mathf.Lerp(.6f, 1, strength));
+                v.y = Mathf.Abs(v.y) * .8f + Random.Range(1f, 4f);
+                chips.Emit(new ParticleSystem.EmitParams
+                {
+                    position = at + Random.insideUnitSphere * .5f,
+                    velocity = v,
+                    startSize3D = new Vector3(1f, .5f, .7f) * Random.Range(.05f, .22f),
+                    startLifetime = 2f * v.y / Mathf.Max(1f, -Physics.gravity.y) + .15f,
+                    rotation3D = Random.insideUnitSphere * 180f,
+                    angularVelocity3D = Random.onUnitSphere * 700f,
+                    startColor = Bit(of)
+                }, 1);
+            }
+            int puffs = Mathf.CeilToInt(7 * strength);
+            for (int i = 0; i < puffs; i++)
+                Emit(at + Random.insideUnitSphere * .4f, (way + Random.insideUnitSphere * .8f) * Random.Range(3f, 9f), Random.Range(.8f, 2.2f), Random.Range(.5f, 1.3f), Dust(.5f));
+        }
+
+        // Lighter and darker bits of the same stuff, on the pale side: broken faces are, and in the air they are mostly seen from below
+        static Color Bit(Color of)
+        {
+            float g = Random.Range(.8f, 1.3f);
+            var c = Color.Lerp(of, new Color(.8f, .77f, .72f), .35f);
+            return new Color(Mathf.Clamp01(c.r * g), Mathf.Clamp01(c.g * g), Mathf.Clamp01(c.b * g), .1f);
         }
 
         void OnDestroy()

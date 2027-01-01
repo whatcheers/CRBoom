@@ -81,7 +81,7 @@ namespace CedarRally
         void OnDestroy()
         {
             if (Active == this) Active = null;
-            if (temporary && archive != null) EraseArchive();
+            if (archive != null && EraseArchive()) archive.Remove();
             age++; Soil?.Dispose(); City?.Dispose(); foreach (var m in made) Destroy(m); foreach (var p in order) if (p.data) Destroy(p.data); foreach (var s in spare) Destroy(s.data); foreach (var m in new[] { clods, thrown, crumbs, sheet, cityLawns[0], cityLawns[1], cityLawns[2] }) if (m) Destroy(m);
         }
 
@@ -92,18 +92,15 @@ namespace CedarRally
             var origin = new Vector3(Corner.x, -Under, Corner.y);
             Soil = new DirtSim(origin, Squares, new Vector3Int(64, 20, 64), TestPaging ? (Soaking ? 96 : 32) : Pages, Cell, Room, 2.5f, 3, new[] { DirtSim.Soil.Dirt, DirtSim.Soil.Firm, DirtSim.Soil.Firm }) { near = 5, far = 6.5f };
             clods = new Material(Resources.Load<Shader>("Dirt/DirtClods")); thrown = new Material(clods.shader); thrown.EnableKeyword("FLYING"); crumbs = new Material(clods.shader); crumbs.EnableKeyword("CRUMBS"); sheet = new Material(Resources.Load<Shader>("Dirt/DirtGround")); block = new MaterialPropertyBlock();
+            var tired = new Vector4();
             for (int k = 0; k < 3; k++)
             {
                 var from = City.materials[k]; if (!from) continue; string end = k == 0 ? "" : (k + 1).ToString();
-                var sc = from.mainTextureScale; var off = from.mainTextureOffset; var u = City.MapU(k); var v = City.MapV(k);
-                sheet.SetTexture(k == 0 ? "_MainTex" : "_Tex" + end, from.mainTexture); sheet.SetColor("_Tint" + end, from.color);
-                sheet.SetVector("_MapU" + end, new Vector4(u.x * sc.x, u.y * sc.x, u.z * sc.x + off.x, 0));
-                sheet.SetVector("_MapV" + end, new Vector4(v.x * sc.y, v.y * sc.y, v.z * sc.y + off.y, 0));
-                var m = cityLawns[k] = new Material(Resources.Load<Shader>("Dirt/DirtCity")) { name = from.name, color = from.color, mainTexture = from.mainTexture }; m.mainTextureScale = sc; m.mainTextureOffset = off; m.SetFloat("_Glossiness", from.GetFloat("_Glossiness")); m.SetFloat("_Metallic", from.GetFloat("_Metallic"));
-                if (from.HasProperty("_BumpMap") && from.GetTexture("_BumpMap") is { } bump) { m.SetTexture("_BumpMap", bump); m.SetFloat("_BumpScale", from.HasProperty("_BumpScale") ? from.GetFloat("_BumpScale") : 1f); m.EnableKeyword("_NORMALMAP"); }
-                if (from.HasProperty("_MetallicGlossMap") && from.GetTexture("_MetallicGlossMap") is { } ms) { m.SetTexture("_MetallicGlossMap", ms); m.EnableKeyword("_METALLICGLOSSMAP"); }
-                if (from.HasProperty("_OcclusionMap") && from.GetTexture("_OcclusionMap") is { } ao) { m.SetTexture("_OcclusionMap", ao); m.SetFloat("_OcclusionStrength", from.HasProperty("_OcclusionStrength") ? from.GetFloat("_OcclusionStrength") : 1f); }
+                foreach (var map in new[] { "_LawnDry", "_LawnLush", "_LawnWorn" }) sheet.SetTexture(map, from.GetTexture(map));
+                sheet.SetColor("_Tint" + end, from.color); tired[k] = from.GetFloat("_Tired");
+                var m = cityLawns[k] = new Material(Resources.Load<Shader>("Dirt/DirtCity")) { name = from.name }; m.CopyPropertiesFromMaterial(from);
             }
+            sheet.SetVector("_Tireds", tired);
             foreach (var m in new[] { clods, thrown, crumbs, sheet, cityLawns[0], cityLawns[1], cityLawns[2] })
             {
                 if (!m) continue; m.SetBuffer("_Pages", Soil.Table); m.SetBuffer("_Squares", Soil.Squares); m.SetVector("_World", new Vector4(Squares.x, Squares.y)); m.SetFloat("_Cell", Cell); m.SetVector("_Origin", origin);
@@ -175,7 +172,7 @@ namespace CedarRally
             {
                 if (saved.Contains(s))
                 {
-                    var saved = archive.Read(ToFile(s));
+                    var saved = archive.Read(s);
                     counts = saved.counts; covers = saved.covers;
                 }
             }
@@ -271,25 +268,16 @@ namespace CedarRally
         readonly HashSet<int> saved = new(), retry = new();
         readonly Dictionary<Plot, Task> writes = new();
         readonly HashSet<Plot> pristine = new();
-        bool draining, temporary;
+        bool draining;
         float errorUntil, confirmUntil, nextRetry;
         int snapshots;
         public int Evictions { get; private set; }
 
         void InitArchive()
         {
-            temporary = Campaign.Active || SessionManager.Online || Array.IndexOf(Environment.GetCommandLineArgs(), "-dirtTest") >= 0;
-            string root = temporary ? Path.Combine(Application.temporaryCachePath, "soil-" + Guid.NewGuid().ToString("N"))
-                : Path.Combine(Application.persistentDataPath, "DowntownSoil-v1");
-            archive = new DirtArchive(root);
-            foreach (string path in Directory.EnumerateFiles(root, "soil-????????.dirt*"))
-                if (!path.EndsWith(".tmp") && int.TryParse(Path.GetFileName(path).Substring(5, 8),
-                    System.Globalization.NumberStyles.HexNumber, null, out int key)) saved.Add(FromFile(key));
+            // Only a place to put squares while this map is played: every fresh map starts with untouched ground
+            archive = new DirtArchive(Path.Combine(Application.temporaryCachePath, "soil-" + Guid.NewGuid().ToString("N")));
         }
-
-        // Downtown's squares keep the numbers they had when there was only downtown, so older earthworks still load
-        static int ToFile(int s) { int x = s % Squares.x - DownX, z = s / Squares.x - DownZ; return x >= 0 && z >= 0 && x < DownSide && z < DownSide ? x + z * DownSide : s + 0x100000; }
-        static int FromFile(int f) => f >= 0x100000 ? f - 0x100000 : f % DownSide + DownX + (f / DownSide + DownZ) * Squares.x;
 
         void Failed(int key, Exception e)
         {
@@ -300,7 +288,7 @@ namespace CedarRally
         void OnGUI()
         {
             if (Time.unscaledTime < errorUntil) GUI.Box(new Rect(20, 80, 460, 32), "Soil storage error. Check free space and the game log.");
-            else if (Time.unscaledTime < confirmUntil) GUI.Box(new Rect(20, 80, 460, 32), "Press Shift + Backspace again to erase all saved earthworks.");
+            else if (Time.unscaledTime < confirmUntil) GUI.Box(new Rect(20, 80, 460, 32), "Press Shift + Backspace again to make all the ground fresh.");
             else if (retry.Count > 0) GUI.Box(new Rect(20, 80, 320, 32), "Waiting for soil storage...");
         }
 
@@ -413,7 +401,7 @@ namespace CedarRally
                     return;
                 }
                 float road = p.road, laid = p.page.laid;
-                writes[p] = Task.Run(() => archive.Write(ToFile(key), counts, covers, laid, road));
+                writes[p] = Task.Run(() => archive.Write(key, counts, covers, laid, road));
             })) snapshots++;
         }
 
@@ -461,39 +449,9 @@ namespace CedarRally
             if (best != null) SavePlot(best);
         }
 
-        void OnApplicationQuit()
-        {
-            if (!Ready || temporary || SessionManager.Online || Campaign.Active) return;
-            Soil.machine = false;
-            for (int i = 0; Soil.Busy && i < 600; i++)
-            {
-                Soil.Advance(.05f);
-                while (Soil.Wanted.Count > 0) OpenNow(new List<int> { Soil.Wanted.Dequeue() });
-                Soil.ReadBack(); UnityEngine.Rendering.AsyncGPUReadback.WaitAllRequests();
-            }
-            Soil.SettleWindow();
-            for (int i = 0; i < order.Count + 4; i++)
-            {
-                Soil.ReadBack(); UnityEngine.Rendering.AsyncGPUReadback.WaitAllRequests();
-                if (i >= 2 && !Soil.Behind) break;
-            }
-            foreach (var task in writes.Values) try { task.Wait(); } catch (AggregateException) { }
-            draining = false; FinishWrites();
-            foreach (var p in order)
-            {
-                if (!Soil.CanArchive(p.page)) { Debug.LogWarning("Unsettled soil at quit"); continue; }
-                SavePlot(p);
-                if (snapshots >= 8) UnityEngine.Rendering.AsyncGPUReadback.WaitAllRequests();
-                if (writes.Count >= 8) { foreach (var task in writes.Values) try { task.Wait(); } catch (AggregateException) { } FinishWrites(); }
-            }
-            UnityEngine.Rendering.AsyncGPUReadback.WaitAllRequests();
-            foreach (var task in writes.Values) try { task.Wait(); } catch (AggregateException) { }
-            FinishWrites();
-        }
-
         /// <summary>Every explosion in the game comes past here. One C4 has radius 8 and push 14, and that is size 1.</summary>
         public static void Blast(Vector3 at, float radius, float push) { var me = Active; if (me && me.Ready && !(me.Frozen && me.Hidden)) { var c = System.Diagnostics.Stopwatch.StartNew(); me.Rock(at, radius, push); me.Dig(at, radius, push); me.WorstDig = Math.Max(me.WorstDig, c.Elapsed.TotalMilliseconds); } }
-        static Color SampleMasonryColor(Material[] mats)
+        internal static Color SampleMasonryColor(Material[] mats)
         {
             Material m = null;
             if (mats != null) foreach (var cand in mats) { if (!cand) continue; string ln = cand.name.ToLowerInvariant(); if (ln.Contains("glass") || ln.Contains("window")) continue; m = cand; break; }

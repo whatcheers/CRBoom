@@ -1,7 +1,7 @@
-// The ground as one surface, from the heights that the solver keeps. Lawn uses the city's own grass picture, laid the same way.
+// The ground as one surface, from the heights that the solver keeps. Lawn is the city's own grass, from Lawn.cginc.
 Shader "Dirt/Ground"
 {
-    Properties { _MainTex ("Grass", 2D) = "white" {} _Tex2 ("Ground", 2D) = "white" {} _Tex3 ("Scrub", 2D) = "white" {} }
+    Properties { _LawnDry ("Dry turf", 2D) = "white" {} _LawnLush ("Green turf", 2D) = "white" {} _LawnWorn ("Worn ground", 2D) = "white" {} }
     SubShader
     {
         Tags { "RenderType"="Opaque" }
@@ -9,9 +9,10 @@ Shader "Dirt/Ground"
         #pragma surface surf StandardSpecular vertex:vert addshadow fullforwardshadows
         #pragma target 5.0
         #include "UnityCG.cginc"
+        #include "Lawn.cginc"
         struct data { float4 vertex : POSITION; float3 normal : NORMAL; float4 texcoord : TEXCOORD0; float4 texcoord1 : TEXCOORD1; float4 texcoord2 : TEXCOORD2; uint id : SV_VertexID; };
         struct Input { float4 look; float3 more; float3 worldPos; float3 up; float4 rubble; };      // look: lawn, bare, hard, topsoil; more: loose, second and third kind of lawn; rubble: rgb linear, a=flag
-        sampler2D _MainTex, _Tex2, _Tex3; float4 _MapU, _MapV, _MapU2, _MapV2, _MapU3, _MapV3; fixed4 _Tint, _Tint2, _Tint3;
+        fixed4 _Tint, _Tint2, _Tint3; float4 _Tireds;
         float _Cell; float3 _Origin; float4 _Square;       // first column, height of the mesh
     #if defined(SHADER_API_D3D11) || defined(SHADER_API_VULKAN)
         #include "DirtPages.cginc"
@@ -67,9 +68,8 @@ Shader "Dirt/Ground"
             float lit = clamp(dot(coarse.yz * .55 + fine.yz * .4, _WorldSpaceLightPos0.xz), -.75, .9), pits = saturate(.55 + .5 * coarse.x + .35 * fine.x + saturate(far / 30) * .35);
             float3 firm = lerp(float3(.14, .087, .05), float3(.045, .031, .021), smoothstep(.3, .7, i.look.w + (n - .5) * .5));
             float3 loose = lerp(float3(.095, .06, .036), float3(.165, .104, .06), broad * .6 + n * .4);
-            float3 at = float3(i.worldPos.xz, 1), grass = tex2D(_MainTex, float2(dot(_MapU.xyz, at), dot(_MapV.xyz, at))).rgb * _Tint.rgb;
-            float3 second = tex2D(_Tex2, float2(dot(_MapU2.xyz, at), dot(_MapV2.xyz, at))).rgb * _Tint2.rgb, third = tex2D(_Tex3, float2(dot(_MapU3.xyz, at), dot(_MapV3.xyz, at))).rgb * _Tint3.rgb;
-            grass = lerp(lerp(grass, second, step(.5, i.more.y)), third, step(.5, i.more.z));
+            float isBase = step(.5, i.more.y), isScrub = step(.5, i.more.z); float3 shares;
+            float3 grass = Lawn(i.worldPos.xz, lerp(lerp(_Tireds.x, _Tireds.y, isBase), _Tireds.z, isScrub), shares) * lerp(lerp(_Tint.rgb, _Tint2.rgb, isBase), _Tint3.rgb, isScrub);
             float3 dirt = lerp(firm, loose, cover) * (.62 + .5 * n) * pits * (1 + .75 * lit);
             float3 mortar = float3(.24, .23, .22);
             float3 rubbleBase = lerp(i.rubble.rgb, mortar, smoothstep(.45, .8, n) * .45);

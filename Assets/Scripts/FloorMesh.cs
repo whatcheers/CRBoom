@@ -55,12 +55,7 @@ namespace AlliantTower
                 }
                 part++;
             }
-            var perMaterial = byMaterial.Values.Select(list =>
-            {
-                var m = new Mesh { indexFormat = IndexFormat.UInt32 };
-                m.CombineMeshes(list.ToArray(), true, true);
-                return m;
-            }).ToArray();
+            var perMaterial = byMaterial.Values.Select(Join).ToArray();
             mesh = new Mesh { name = name + " merged", indexFormat = IndexFormat.UInt32 };
             mesh.CombineMeshes(perMaterial.Select(m => new CombineInstance { mesh = m }).ToArray(), false, false);
             foreach (var m in perMaterial) Destroy(m);
@@ -73,6 +68,26 @@ namespace AlliantTower
             merged.AddComponent<MeshRenderer>().sharedMaterials = byMaterial.Keys.ToArray();
             if (assignFloor) foreach (var p in pieces) p.FloorMesh = this;
             building = assignFloor;
+        }
+
+        static readonly List<Vector3> facing = new(), some = new();
+
+        /// <summary>One mesh of parts with the same material. Unity's CombineMeshes ruins small normals (the rooms have 8 bit ones, see RoomMesh) and they drew black, so those are turned here.</summary>
+        static Mesh Join(List<CombineInstance> list)
+        {
+            var m = new Mesh { indexFormat = IndexFormat.UInt32 };
+            m.CombineMeshes(list.ToArray(), true, true);
+            if (!list.Exists(c => c.mesh.HasVertexAttribute(VertexAttribute.Normal) && c.mesh.GetVertexAttributeFormat(VertexAttribute.Normal) != VertexAttributeFormat.Float32)) return m;
+            facing.Clear();
+            foreach (var c in list)
+            {
+                c.mesh.GetNormals(some);
+                var turn = c.transform.inverse.transpose;
+                foreach (var n in some) facing.Add(turn.MultiplyVector(n).normalized);
+            }
+            if (facing.Count == m.vertexCount) m.SetNormals(facing);
+            else Debug.LogWarning($"Merged floor: {facing.Count} normals for {m.vertexCount} corners");
+            return m;
         }
 
         public void Show()
@@ -153,12 +168,7 @@ namespace AlliantTower
                     }
                 }
                 if (byMaterial.Count == 0) continue;
-                var perMaterial = byMaterial.Values.Select(list =>
-                {
-                    var m = new Mesh { indexFormat = IndexFormat.UInt32 };
-                    m.CombineMeshes(list.ToArray(), true, true);
-                    return m;
-                }).ToArray();
+                var perMaterial = byMaterial.Values.Select(Join).ToArray();
                 var all = new Mesh { name = name + " merged again", indexFormat = IndexFormat.UInt32 };
                 all.CombineMeshes(perMaterial.Select(m => new CombineInstance { mesh = m }).ToArray(), false, false);
                 foreach (var m in perMaterial) Destroy(m);

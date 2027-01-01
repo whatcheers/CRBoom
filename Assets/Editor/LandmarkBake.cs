@@ -21,6 +21,7 @@ namespace AlliantTower.EditorTools
                         building.BakeLandmark();
                         count++;
                     }
+                    else if (building.name == ParkingRamp3.Target) ParkingRamp3.Bake(building);
             Debug.Log($"Baked {count} destructible landmarks in {scene.name}");
         }
     }

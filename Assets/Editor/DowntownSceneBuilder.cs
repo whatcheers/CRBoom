@@ -107,6 +107,7 @@ namespace AlliantTower.EditorTools
             I380Builder.Build(scene);                                             // interstate dressing, see I380Builder.cs
             UnionPacificBridge.Add(scene);
             Dec25Models.Install(scene);
+            ParkingRamp3.Install(Object.FindObjectsByType<BreakableBuilding>(FindObjectsInactive.Include).Single(b => b.name == ParkingRamp3.Target));
             EditorSceneManager.SaveScene(scene, ScenePath);
             var others = EditorBuildSettings.scenes.Where(s => s.path != ScenePath && s.path != DemoScene);
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true), new EditorBuildSettingsScene(DemoScene, true) }.Concat(others).ToArray();

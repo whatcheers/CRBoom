@@ -24,6 +24,7 @@ namespace AlliantTower.EditorTools
                 if (!Resources.Load<GameObject>("Weapons/Charge"))
                     throw new UnityEditor.Build.BuildFailedException("Missing Weapons/Charge after C4 setup");
             }
+            GroundLook.Apply();
             ReducedSceneBuilder.Generate();
             bool ok = RealWindows.Build(exe, sourceScene: ReducedSceneBuilder.ScenePath);
             if (Application.isBatchMode) EditorApplication.Exit(ok ? 0 : 1);
