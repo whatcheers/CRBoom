@@ -67,6 +67,7 @@ uint _SleepDelay;
 uint _RunLength;              // for the running sums
 int _ColliderCount;
 // per soil: density, friction slope, tension, brittleness | healing, viscosity, friction on the hard floor, 0
+uint _BelowRoots;
 float4 _SoilA[4], _SoilB[4];
 
 struct Collider { float3 centre; float radius; float4 rotation; float3 velocity; float friction; float3 spin; uint shape; float3 extent; float belt; };
@@ -85,7 +86,7 @@ RWStructuredBuffer<float> _Floor;         // what grains rest on, per column, in
 RWStructuredBuffer<uint> _Live;           // grains in use
 // Soil that is not made of grains right now is only counted: grains of loose dirt, subsoil and topsoil per column.
 StructuredBuffer<float> _Bed;             // hard ground in cells
-RWStructuredBuffer<uint> _Counts, _Weights; // counts: 12 bits loose, 12 subsoil, 8 topsoil. Weights only exist in the window: 3 kinds and the highest grain * 64
+RWStructuredBuffer<uint> _Counts, _Weights; // counts: 12 bits loose, 13 subsoil, 7 topsoil. Weights only exist in the window: 3 kinds and the highest grain * 64
 RWStructuredBuffer<float> _Tops;          // height of the soil in cells, for drawing and for tracks
 RWStructuredBuffer<uint> _Cover;          // bit 0: made of grains, bit 1: turf, bit 2: loose dirt on top, bit 5: masonry rubble, bit 6: hard, bit 7: lawn that cannot be dug, bits 8-15: loose depth, bits 16-23: R4/G4, bits 24-25: which lawn, bits 26-29: B4
 #define RUBBLE_FLAG 32u
@@ -94,6 +95,7 @@ RWStructuredBuffer<uint> _Change;         // per 4x4 columns: 1 becomes grains, 
 float4 _Focus;                            // xz in cells, near, far
 float _Edge;                              // cells: past this it must be ground, moving or not
 #define GONE 3u
+#define ROOTED 7u // index 3 in _SoilA/B, distinct from the removed-grain sentinel
 RWStructuredBuffer<Collider> _Colliders;
 RWStructuredBuffer<int> _Reactions;       // 6 per collider
 RWStructuredBuffer<uint> _Stats;
@@ -122,9 +124,9 @@ int2 WhereIs(uint col) { uint s = _Squares[col / PAGE]; return int2(s & 0xffff, 
 uint BlockColumn(uint col) { return (col >> 14) * 1024 + ((col >> 2) & 31) + 32 * ((col >> 9) & 31); }
 int2 Corner() { return _Base.xz * 4; }
 float FloorOf(int2 c) { return _Floor[At(clamp(c, 0, GridSize().xz - 1) + Corner())]; }
-uint All(uint n) { return (n & 4095) + ((n >> 12) & 4095) + (n >> 24); }
-uint3 Kinds(uint n) { return uint3(n & 4095, (n >> 12) & 4095, n >> 24); }
-uint Packed(uint3 n) { uint sod = min(n.z, 255u); return min(n.x, 4095u) | (min(n.y + n.z - sod, 4095u) << 12) | (sod << 24); }
+uint All(uint n) { return (n & 4095) + ((n >> 12) & 8191) + (n >> 25); }
+uint3 Kinds(uint n) { return uint3(n & 4095, (n >> 12) & 8191, n >> 25); }
+uint Packed(uint3 n) { uint sod = min(n.z, 127u); return min(n.x, 4095u) | (min(n.y + n.z - sod, 8191u) << 12) | (sod << 25); }
 
 // Between columns, but a step up counts as a wall and not as a slope
 float FloorAt(float3 p)
@@ -398,8 +400,11 @@ void Deform(inout Grain g, float4 soil, float healing)
     loose -= .01 * max(loose - gap, 0);
     float trace = diag.x + diag.y + diag.z, volume = trace + loose;
     if (crowding > .2 && crowding < .5) volume -= .01 * max(crowding - .2 + volume, 0);
-    float limit = g.bond * soil.z, stretch = min(limit, .04);
-    loose = clamp(volume - stretch, 0, .7); g.bond *= exp(-soil.w * loose); volume = min(volume, stretch);
+    // Keep residual root cohesion after separation until shear tears the mat.
+    bool mat = g.extra >= 2 && g.extra < 18;
+    float limit = mat ? .22 * g.bond * _SoilA[3].z : g.bond * soil.z;
+    float stretch = min(limit, .04);
+    loose = clamp(volume - stretch, 0, .7); if (g.extra < 2) g.bond *= exp(-soil.w * loose); volume = min(volume, stretch);
     float3 dev = diag - trace / 3; float size = sqrt(dot(dev, dev) + 2 * dot(shear, shear));
     float3 before = d - (d.x + d.y + d.z) / 3; float released = sqrt(dot(before, before) + 2 * dot(s, s)) - size;
     if (released > 0) { float keep = max(1 - 4 * released / max(size, 1e-9), 0); dev *= keep; shear *= keep; size *= keep; }   // bent soil does not swing back
@@ -408,9 +413,40 @@ void Deform(inout Grain g, float4 soil, float healing)
     float churn = sqrt(dot(flat, flat) + 2 * dot(slip, slip)) / _Step;
     float grips = g.kind == 0 ? lerp(1, .45, smoothstep(.6, 5, churn)) : 1;
     float allowed = max(soil.y * grips * (limit - volume) * (1 - smoothstep(0, .3, loose)), 0);
-    if (size > allowed) { dev *= allowed / size; shear *= allowed / size; g.bond *= exp(-soil.w * (size - allowed)); }
+    if (size > allowed) { dev *= allowed / size; shear *= allowed / size; if (g.extra < 2) g.bond *= exp(-soil.w * (size - allowed)); }
     if (volume < 0) g.bond += (1 - g.bond) * healing;
-    if (g.kind != 0 && g.bond < .35) g.kind = 0;                          // broken ground is loose dirt from now on
+    // A torn mat rides on a real loose sample, with no added mass. extra stores
+    // its angle and the bond field packs remaining strength and a stable seed.
+    if (g.kind == 0 && g.extra >= 2 && g.extra < 18)
+    {
+        uint packed = (uint)round(g.bond * 65535);
+        uint strength = packed >> 8;
+        // The cut direction selects one of sixteen roll planes, independent of camera heading.
+        float angle = (packed & 15u) * .19634954;
+        float spin = sin(angle) * wxy - cos(angle) * wyz;
+        float phase = g.extra - (g.extra >= 10 ? 10 : 2);
+        phase = frac((phase + spin) / 6.283185 + 1) * 6.283185;
+        // Compression and shear tear the mat. No aging while at rest.
+        uint wear = (uint)min(8, floor(max(0, churn - 3) * _Step * 17 + max(0,-trace-.06) * 2));
+        strength -= min(strength, wear);
+        g.bond = ((strength << 8) | (packed & 255u)) / 65535.0;
+        g.extra = strength == 0 ? (packed & 255u)/256.0 : (strength < 95 ? 10 : 2) + phase;
+        if (strength == 0) g.bond = 0;
+    }
+    if (g.kind != 0 && g.bond < .35)
+    {
+        // Three rooted samples per 10 cm column. Select roughly 30 mats per m².
+        if (g.kind == ROOTED && g.extra < .105)
+        {
+            float axis = atan2(wxy, -wyz + 1e-8);
+            uint plane = (uint)round((axis + 3.14159265) * 5.09295818) & 15u;
+            g.bond = (65280u | ((uint)(g.extra * 2400) & 240u) | plane) / 65535.0;
+            g.extra = 2 + g.extra * 4;
+        }
+        else if (g.kind == 1 && g.extra >= 1)
+            g.extra += 19;
+        g.kind = 0;
+    }
     g.looseness = loose; g.strain = dev + volume / 3; g.shear = shear;
 }
 [numthreads(64, 1, 1)] void GridToGrains(uint3 group : SV_GroupID, uint local : SV_GroupIndex)
@@ -438,6 +474,7 @@ void Deform(inout Grain g, float4 soil, float healing)
     float keep = 1 - min(.4 * firm * min(length(change), length(change - _Gravity)) / max(length(v), 1e-9), 1);
     g.velocity *= keep; g.ax *= keep; g.ay *= keep; g.az *= keep;
 
+    // Gravel rebounds slightly off the hard base.
     float3 p = at + g.velocity;
     // Apply clod drag before projecting contacts so drag cannot pull a grain back inside the blade.
     if (g.density < .45 && p.y < FloorAt(p) + .7)
@@ -456,7 +493,7 @@ void Deform(inout Grain g, float4 soil, float healing)
     }
     if (At((int2)floor(p.xz) + Corner()) < PAGE || FloorOf((int2)floor(p.xz)) > p.y + .8) { p.xz = at.xz; g.velocity.xz = 0; } // a kerb is a wall
     float ground = FloorAt(p);
-    if (p.y < ground) { p.y = ground; g.velocity.y = max(g.velocity.y, 0); }
+    if (p.y < ground) { p.y = ground; g.velocity.y = g.extra >= 20 ? abs(g.velocity.y) * .22 : max(g.velocity.y, 0); }
     g.position = clamp(p, float3(0, low, 0) + .001, float3(0, low, 0) + (float3)size - .001);
     Store(i, g);
 }
@@ -522,13 +559,23 @@ uint WeightAt(int2 c) { uint2 w = (uint2)_Window.xz * 4, l = (uint2)c % w; retur
 {
     if (id.x >= _Live[0]) return;
     uint4 g = _Grains[id.x]; uint kind = g.w & 0xffff; if (kind == GONE) return;
-    uint k = WeightAt(CellAt(asfloat(g.xyz)).xz + Corner()); InterlockedAdd(_Weights[k + kind], 1); InterlockedMax(_Weights[k + 3], (uint)(max(asfloat(g.y), 0) * 64));
+    uint k = WeightAt(CellAt(asfloat(g.xyz)).xz + Corner());
+    // Rooted soil counts as topsoil. Slot 3 holds the maximum height.
+    InterlockedAdd(_Weights[k + min(kind, 2u)], 1);
+    InterlockedMax(_Weights[k + 3], (uint)(max(asfloat(g.y), 0) * 64));
 }
 uint4 WeightsOf(int2 c) { if (!InWindow((c >> 2) - _Base.xz)) return 0; uint k = WeightAt(c); return uint4(_Weights[k], _Weights[k + 1], _Weights[k + 2], _Weights[k + 3]); }
 // By counting, but squeezed dirt is not higher than its highest grain
 float HeightFrom(uint4 w, float ground) { uint n = w.x + w.y + w.z; return n == 0 ? ground : max(min(ground + n / PER_CELL, w.w / 64.0 + .25), ground); }
 // How far down a column has to be grains
-float Wanted(uint col, uint4 w) { return max(_Bed[col], min(_Level, HeightFrom(w, _Floor[col]) - 5)); }
+// Only a working thickness becomes particles. High banks remain packed
+// when the blade descends beside them. Keep a one-cell guard around the grid.
+float Wanted(uint col, uint4 w)
+{
+    float surface = HeightFrom(w, _Floor[col]);
+    float work = max(surface - 30, min(_Level, surface - 5));
+    return max(_Bed[col], max(Lowest() + 1.0, work));
+}
 // Squares that dirt is about to reach are opened by the game: 0 counts them, then a ring of numbers
 RWStructuredBuffer<uint> _Asked, _Wants;
 void Ask(int2 c, uint n)
@@ -550,13 +597,15 @@ void Ask(int2 c, uint n)
         sum += w * HeightFrom(WeightsOf(o), _Floor[k]); weight += w;
     }
     float own = HeightFrom(w4, _Floor[col]), smooth = sum / weight; bool dirt = grains ? a > 0 : a + have.x > 0;
-    _Tops[col] = dirt ? smooth : grains ? lerp(own, smooth, .8) : own;
+    _Tops[col] = max(bed, dirt ? smooth : grains ? lerp(own, smooth, .8) : own);
     if (!grains) loose += have.x;
-    if (loose > (grains ? 4 : 6) || sod < 7) cover = 0;                 // buried or scraped off; a sprinkling leaves the lawn alone
-    if (own <= bed + .01) cover = (kept & 128) ? 2 : 8;                // bare road, or lawn that stays
-    _Cover[col] = cover | kept | (loose > 0 ? (was & RUBBLE_MASK) : 0u) | (sod > 0 ? 16 : 0) | (grains ? 1 : 0) | (loose > 0 ? 4 : 0) | (min((uint)loose, 255) << 8);
+    if (loose > (grains ? 4 : 6) || sod <= _BelowRoots) cover = 0;                 // buried or scraped off; a sprinkling leaves the lawn alone
+    if ((kept & 64) && own <= bed + .01) cover = (kept & 128) ? 2 : 8; // bare road, or lawn that stays
+    // Bit 30 distinguishes the hard rock floor from asphalt and uncut clay.
+    bool rock = (kept & 64u) == 0 && have.y + w4.y + sod == 0;
+    _Cover[col] = (rock ? 0x40000000u : 0u) | cover | kept | (loose > 0 ? (was & RUBBLE_MASK) : 0u) | (sod > 0 ? 16 : 0) | (grains ? 1 : 0) | (loose > 0 ? 4 : 0) | (min((uint)loose, 255) << 8);
     // A heap or a hole near the edge of its square needs the next one
-    if (loose >= 6 || (kept & 64) == 0 && sod < 7)
+    if (loose >= 6 || (kept & 64) == 0 && sod <= _BelowRoots && (grains || (was & 2u) != 0))
     {
         int2 l = c & 127; if (l.x < 10) Ask(c - int2(10, 0), 1); if (l.x > 117) Ask(c + int2(10, 0), 1); if (l.y < 10) Ask(c - int2(0, 10), 1); if (l.y > 117) Ask(c + int2(0, 10), 1);
     }
@@ -569,6 +618,23 @@ void Ask(int2 c, uint n)
     [loop] for (int y = 0; y < _Window.y; y++) if (_Timers[BlockIndex(int3(b.x, _Base.y + y, b.y))] > 0) restless = true;
     // One flag for all 16 columns: whether the last change made them grains
     bool grains = (_Change[at] & 4) != 0;
+    // Don't instantiate grains outside the moving vertical grid. Their Y
+    // coordinates would otherwise be clamped to the ceiling or the bottom.
+    if (away < _Focus.w || grains)
+    {
+        float low = Lowest()+1, high = Lowest()+GridSize().y-1;
+        [loop] for (uint t=0; t<16; t++)
+        {
+            int2 d = int2(t & 3, t >> 2);
+            uint index = first + d.x + d.y * 128;
+            float h = HeightFrom(WeightsOf(c+d), _Floor[index]);
+            if (h < low || h > high || (grains && _Floor[index] < low))
+            {
+                _Change[at] = grains ? 2u : 0u;
+                return;
+            }
+        }
+    }
     if (!grains && away < _Focus.z) change = 1;
     // The machine digs down: more of what lies underneath becomes grains
     if (grains && away < _Focus.w) [loop] for (uint j = 0; j < 16; j++) { uint2 l = uint2(j % 4, j / 4); uint q = first + l.x + 128 * l.y; if (_Counts[q] > 0 && _Floor[q] - Wanted(q, WeightsOf(c + (int2)l)) > 2) change = 3; }
@@ -668,11 +734,14 @@ bool ReserveLive(uint n, out uint slot)
     for (uint j = 0; j < n; j++)
     {
         uint layer = keep + j, seed = (world.x + world.y * 16411) * 131 + layer * 7919; Grain g = (Grain)0;
-        g.kind = layer < have.y ? 1 : layer < have.y + have.z ? 2 : 0; g.bond = 1; g.density = 1; g.extra = Random(seed);
+        // Only intact, unburied original turf gets roots. Never regrow sod on a scraped cut.
+        bool turf = (_Cover[col] & 2u) != 0 && layer >= have.y + _BelowRoots;
+        g.kind = layer < have.y ? 1 : layer < have.y + have.z ? (turf ? ROOTED : 2u) : 0; g.bond = 1; g.density = 1; g.extra = Random(seed);
+        if (g.kind == 1 && layer < 6 && g.extra > .72) g.extra += 1;
         float up = (j + .5) / PER_CELL;
         g.position = float3(c.x, base + up, c.y) + float3(spots[layer & 3].x, 0, spots[layer & 3].y) + (float3(Random(seed + 1), Random(seed + 2), Random(seed + 3)) - .5) * .2;
         // Carries the weight above it from the start, so nothing sinks
-        float slope = .9 * _SoilA[g.kind].y, r = max((.8165 - slope) / (.8165 + 2 * slope), 0), e = -_Gravity.y * (n / PER_CELL + over - up) * 3 / (_Stiffness * (3 + 2 * r));
+        float slope = .9 * _SoilA[g.kind & 3u].y, r = max((.8165 - slope) / (.8165 + 2 * slope), 0), e = -_Gravity.y * (n / PER_CELL + over - up) * 3 / (_Stiffness * (3 + 2 * r));
         g.strain = float3(-r, -1, -r) * e; Store(slot + j, g);
     }
     uint low = min(keep, have.y), sod = min(keep - low, have.z); _Counts[col] = Packed(uint3(keep - low - sod, low, sod));
@@ -849,7 +918,7 @@ StructuredBuffer<float> _Surface;
     {
         int2 b = (int2)floor(e.f.position.xz / 4) - _Base.xz;
         e.column = col;
-        if (InWindow(b) && (_TerrainState[BlockColumn(col)] & 4)) e.column |= 0x80000000u;
+        if (InWindow(b) && e.f.position.y > Lowest() + 1 && e.f.position.y < Lowest() + GridSize().y - 1 && (_TerrainState[BlockColumn(col)] & 4)) e.column |= 0x80000000u;
     }
     _Events[id.x] = e;
 }
@@ -918,7 +987,7 @@ int _Turn;
         uint n = min((uint)ceil(crack), 4u), sod = min(n, have.z), deep = min(n - sod, have.y); uint old = _Counts[col];
         [allow_uav_condition] while ((old & 4095u) + sod + deep <= 4095u)
         {
-            uint was; InterlockedCompareExchange(_Counts[col], old, old + sod + deep - (deep << 12) - (sod << 24), was);
+            uint was; InterlockedCompareExchange(_Counts[col], old, old + sod + deep - (deep << 12) - (sod << 25), was);
             if (was == old) break;
             old = was;
         } _Cover[col] &= ~2u; return;

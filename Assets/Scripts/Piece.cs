@@ -246,6 +246,13 @@ namespace AlliantTower
 
         public bool Resting { get; internal set; }
 
+        // What holds it while it rests, kept by DebrisManager
+        internal Collider[] Props;
+        internal Vector3[] PropsAt;                                               // middle of a box; where it lies on anything else
+        internal bool Wedged;                                                     // held from the sides or from within a heap, not from straight below
+        internal float NextRestCheck;
+        internal int RestTries;
+
         internal void ReleaseBody()
         {
             if (!Resting || !Body) return;
@@ -280,6 +287,24 @@ namespace AlliantTower
         }
 
         internal void ReplicaChunk() => IsBroken = true;
+
+        /// <summary>A chunk of a lump that lay still: it lies still too, without a body.</summary>
+        internal void LieDown()
+        {
+            IsBroken = true;
+            DebrisManager.Instance.Laid(this);
+        }
+
+        /// <summary>Its chunks lie in its place. What rested on it finds them by itself.</summary>
+        internal void Replaced()
+        {
+            if (Resting && DebrisManager.Instance) DebrisManager.Instance.Unbatch(this);
+            Box.enabled = false;
+            if (Body) Destroy(Body);
+            Body = null;
+            CedarRally.StructuralReplication.Gone(this);
+            CedarRally.PlayerRagdoll.OnColliderReplaced(Box);
+        }
 
         internal void LetGo(Vector3 velocity, Vector3 spin)
         {
@@ -403,6 +428,7 @@ namespace AlliantTower
                 car.DebrisStrike(damage);
 
             if (Wall && !IsFragment && !Wall.Shattered && DebrisManager.Instance && DebrisManager.Instance.TakeShatter(this)) ShatterOnLanding();
+            else PieceFracture.Landed(this, at);
         }
 
         void ShatterOnLanding()

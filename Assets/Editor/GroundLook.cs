@@ -14,11 +14,11 @@ namespace AlliantTower.EditorTools
         void OnPreprocessTexture()
         {
             if (!assetPath.StartsWith(Folder)) return;
-            var t = (TextureImporter)assetImporter; string n = Path.GetFileNameWithoutExtension(assetPath); bool map = n.StartsWith("Street") || n.StartsWith("Lot");
+            var t = (TextureImporter)assetImporter; string n = Path.GetFileNameWithoutExtension(assetPath); bool map = n.StartsWith("Street") || n.StartsWith("Lot") || n == "SportIndex";
             t.maxTextureSize = 8192; t.npotScale = TextureImporterNPOTScale.None; t.anisoLevel = 8; t.alphaIsTransparency = false;
-            t.mipmapEnabled = !map; t.wrapMode = map ? TextureWrapMode.Clamp : TextureWrapMode.Repeat; t.sRGBTexture = !map && n != "RoadMarks";
+            t.mipmapEnabled = !map; t.wrapMode = map ? TextureWrapMode.Clamp : TextureWrapMode.Repeat; t.sRGBTexture = !map && n != "RoadMarks"; if (n == "SportGround") t.wrapMode = TextureWrapMode.Clamp;
             if (n.EndsWith("_Normal")) t.textureType = TextureImporterType.NormalMap; else t.textureCompression = TextureImporterCompression.CompressedHQ;
-            if (n == "LotDirection") { t.textureType = TextureImporterType.SingleChannel; t.textureCompression = TextureImporterCompression.Uncompressed; var c = new TextureImporterSettings(); t.ReadTextureSettings(c); c.singleChannelComponent = TextureImporterSingleChannelComponent.Red; t.SetTextureSettings(c); }
+            if (n is "LotDirection" or "SportIndex") { t.textureType = TextureImporterType.SingleChannel; t.textureCompression = TextureImporterCompression.Uncompressed; var c = new TextureImporterSettings(); t.ReadTextureSettings(c); c.singleChannelComponent = TextureImporterSingleChannelComponent.Red; t.SetTextureSettings(c); }
         }
 
         [System.Serializable] class Streets { public float[] map, headings; }
@@ -33,7 +33,7 @@ namespace AlliantTower.EditorTools
                 if (!m || !s || ShaderUtil.ShaderHasError(s)) throw new System.InvalidOperationException($"Ground_{n} or {shader} is missing or broken.");
                 m.shader = s; m.shaderKeywords = new string[0]; m.mainTextureScale = Vector2.one; EditorUtility.SetDirty(m); return m;
             }
-            foreach (var n in new[] { "CityRoad", "CityLot", "CityWalk", "CityLawn" }) if (AssetDatabase.LoadAssetAtPath<Shader>($"Assets/Shaders/{n}.shader") is { } s) foreach (var e in ShaderUtil.GetShaderMessages(s)) Debug.Log($"GROUND {n} line {e.line}: {e.severity} {e.message}");
+            foreach (var n in new[] { "CityRoad", "CityLot", "CityWalk", "CityLawn", "CityPlaza" }) if (AssetDatabase.LoadAssetAtPath<Shader>($"Assets/Shaders/{n}.shader") is { } s) foreach (var e in ShaderUtil.GetShaderMessages(s)) Debug.Log($"GROUND {n} line {e.line}: {e.severity} {e.message}");
             var city = JsonUtility.FromJson<Streets>(File.ReadAllText(Folder + "streets.json")); var h = city.headings;
             foreach (var (name, shader) in new[] { ("Roads", "CityRoad"), ("Parking_lots", "CityLot"), ("Sidewalks", "CityWalk") })
             {
@@ -47,6 +47,10 @@ namespace AlliantTower.EditorTools
                 r.SetTexture("_Lots", T("LotCondition")); r.SetTexture("_LotWays", T("LotDirection"));
                 r.SetTexture("_Gravel", AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Textures/Ground/Ground_Gravel_Dirty.png")); r.SetTexture("_GravelBump", AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Textures/Ground/Ground_Gravel_Dirty_Normal.png"));
             }
+            // Plazas keep their brick. Ballfields, tracks and courts are plazas in the model too: those get what the aerial shows (make_field_map.py)
+            var z = M("Plazas", "CityPlaza"); z.color = Color.white; z.mainTextureScale = Vector2.one * 2.5f; z.SetVector("_Map", new Vector4(city.map[0], city.map[1], city.map[2], city.map[3]));
+            z.SetTexture("_Index", T("SportIndex")); z.SetTexture("_Ground", T("SportGround")); z.SetTexture("_Grit", T("RoadAsphalt"));
+            z.SetTexture("_LawnDry", T("LawnDry")); z.SetTexture("_LawnLush", T("LawnLush")); z.SetTexture("_LawnWorn", T("LawnWorn")); z.SetTexture("_LawnBump", T("LawnDry_Normal"));
             foreach (var (name, tired) in new[] { ("Grass", .25f), ("Ground_base", .45f), ("Scrub", .7f) })
             {
                 var m = M(name, "CityLawn"); m.color = Color.white; m.SetFloat("_Tired", tired); m.SetFloat("_Glossiness", .05f); m.SetFloat("_Metallic", 0);
@@ -62,6 +66,8 @@ namespace AlliantTower.EditorTools
             ("5th Ave SE score 7", 1382, 632, 92, 1.8f), ("1st St SE score 86", 26, -120, 142, 1.8f), ("5th Ave SE from above", 1382, 632, 92, 45), ("lawn downtown", 0, 0, 40, 1.8f), ("lawn SE", 1500, 560, 40, 1.8f),
             ("lot, worn asphalt", 368, -561, 52, 3), ("lot, concrete", -320, 450, 64, 3), ("lot, gravel", 680, -397, 52, 3), ("lot, fresh", 554, 729, 52, 3), ("lot from above", 368, -561, 52, 45),
             ("walk downtown", 150, 0, 142, 1.8f), ("walk NW", -700, 200, 180, 1.8f), ("walk SE", 1382, 645, 92, 1.8f),
+            ("field Clark Field", 931, 1480, 0, 1.8f), ("field Clark Field from above", 931, 1470, 0, 75), ("field Kingston from above", -1831, -1140, 0, 75), ("field Veterans from above", -1512, -1060, 0, 75), ("field Mount Mercy from above", 1326, 2140, 0, 75),
+            ("field tennis", 878, 1380, 30, 6), ("field ballpark", 678, -1910, 0, 6), ("field school court", 1843, 990, 0, 6), ("field brick plaza stays", 180, -373, 40, 3),
         };
 
         /// <summary>Batch: the same views with the materials as they are and, unless told -onlyAfter, before that as they were.</summary>
@@ -69,8 +75,8 @@ namespace AlliantTower.EditorTools
         {
             string to = Path.GetFullPath("../../.work/harness/ground"); Directory.CreateDirectory(to);
             EditorSceneManager.OpenScene(ReducedSceneBuilder.ScenePath); Physics.SyncTransforms(); RenderSettings.fog = false;
-            if (!System.Environment.GetCommandLineArgs().Contains("-onlyAfter")) Shoot(to + "/before-", 8);      // the first eight were taken before the roads changed
-            Apply(); Shoot(to + "/after-"); EditorApplication.Exit(0);
+            if (!System.Environment.GetCommandLineArgs().Any(a => a is "-onlyAfter" or "-onlyFields")) Shoot(to + "/before-", 8);      // the first eight were taken before the roads changed
+            Apply(); Shoot(to + "/after-", System.Environment.GetCommandLineArgs().Contains("-onlyFields") ? System.Array.FindIndex(Views, v => v.name.StartsWith("field")) : 0); EditorApplication.Exit(0);
         }
 
         static void Shoot(string to, int first = 0)

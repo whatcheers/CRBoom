@@ -16,6 +16,7 @@ namespace AlliantTower
         {
             public readonly List<Corner> v = new List<Corner>();
             public readonly List<(int material, bool skin)> t = new List<(int, bool)>();
+            public bool open;                                                     // only rooms: nothing in it is solid
 
             public void Add(in Corner a, in Corner b, in Corner c, (int, bool) kind) { v.Add(a); v.Add(b); v.Add(c); t.Add(kind); }
 
@@ -25,7 +26,7 @@ namespace AlliantTower
                 bool any = false;
                 for (int i = 0; i < v.Count; i++)
                 {
-                    if (!t[i / 3].skin) continue;
+                    if (!open && !t[i / 3].skin) continue;
                     if (!any) { box = new Bounds(v[i].p, Vector3.zero); any = true; }
                     else box.Encapsulate(v[i].p);
                 }
@@ -233,7 +234,7 @@ namespace AlliantTower
             // Across the longest side, but askew, so that it does not come apart like a chocolate bar
             var axis = new Vector3(s.x == longest ? 1 : R() * .55f * Mathf.Sqrt(s.x / longest), s.y == longest ? 1 : R() * .55f * Mathf.Sqrt(s.y / longest), s.z == longest ? 1 : R() * .55f * Mathf.Sqrt(s.z / longest)).normalized;
             var through = box.center + Vector3.Scale(box.extents, new Vector3(R(), R(), R())) * .25f;
-            Bag below = new Bag(), above = new Bag();
+            Bag below = new Bag { open = bag.open }, above = new Bag { open = bag.open };
             Cut(bag, axis, Vector3.Dot(axis, through), bare, dice, below, above);
             Split(below, n * 2, depth - 1, hit, small, large, bare, dice, parts);
             Split(above, n * 2 + 1, depth - 1, hit, small, large, bare, dice, parts);
@@ -298,10 +299,10 @@ namespace AlliantTower
             Vector3 hit = p.Box.ClosestPoint(w.center);
             int seed = Random.Range(1, int.MaxValue);
             var local = p.transform.InverseTransformPoint(hit);
-            var chunks = Chunks(p, local, seed, out var crater, out var materials);
+            var chunks = Chunks(p, local, seed, false, true, out var crater, out var materials);
             if (chunks == null) { Pulverise(p, w.center, w.speed, Vector3.up * 2, true); return; }   // too small to split, or no picture of it that can be cut
             Broken++;
-            CedarRally.StructuralReplication.Fractured(p, local, seed);
+            CedarRally.StructuralReplication.Fractured(p, local, seed, false);
             foreach (var (piece, n) in chunks) CedarRally.StructuralReplication.Chunk(p, piece, n);
             Vector3 drift = p.Body && !p.Body.isKinematic ? p.Body.linearVelocity : Vector3.zero, turning = p.Body && !p.Body.isKinematic ? p.Body.angularVelocity : Vector3.zero, heart = p.transform.position;
             bool falling = drift.sqrMagnitude > 2;
@@ -336,16 +337,17 @@ namespace AlliantTower
         }
 
         // The same on the host and the clients
-        static List<(Piece, int)> Chunks(Piece p, Vector3 hit, int seed, out Part crater, out List<Material> materials)
+        static List<(Piece, int)> Chunks(Piece p, Vector3 hit, int seed, bool landed, bool show, out Part crater, out List<Material> materials)
         {
+            CrushRooms(p, show);
             crater = default;
             materials = new List<Material>();
             var bag = Read(p, materials, out var bare);
             if (bag == null) return null;
             var parts = new List<Part>();
-            Split(bag, 1, ChunkDepth, hit, SmallChunk, LargeChunk, bare, new System.Random(seed), parts);
+            Split(bag, 1, landed ? Longest(p) > LandGreat ? LandDepth + 1 : LandDepth : ChunkDepth, hit, landed ? LandSmall : SmallChunk, landed ? LandLarge : LargeChunk, bare, new System.Random(seed), parts);
             if (parts.Count < 2) return null;
-            if (parts.Count > 3)
+            if (parts.Count > 3 && !landed)
             {
                 // What the rocket hit is blown to bits
                 int at = 0;
@@ -386,6 +388,7 @@ namespace AlliantTower
             Release();
             var clock = System.Diagnostics.Stopwatch.StartNew();
             while (queue.Count > 0 && clock.Elapsed.TotalMilliseconds < 3) Apart(queue.Dequeue());
+            while (down.Count > 0 && clock.Elapsed.TotalMilliseconds < 3) Land(down.Dequeue());
         }
 
         void Release()
@@ -405,6 +408,152 @@ namespace AlliantTower
                 if (h.at <= h.since) continue;
                 BurstAt(h.piece.Box.bounds.center, h.velocity.normalized, .35f, h.piece);
                 if (GameAudio.Instance) GameAudio.Instance.Rubble(h.home, h.piece.Body.mass * 7);
+            }
+        }
+
+        // ---- what comes down ----
+
+        const float LandLump = 4.5f;                                              // m: anything longer cracks when it lands
+        const float LandSmall = 2.2f, LandLarge = 4f;                             // m, where it struck and 4 m from there
+        const float LandGreat = 9f;                                               // m: a whole mill floor is cut once more
+        const int LandDepth = 3;
+        const int LandRoom = 600;                                                 // moving lumps: with more it waits until it lies still, and then only what nothing holds moves on
+        const float LandReach = 110f, LandReachGiant = 50f;                       // m from a player
+
+        internal static bool BreakOnLanding = true;                               // off only for a test
+        internal static int Cracked, Crushed;                                     // for the tests
+
+        readonly Queue<(Piece piece, Vector3 at)> down = new Queue<(Piece, Vector3)>();
+        readonly HashSet<Piece> landing = new HashSet<Piece>();
+
+        internal static bool Slow(Rigidbody body) => body.linearVelocity.sqrMagnitude < 1 && body.angularVelocity.sqrMagnitude < .5f;
+
+        static bool Steep(Piece p)
+        {
+            var size = p.Box.size;
+            var flat = size.x < size.y && size.x < size.z ? p.transform.right : size.y < size.z ? p.transform.up : p.transform.forward;
+            return Mathf.Abs(flat.y) < .7f;
+        }
+
+        static float Longest(Piece p)
+        {
+            var size = Vector3.Scale(p.Box.size, p.transform.lossyScale);
+            return Mathf.Max(size.x, Mathf.Max(size.y, size.z));
+        }
+
+        static bool Seen(Vector3 at)
+        {
+            float reach = CedarRally.CamBotRaid.Active ? LandReachGiant : LandReach;
+            foreach (var player in CedarRally.PlayerRegistry.ConnectedPlayers)
+                if (player && (player.Position - at).sqrMagnitude < reach * reach) return true;
+            return false;
+        }
+
+        /// <summary>It struck hard or has come to rest: its rooms are crushed and a great lump cracks, this frame or in one of the next few.</summary>
+        internal static void Landed(Piece p, Vector3 at)
+        {
+            if (!BreakOnLanding || p.IsFragment || p.IsChunk || p.SummitDebris || p.IsLatched || DebrisManager.HeavyCollapse) return;
+            if (p.transform.childCount == 0 && (CedarRally.SessionManager.IsReplica || Longest(p) < LandLump)) return;
+            if (!Seen(at) || !Runner.landing.Add(p)) return;
+            Runner.down.Enqueue((p, at));
+        }
+
+        void Land((Piece piece, Vector3 at) d)
+        {
+            var p = d.piece;
+            landing.Remove(p);
+            if (!p || !p.IsBroken || !p.Box.enabled || p.IsLatched || p.Wall && p.Wall.Shattered) return;   // taken over by a flight: asked again once that is down
+            if (p.GetComponentInParent<CedarRally.Blockage>() || p.GetComponentInChildren<Explosive>()) return;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            CrushRooms(p, true);
+            if (CedarRally.SessionManager.IsReplica || Longest(p) < LandLump) return;
+            bool lies = p.Resting || p.Body && !p.Body.isKinematic && Slow(p.Body) && DebrisManager.HasSupportBelow(p);
+            if (!lies && (!p.Body || p.Body.isKinematic || DebrisManager.Instance && DebrisManager.Instance.ActiveStructural > LandRoom)) return;
+            Vector3 hit = p.Box.ClosestPoint(d.at), local = p.transform.InverseTransformPoint(hit);
+            int seed = Random.Range(1, int.MaxValue);
+            var chunks = Chunks(p, local, seed, true, true, out _, out _);
+            if (chunks == null) return;
+            Cracked++;
+            CedarRally.StructuralReplication.Fractured(p, local, seed, true);
+            foreach (var (piece, n) in chunks) CedarRally.StructuralReplication.Chunk(p, piece, n);
+            Vector3 drift = lies ? Vector3.zero : p.Body.linearVelocity, turning = lies ? Vector3.zero : p.Body.angularVelocity, heart = p.transform.position;
+            bool stays = lies && !Steep(p);                                       // on its edge nothing keeps the pieces in line
+            p.Replaced();
+            foreach (var (piece, _) in chunks)
+            {
+                var t = piece.transform;
+                if (stays)
+                {
+                    // Out of line with the next one, so that the cracks show. The support checks find those that hang in the air.
+                    t.SetPositionAndRotation(t.position + Random.insideUnitSphere * .05f, Quaternion.Euler(Random.insideUnitSphere * 2.5f) * t.rotation);
+                    piece.LieDown();
+                    CedarRally.StructuralReplication.Detached(piece);
+                    continue;
+                }
+                piece.BecomeChunk();
+                CedarRally.StructuralReplication.Detached(piece);
+                Vector3 dir = t.position - hit;
+                held.Add(new Held
+                {
+                    piece = piece, since = Time.time, at = Time.time, home = t.position,
+                    velocity = (drift + Vector3.Cross(turning, t.position - heart)) * .8f + dir.normalized * Random.Range(.4f, 1.6f),
+                    spin = turning * .7f + Random.insideUnitSphere * .8f
+                });
+            }
+            if (!lies) BurstAt(hit, Vector3.up, .5f, p);
+            Destroy(p.gameObject);
+            Release();
+            WorstMs = System.Math.Max(WorstMs, clock.Elapsed.TotalMilliseconds);
+        }
+
+        const string Stubs = "Room stubs";
+        const float ShowRooms = 60f;                                              // m from the camera that bits of them are seen flying
+
+        // No storey keeps its rooms once it has come down: the walls break off at a ragged height and the furniture is smashed
+        static void CrushRooms(Piece p, bool show)
+        {
+            if (p.IsChunk || p.transform.childCount == 0) return;
+            for (int i = p.transform.childCount - 1; i >= 0; i--)
+            {
+                var child = p.transform.GetChild(i);
+                if (child.name == Stubs || child.childCount > 0 || !child.gameObject.activeSelf || child.TryGetComponent<Collider>(out _) || child.TryGetComponent<Explosive>(out _)
+                    || !BuildingInterior.IsPart(child)
+                    || !child.TryGetComponent(out MeshFilter f) || !f.sharedMesh || !f.sharedMesh.isReadable || !child.TryGetComponent(out MeshRenderer r)) continue;
+                var eye = Camera.main;
+                bool flying = show && eye && (eye.transform.position - child.position).sqrMagnitude < ShowRooms * ShowRooms;
+                var materials = new List<Material>();
+                var bag = new Bag { open = true };
+                Take(f.sharedMesh, r.sharedMaterials, Matrix4x4.identity, false, bag, materials);
+                Crushed++;
+                var box = f.sharedMesh.bounds;
+                Bag top = bag;
+                if (!BuildingInterior.IsFurniture(child))
+                {
+                    for (int k = 0; k < 3; k++)
+                    {
+                        var normal = new Vector3(Random.Range(-.3f, .3f), 1, Random.Range(-.3f, .3f)).normalized;
+                        var through = box.center + new Vector3(Random.Range(-.3f, .3f) * box.size.x, 0, Random.Range(-.3f, .3f) * box.size.z);
+                        through.y = box.min.y + Random.Range(.35f, 1.3f);
+                        Bag below = new Bag { open = true }, above = new Bag { open = true };
+                        Cut(bag, normal, Vector3.Dot(normal, through), Color.white, null, below, above);
+                        if (k == 0) top = above;
+                        bag = below;
+                    }
+                    var used = new List<Material>();
+                    var mesh = new Mesh { name = Stubs };
+                    Write(bag, Vector3.zero, mesh, materials, used);
+                    f.sharedMesh = mesh;
+                    r.sharedMaterials = used.ToArray();
+                    BuildingInterior.Own(child.gameObject, mesh);
+                    child.name = Stubs;
+                }
+                if (flying)
+                {
+                    var bits = new List<Part>();
+                    Split(top, 1, 4, box.center, .8f, 2f, Color.white, new System.Random(Random.Range(1, int.MaxValue)), bits);
+                    foreach (var bit in bits) Shard(child, bit, materials, child.TransformPoint(new Vector3(box.center.x, box.min.y - 2, box.center.z)), 6);
+                }
+                if (child.name != Stubs) { child.gameObject.SetActive(false); Destroy(child.gameObject); }
             }
         }
 
@@ -469,12 +618,12 @@ namespace AlliantTower
 
         // ---- on a client ----
 
-        internal static List<(Piece, int)> Replica(Piece p, Vector3 hit, int seed, bool live)
+        internal static List<(Piece, int)> Replica(Piece p, Vector3 hit, int seed, bool landed, bool live)
         {
-            var chunks = Chunks(p, hit, seed, out var crater, out var materials);
+            var chunks = Chunks(p, hit, seed, landed, live, out var crater, out var materials);
             if (chunks == null) return null;
             foreach (var (piece, _) in chunks) piece.ReplicaChunk();
-            if (!live) return chunks;
+            if (!live || landed) return chunks;
             var at = p.transform.TransformPoint(hit);
             if (crater.bag != null) Shards(p, crater, materials, at + Vector3.up * .3f, 12, true);
             BurstAt(at, Vector3.up, 1, p);

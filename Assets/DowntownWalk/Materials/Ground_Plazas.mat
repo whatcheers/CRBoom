@@ -8,12 +8,10 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: Ground_Plazas
-  m_Shader: {fileID: 46, guid: 0000000000000000f000000000000000, type: 0}
+  m_Shader: {fileID: 4800000, guid: c0c45fa7029f97c438fc2cfca3558f79, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
-  m_ValidKeywords:
-  - _METALLICGLOSSMAP
-  - _NORMALMAP
+  m_ValidKeywords: []
   m_InvalidKeywords: []
   m_LightmapFlags: 4
   m_EnableInstancingVariants: 0
@@ -43,6 +41,34 @@ Material:
         m_Offset: {x: 0, y: 0}
     - _EmissionMap:
         m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _Grit:
+        m_Texture: {fileID: 2800000, guid: 8158300ba13bd6f4cbdadb9c1f58f497, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _Ground:
+        m_Texture: {fileID: 2800000, guid: 46a5eb7e09b47f54d87e26a9dcddfb55, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _Index:
+        m_Texture: {fileID: 2800000, guid: c3ba9e78a2d1d62449000355d743e2db, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _LawnBump:
+        m_Texture: {fileID: 2800000, guid: 75f17cb594744da4bbf1731cee11e53e, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _LawnDry:
+        m_Texture: {fileID: 2800000, guid: d903ee1c374667f428fdca447e0f6c73, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _LawnLush:
+        m_Texture: {fileID: 2800000, guid: 1291c659f58e23641bb69cc598e8c635, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _LawnWorn:
+        m_Texture: {fileID: 2800000, guid: 7adae47ebab5aad43aa9153586ad4f97, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _MainTex:
@@ -82,5 +108,6 @@ Material:
     m_Colors:
     - _Color: {r: 1, g: 1, b: 1, a: 1}
     - _EmissionColor: {r: 0, g: 0, b: 0, a: 1}
+    - _Map: {r: -2414.016, g: -5632.704, b: 9656.064, a: 8046.72}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

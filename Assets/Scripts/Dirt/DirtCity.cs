@@ -35,7 +35,7 @@ namespace CedarRally
         sealed class Piece { public GameObject body; public MeshCollider solid; public Mesh mesh; public Vector3[] whole, now; public Rect box; public int at; }
 
         public readonly Vector2 corner; public readonly Vector2Int squares; readonly float cell;
-        readonly List<Source> sources = new(); const float TileSize = PlayableArea.HalfTile * 2; const int TilesX = 6, TilesZ = 4, TileX0 = -1, TileZ0 = -3; readonly Region[] regions = new Region[TilesX * TilesZ];
+        readonly List<Source> sources = new(); const float TileSize = PlayableArea.HalfTile * 2; const int TilesX = 6, TilesZ = 5, TileX0 = -1, TileZ0 = -3; readonly Region[] regions = new Region[TilesX * TilesZ];
         /// <summary>What a tile's lawns are painted with while it is awake: set by the site.</summary>
         public Func<Material, Material> Paint; public int LawnLayer { get; private set; }
         readonly List<Piece>[] pieces; readonly HashSet<Piece> holed = new(); readonly Vector3[] mapU = new Vector3[3], mapV = new Vector3[3]; public readonly Material[] materials = new Material[3];

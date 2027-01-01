@@ -38,6 +38,8 @@ namespace CedarRally
             float began = Time.realtimeSinceStartup; while (!(Site && Site.Ready) && Time.realtimeSinceStartup - began < 40) yield return null;
             if (!Site || !Site.Ready) { Say("FAIL the site did not start"); Finish(); yield break; }
             var you = Player.Instance;
+            if (Environment.GetCommandLineArgs().Contains("-depthTrial")) { yield return DepthTrial(you); Finish(); yield break; }
+            if (Environment.GetCommandLineArgs().Contains("-digDemo")) { yield return DigDemo(you); Finish(); yield break; }
             if (DirtSite.Soaking) { yield return Endurance(you); Finish(); yield break; }
             if (Environment.GetCommandLineArgs().Contains("-worldTest")) { yield return World(you); Finish(); yield break; }
             if (Environment.GetCommandLineArgs().Contains("-wreckTest")) { yield return Wreck(you); Finish(); yield break; }
@@ -354,6 +356,255 @@ namespace CedarRally
             var s = Site.Soil; float most = 0; Vector3 best = default;
             foreach (var p in s.Open) for (int i = 0; i < DirtSim.PageSize; i++) { var at = s.origin + new Vector3(p.x * 128 + i % 128 + .5f, 0, p.z * 128 + i / 128 + .5f) * s.cell; if (p.tops[i] <= most || !Site.IsLawn(at.x, at.z) || (at - Dozer.transform.position).sqrMagnitude < 700 && new Vector2(at.x - Dozer.transform.position.x, at.z - Dozer.transform.position.z).sqrMagnitude < 30) continue; most = p.tops[i]; best = at; }
             best.y = s.origin.y + most * s.cell; return best;
+        }
+
+        // Run the same timed pass with and without -flatBed. The separate -pitTrial
+        // exercises a prepared excavation and is excluded from the A/B timings.
+        IEnumerator DepthTrial(Player you)
+        {
+            bool pit = Environment.GetCommandLineArgs().Contains("-pitTrial");
+            var soil = Site.Soil;
+            var ground = Site.StartSpot;
+            var yaw = Quaternion.Euler(0, Site.StartYaw, 0);
+            var forward = yaw * Vector3.forward;
+            Time.captureFramerate = 30;
+            you.keyboard = false;
+            Dozer.Remote = true;
+            you.EnterMachine(Dozer);
+            cam = Camera.main;
+            target = new RenderTexture(3840, 2160, 24);
+            cam.targetTexture = target;
+            var pixel = new Texture2D(1, 1, TextureFormat.RGB24, false);
+            yield return new WaitForSeconds(1);
+            var start = ground;
+            start.y = soil.TopAt(start) + .05f;
+            Dozer.Put(start, Site.StartYaw);
+            Say($"Start ground {ground.y:F3}, surface {start.y-.05f:F3}, bed {soil.BedAt(start):F3}, {SystemInfo.graphicsDeviceName}");
+
+            // Read back the rendered target itself to include GPU work in each wall interval.
+            void RenderFrame()
+            {
+                var pos = Dozer.transform.position;
+                cam.transform.position = pos + yaw * new Vector3(-5, 3.2f, 5.7f);
+                cam.transform.LookAt(pos + yaw * new Vector3(0, .8f, 1.8f));
+                cam.Render();
+                var previous = RenderTexture.active;
+                RenderTexture.active = target;
+                pixel.ReadPixels(new Rect(0, 0, 1, 1), 0, 0, false);
+                RenderTexture.active = previous;
+            }
+            for (int i = 0; i < 90; i++)
+            {
+                Dozer.Lift = Mathf.Clamp((.02f - Dozer.BladeEdge) * 12, -1, 1);
+                yield return null;
+                RenderFrame();
+            }
+            // Compare the surface before and after at the same world coordinates.
+            var samples = new Vector3[50 * 150];
+            for (int i = 0; i < samples.Length; i++)
+            {
+                var p = start + yaw * new Vector3((i%50-24.5f)*.1f, 0, 2 + (i/50)*.1f);
+                p.y = soil.TopAt(p);
+                samples[i] = p;
+            }
+            int count = pit ? 65 : 180;
+            var elapsed = new double[count];
+            var cpu = new double[count];
+            int peak = 0;
+            float upright = 1, force = 0;
+            double initial = Kept() + soil.Thrown().gone;
+            var from = Dozer.transform.position;
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            double last = 0;
+            for (int i = 0; i < count; i++)
+            {
+                Dozer.Throttle = 1;
+                Dozer.Lift = Mathf.Clamp((-.14f - Dozer.BladeEdge) * 12, -1, 1);
+                yield return null;
+                RenderFrame();
+                cpu[i] = Site.Cost;
+                peak = Math.Max(peak, soil.LiveNow());
+                upright = Mathf.Min(upright, Dozer.transform.up.y);
+                force = Mathf.Max(force, Dozer.BladeLoad);
+                double now = watch.Elapsed.TotalMilliseconds;
+                elapsed[i] = now - last;
+                last = now;
+            }
+            Dozer.Throttle = Dozer.Lift = 0;
+            float travel = Vector3.Dot(Dozer.transform.position - from, forward);
+            double removed = 0;
+            float cut = 0;
+            foreach (var p in samples)
+            {
+                float top = soil.TopAt(p);
+                if (top >= p.y || !soil.Has(p)) continue;
+                removed += (p.y - top) * .01;
+                if (p.y - top > .05f) cut = Mathf.Max(cut, ground.y - top);
+            }
+            Array.Sort(elapsed);
+            double drift = Kept() + soil.Thrown().gone - initial;
+            Say(FormattableString.Invariant($"3840x2160 frames={count} wall_ms={last/count:F3} p95_ms={elapsed[(int)Math.Ceiling(.95*count)-1]:F3} soil_ms={cpu.Average():F3} peak_grains={peak} travel_m={travel:F3} displaced_m3={removed:F4} deepest_m={cut:F3} delta_m3={drift:F6} force_N={force:F0} upright={upright:F3}"));
+            Pass(travel > (pit ? .5f : 4) && upright > .7f && removed > .01 && force > 0, "D8 advanced upright and displaced soil");
+            Pass(Math.Abs(drift) < .1, "D8 soil balance");
+            Destroy(pixel);
+            cam.targetTexture = null;
+            target.Release();
+            Destroy(target);
+            target = new RenderTexture(1920, 1080, 24);
+            offscreen = true;
+            var end = Dozer.transform.position;
+            Shot("push", end + yaw * new Vector3(-5,3.2f,5.7f), end + yaw * new Vector3(0,.8f,1.8f));
+            if (pit)
+            {
+                Pass(ground.y-start.y > 2 && cut > 2, "D8 cuts below two metres");
+                Shot("pit", ground + yaw * new Vector3(-5,6,-5), start + forward*2);
+                var hole = start + forward*3;
+                for (int i = 0; i < 4; i++)
+                {
+                    hole.y = soil.TopAt(hole);
+                    DirtSite.Blast(hole, 8, 14);
+                    yield return new WaitForSeconds(3);
+                    if (soil.TopAt(hole) - soil.BedAt(hole) < .02f) break;
+                }
+                yield return new WaitForSeconds(6);
+                var low = hole;
+                float gap = float.MaxValue;
+                int exposed = 0;
+                for (int x = -15; x <= 15; x++)
+                for (int z = -15; z <= 15; z++)
+                {
+                    var p = hole + new Vector3(x+.5f,0,z+.5f)*soil.cell;
+                    p.y = soil.TopAt(p);
+                    float d = p.y - soil.BedAt(p);
+                    if (d < .02f) exposed++;
+                    if (d < gap) { gap = d; low = p; }
+                }
+                Pass(exposed > 0 && gap >= -.005f, $"bed depth {ground.y-soil.BedAt(low):F3} m, minimum clearance {gap:F4} m, {exposed} exposed samples");
+                bool hit = Physics.Raycast(low + Vector3.up*.5f, Vector3.down, out var contact, 1, Player.World, QueryTriggerInteraction.Ignore);
+                Pass(hit && Mathf.Abs(contact.point.y-low.y)<.1f, $"ground contact {hit}, error {contact.point.y-low.y:F3} m");
+                var (air, gone) = soil.Thrown();
+                double change = Kept() + gone - initial;
+                Pass(Math.Abs(change)<.1 && gone<.4 && air<.01, $"blast balance {change:F5} m3, escaped {gone:F5}, aloft {air:F5}");
+                Shot("rock", low + yaw * new Vector3(-1.6f,3,-2), low);
+            }
+            Pass(faults == 0, $"{faults} faults");
+        }
+
+        // -dirtTest <folder> -digDemo. Render directly so the instrument overlay stays out of frame.
+        IEnumerator DigDemo(Player you)
+        {
+            const int fps = 30;
+            Time.captureFramerate = fps;
+            you.keyboard = false;
+            Dozer.Remote = true;
+            you.EnterMachine(Dozer);
+            cam = Camera.main;
+            target = new RenderTexture(1920, 1080, 24);
+            cam.targetTexture = target;
+            var pixels = new Texture2D(target.width, target.height, TextureFormat.RGB24, false);
+            yield return new WaitForSeconds(2);
+            var start = Dozer.transform.position;
+            var yaw = Quaternion.Euler(0, Site.StartYaw, 0);
+            var forward = yaw * Vector3.forward;
+            float travel = 0, peak = 0;
+            int maxMats = 0;
+            var soil = Site.Soil;
+            var deep = new Vector3(374, 0, 163);
+            double initial = Kept();
+            for (int frame = 0; frame < 16 * fps; frame++)
+            {
+                float t = frame / (float)fps;
+                Dozer.Throttle = t >= 1.4f && t < 11 && travel < 15 ? 1 : 0;
+                float blade = t < .45f ? .35f : travel < 5 ? -.14f : -.02f;
+                Dozer.Lift = Mathf.Clamp((blade - Dozer.BladeEdge) * 12, -1, 1);
+                yield return null;
+                travel = Vector3.Dot(Dozer.transform.position - start, forward);
+                peak = Mathf.Max(peak, Dozer.BladeLoad);
+                if (frame % fps == 0 && frame < 13*fps) maxMats = Math.Max(maxMats, soil.MatCount());
+                if (frame % fps == 0) Say($"Demo {t}s travel {travel:F2} m, edge {Dozer.BladeEdge:F2} m, load {Dozer.BladeLoad:F0} N");
+
+                // Hold the horizon steady as the tracks cross uneven ground.
+                var anchor = start + forward * travel;
+                Vector3 eye, aim;
+                if (t < 2)
+                {
+                    eye = new Vector3(-7 + .6f*t, 3.6f - .4f*t, 7.8f);
+                    aim = new Vector3(0, 1.1f, 1.9f);
+                }
+                else if (t < 4)
+                {
+                    eye = new Vector3(-3.39f, .74f + .18f*(t-2), 5.32f);
+                    aim = new Vector3(-1.5f, .23f, 4.02f);
+                }
+                else if (t < 7)
+                {
+                    eye = new Vector3(-4.6f, 1.35f + .25f*(t-2.5f), 6.6f + .25f*(t-2.5f));
+                    aim = new Vector3(-.5f, .83f, 3.45f);
+                }
+                else if (t < 10)
+                {
+                    eye = new Vector3(4.35f + .32f*(t-7), 4.8f, -6.55f + .4f*(t-7));
+                    aim = new Vector3(0, .45f, -1.8f);
+                }
+                else if (t < 13)
+                {
+                    anchor = start + forward * (5.2f + .52f*(t-10));
+                    eye = new Vector3(-2.63f, .54f, -.46f);
+                    aim = new Vector3(-1.84f, -.07f, .34f);
+                }
+                else
+                {
+                    if (frame == 13 * fps)
+                    {
+                        // Excavate between shots with the same charges as the dirt regression.
+                        Site.Prepare(deep);
+                        float surface = soil.TopAt(deep);
+                        for (int i = 0; i < 4; i++)
+                        {
+                            deep.y = soil.TopAt(deep);
+                            DirtSite.Blast(deep, 8, 14);
+                            yield return new WaitForSeconds(3);
+                        }
+                        yield return new WaitForSeconds(6);
+                        float minGap = float.MaxValue;
+                        int exposed = 0;
+                        var centre = deep;
+                        for (int x = -15; x <= 15; x++)
+                        for (int z = -15; z <= 15; z++)
+                        {
+                            var p = centre + new Vector3(x + .5f, 0, z + .5f) * soil.cell;
+                            float gap = soil.TopAt(p) - soil.BedAt(p);
+                            minGap = Mathf.Min(minGap, gap);
+                            if (gap < .02f)
+                            {
+                                if (exposed == 0 || (p-centre).sqrMagnitude < (deep-centre).sqrMagnitude) deep = p;
+                                exposed++;
+                            }
+                        }
+                        deep.y = soil.TopAt(deep);
+                        Pass(minGap >= -.005f && exposed > 0, $"floor clearance {minGap:F3} m, exposed {exposed} samples, depth {surface-deep.y:F2} m");
+                        var (air, gone) = soil.Thrown();
+                        double delta = Kept() + gone - initial;
+                        Pass(Math.Abs(delta) < .1 && gone < .4 && air < .01, $"soil change {delta:F4} m3, escaped {gone:F4}, airborne {air:F4}");
+                    }
+                    anchor = deep;
+                    float zoom = Mathf.SmoothStep(1, .42f, (t-13)/3);
+                    eye = new Vector3(-1.9f, 5.5f, -2.5f) * zoom;
+                    aim = Vector3.zero;
+                }
+                cam.fieldOfView = 42;
+                cam.transform.position = anchor + yaw * eye;
+                cam.transform.LookAt(anchor + yaw * aim);
+                cam.Render();
+                var previous = RenderTexture.active;
+                RenderTexture.active = target;
+                pixels.ReadPixels(new Rect(0, 0, target.width, target.height), 0, 0, false);
+                RenderTexture.active = previous;
+                File.WriteAllBytes(Path.Combine(folder, $"dig{frame:D4}.jpg"), pixels.EncodeToJPG(96));
+            }
+            Destroy(pixels);
+            Pass(maxMats > 0, $"torn sod peak {maxMats} live mats");
+            Pass(travel > 6 && peak > 0 && faults == 0, $"demo travel {travel:F1} m, peak {peak:F0} N, faults {faults}");
         }
 
         IEnumerator Step(float throttle, float blade, bool timed)

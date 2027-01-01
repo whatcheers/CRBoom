@@ -53,9 +53,10 @@ namespace AlliantTower.EditorTools
             {
                 if (!building) continue;
                 var renderer = building.GetComponent<Renderer>();
-                Vector3 center = building.footprint ? building.footprint.bounds.center :
-                    renderer ? renderer.bounds.center : building.transform.position;
-                if (region.Covers(center))
+                // A building that only reaches over the edge stays whole: the ground under it is cut out, and without it there is a hole to fall into
+                Bounds size = building.footprint ? building.footprint.bounds :
+                    renderer ? renderer.bounds : new Bounds(building.transform.position, Vector3.zero);
+                if (region.Overlaps(size))
                 {
                     keep.Add(building.transform);
                     if (building.details) keep.Add(building.details.transform);

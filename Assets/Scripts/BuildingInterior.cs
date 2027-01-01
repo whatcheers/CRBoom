@@ -18,6 +18,18 @@ namespace AlliantTower
             void OnDestroy() { if (mesh) Destroy(mesh); }
         }
 
+        /// <summary>Gives a part a mesh of its own, freed with it, in place of the one it had.</summary>
+        internal static void Own(GameObject go, Mesh mesh)
+        {
+            if (go.TryGetComponent(out Owned o)) { if (o.mesh) Destroy(o.mesh); }
+            else o = go.AddComponent<Owned>();
+            o.mesh = mesh;
+        }
+
+        /// <summary>Whether this hangs on a slab as its rooms or their furniture.</summary>
+        internal static bool IsPart(Transform t) => t.name is "Rooms" or "Furniture";
+        internal static bool IsFurniture(Transform t) => t.name == "Furniture";
+
         /// <summary>Hangs the rooms on the floor pieces, hidden until Swap. Yields after each piece.</summary>
         public IEnumerable<int> Split(IList<Piece> pieces)
         {

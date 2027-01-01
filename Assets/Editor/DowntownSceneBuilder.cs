@@ -235,6 +235,34 @@ namespace AlliantTower.EditorTools
             Debug.Log($"Downtown Walk: added {tiles.Count} tile(s): {string.Join(", ", tiles.Select(t => t.name))}");
         }
 
+        /// <summary>Batch, with -swapTile name: puts a tile that was built again into the saved scene in place of the old one, and leaves every other tile as it is.</summary>
+        public static void SwapTile()
+        {
+            var args = System.Environment.GetCommandLineArgs();
+            string name = args[System.Array.IndexOf(args, "-swapTile") + 1], dir = "Assets/DowntownWalk/Tiles/" + char.ToUpperInvariant(name[0]) + name.Substring(1);
+            AssetDatabase.Refresh();
+            foreach (string prefix in new[] { "Facade_", "Detailed_", "Roofs_", "Street_signs_" }) DowntownWalkSetup.SetupNamed(dir, prefix);
+            var scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+            var roots = scene.GetRootGameObjects();
+            var city = roots.First(r => r.name.StartsWith("downtown_cedar_rapids")).transform;
+            var store = AssetDatabase.LoadAssetAtPath<MeshStore>(MeshPath);
+            if (!store) throw new System.InvalidOperationException("No mesh store at " + MeshPath);
+            var old = roots.Single(r => r.name == TilePrefix + "tile_" + name);
+            int before = old.GetComponentsInChildren<BreakableBuilding>(true).Length;
+            Object.DestroyImmediate(old);
+            var tiles = InstantiateTiles(scene, fbx => System.IO.Path.GetFileNameWithoutExtension(fbx) == "tile_" + name);
+            if (tiles.Count != 1) throw new System.InvalidOperationException($"{tiles.Count} models for {name}");
+            var bare = tiles[0].GetComponentsInChildren<MeshRenderer>(true).SelectMany(r => r.sharedMaterials.Select(m => (r.name, m))).Where(x => !x.m || !AssetDatabase.GetAssetPath(x.m).EndsWith(".mat")).Select(x => x.name).Distinct().ToArray();
+            if (bare.Length > 0) throw new System.InvalidOperationException($"{bare.Length} objects without a proper material: {string.Join(", ", bare.Take(8))}");
+            Physics.SyncTransforms();
+            SetupExtraTiles(tiles, city, store);
+            I380Builder.Build(scene);
+            EditorSceneManager.MarkSceneDirty(scene);
+            if (!EditorSceneManager.SaveScene(scene)) throw new System.InvalidOperationException("Could not save " + ScenePath);
+            AssetDatabase.SaveAssets();
+            Debug.Log($"Tile swap: {name}, {before} buildings before, {tiles[0].GetComponentsInChildren<BreakableBuilding>(true).Length} after");
+        }
+
         static List<GameObject> InstantiateTiles(Scene scene, System.Func<string, bool> wanted = null)
         {
             var list = new List<GameObject>();

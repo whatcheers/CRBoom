@@ -11,6 +11,21 @@ namespace AlliantTower
     {
         readonly List<Block> blocks = new();
 
+        // The copies are alone on this layer, so that the camera can leave out far neighbourhoods. Seen from the street a house
+        // further off than Near is a dozen pixels high at 4K. From higher up, where the whole city lies open, everything is drawn.
+        const int Layer = 8;
+        const float Near = 1400, All = 9000, Street = 35, High = 70;       // m; the last two are heights on the map, the hills reach 35
+        internal static bool Limited = true;
+        readonly float[] reach = new float[32];
+
+        void LateUpdate()
+        {
+            var cam = Camera.main;
+            if (!cam) return;
+            reach[Layer] = Limited ? Mathf.Lerp(Near, All, Mathf.InverseLerp(Street, High, cam.transform.position.y)) : 0;
+            cam.layerCullDistances = reach;
+        }
+
         internal sealed class Block
         {
             internal readonly List<BreakableBuilding> buildings = new();
@@ -51,7 +66,7 @@ namespace AlliantTower
                     mesh.CombineMeshes(pair.Value.ToArray(), true, true);
                     mesh.RecalculateUVDistributionMetric(0);
                     mesh.UploadMeshData(true);
-                    var go = new GameObject("City block");
+                    var go = new GameObject("City block") { layer = Layer };
                     go.transform.SetParent(root, false);
                     go.AddComponent<MeshFilter>().sharedMesh = mesh;
                     var renderer = go.AddComponent<MeshRenderer>();

@@ -79,6 +79,7 @@ namespace AlliantTower
             new Landmark("Roosevelt School",         "West Side",   -1820f,  -175f, 350f),
             new Landmark("Mount Trashmore",          "Southeast",    1390f, -1380f, 145f),
             // Southeast expansion: car parks and roads from the map, so there is room to land. Shown once their tile is built
+            new Landmark("Clark Field (Coe)",        "Mound View",     915f,  1532f,   0f),
             new Landmark("Van Vechten Park",         "Southeast",    2248f,  -678f, 160f),
             new Landmark("Jones Park",               "Southwest",    1259f, -2977f,   0f),
             new Landmark("Tait Cummins",             "Southwest",    2379f, -3498f, 330f),

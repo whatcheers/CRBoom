@@ -73,7 +73,7 @@ namespace AlliantTower
             }
             if (Environment.GetCommandLineArgs().Contains("-wave4Check"))
             {
-                Check(pins.Length == 20, $"visible fast-travel destinations {pins.Length}");
+                Check(pins.Length == 23, $"visible fast-travel destinations {pins.Length}");
                 yield return Wave4();
                 Finish();
                 yield break;
@@ -101,15 +101,15 @@ namespace AlliantTower
             var roots = SceneManager.GetActiveScene().GetRootGameObjects()
                 .Where(g => g.name == "downtown_cedar_rapids" || g.name.StartsWith("CityTile_tile_")).ToArray();
             var land = new HashSet<Transform>(area.LandingSurfaces.Select(c => c.transform.root));
-            Check(roots.Length == 22 && roots.Select(g => g.name).Distinct().Count() == 22 &&
+            Check(roots.Length == 23 && roots.Select(g => g.name).Distinct().Count() == 23 &&
                   roots.All(g => g.activeInHierarchy && land.Contains(g.transform)), $"tiles with landing surfaces {roots.Length}");
             double km2 = area.Shape.Rects.Sum(r => (double)r.width * r.height) / 1e6;
-            Check(Math.Abs(km2 - 54.663867) < .00001, $"playable area {km2:F6} km2");
+            Check(Math.Abs(km2 - 59.569727) < .00001, $"playable area {km2:F6} km2");
             // Counts in the last reduced scene before the perimeter was opened. Check each root separately:
             // a new building exposed by moving the perimeter must not mask a loss on another tile.
             var baseline = new (string tile, int count)[]
             {
-                ("downtown", 523), ("west", 3300), ("east", 2609), ("south", 2546), ("southwest", 381),
+                ("downtown", 523), ("west", 3300), ("east", 2609), ("south", 2546), ("southwest", 2600),
                 ("southeast", 444), ("jonespark", 848), ("vanvechten", 249), ("prairiepark", 132),
                 ("southridge", 129), ("moyna", 9), ("sacfox", 32), ("oldriver", 0), ("bowlingsw", 1456),
                 ("us30west", 57), ("prairiecreek", 62), ("worthington", 12), ("collegefarms", 0), ("woodmoor", 0)
@@ -125,7 +125,7 @@ namespace AlliantTower
                 int actual = Buildings(tile);
                 Check(actual >= count, $"{tile} buildings {actual} (previously {count})");
             }
-            foreach (var tile in new[] { "vernonheights", "erskine", "lincolnheights" })
+            foreach (var tile in new[] { "vernonheights", "erskine", "lincolnheights", "moundview" })
             {
                 int actual = Buildings(tile);
                 Check(actual > 0, $"{tile} buildings {actual}");
@@ -141,9 +141,19 @@ namespace AlliantTower
                 ("1st Avenue West", -975f, -309.21f, 244.27f),
                 ("F Avenue NW", -975f, 222.42f, 270.65f),
                 ("E Avenue NW", -975f, 107.87f, 270.85f),
+                ("8th Avenue SW", -975f, -954.15f, 270.86f),
+                ("15th Avenue SW", -975f, -1570.81f, 270.79f),
+                ("16th Avenue SW", -975f, -1688.61f, 90.93f),
+                ("Wilson Avenue SW", -975f, -2325.68f, 271.01f),
+                ("Rockford Road SW", -1306.83f, -h, 192.9f),
+                ("15th Street SW", -1965.64f, -h, 180f),
                 ("26th Street", 3060.65f, -h, -.3f),
                 ("42nd Street", 4902.35f, -h, .02f),
-                ("44th Street", 5699.15f, -h, .08f)
+                ("44th Street", 5699.15f, -h, .08f),
+                ("12th Street SE at Mound View", 901.35f, h, 322.7f),
+                ("3rd Avenue SE at Mound View", 1130.13f, h, 52.2f),
+                ("15th Street SE at Mound View", 1445.5f, h, 359.4f),
+                ("19th Street SE at Mound View", 2076.27f, h, 359.6f)
             };
             foreach (var route in routes)
                 yield return Traverse(route.name, new Vector3(route.x, 0, route.z), route.yaw, null);

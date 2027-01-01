@@ -178,7 +178,7 @@ public sealed partial class Bulldozer : MonoBehaviour
         Slip = Mathf.Lerp(Slip, Mathf.Clamp01((fastest - Mathf.Abs(speed) - Mathf.Abs(Body.angularVelocity.y) * Gauge / 2) / Mathf.Max(fastest, .4f)), .15f);
         Strain = Mathf.Lerp(Strain, Mathf.Clamp01(Mathf.Abs(pull) / 160000), .1f);
         Revs = Mathf.Lerp(Revs, GovernedRpm(wantL, wantR), 1 - Mathf.Exp(-h / .28f));
-        if (Body.position.y < -60) Put(site.StartSpot, site.StartYaw);
+        if (Body.position.y < -60 && !site.Contains(Body.position)) Put(site.StartSpot, site.StartYaw);
         else Surface(h);
     }
 

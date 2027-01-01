@@ -1,0 +1,11 @@
+﻿# Cedar Rapids estimated depth to bedrock
+
+Run python depth.py with numpy, scipy, requests and Pillow. Outputs bed.bytes (814 rows south to north, 1001 columns west to east, headerless little endian unsigned 16-bit cm, no missing values, 65535 reserved). Grid starts x=-2500 m z=-5700 m, 10 m spacing. Conversion inverts downtown-walk/scripts/common.py xy. Nearest rendered pixel sampled in WGS84. The grid spacing and storage units do not indicate geological precision.
+
+[Iowa DNR depth raster](https://programs.iowadnr.gov/geospatial/rest/services/Geology/BedrockGeology/MapServer/8) is an estimated surface difference. The [map service](https://programs.iowadnr.gov/geospatial/rest/services/Geology/BedrockGeology/MapServer) exposes rendered pixels. For each of 100 local colors in the export the script identifies a representative interior pixel via the numeric identify endpoint and verifies depths are monotonic. Color quantization averages about 1 m. The apparent 0 m floor may include very shallow cover. Treat the estimates as regional, unsuitable for engineering.
+
+Depth units inferred from [DNR bedrock contours](https://programs.iowadnr.gov/geospatial/rest/services/Geology/BedrockGeology/MapServer/7) explicitly in feet and checked by verify.py against downtown lidar. For 60 nearby contour vertices median absolute discrepancy was 2.67 m assuming feet and 34.86 m assuming meters. This is a units check, not independent validation of the geology. Greene Square nearest cell (360,160) is 14.83 m. Numeric identify near there (-91.6636,41.97846) returned 47.110168 ft or 14.36 m.
+
+Cached test.png, south.png and point-*.json are source responses. Run from a fresh folder with depth.py to retrieve them again. verify.py additionally needs the project-relative downtown DEM.
+
+The south strip extends from 41.92 to 41.93 degrees latitude on the original 0.0001 degree grid and uses the identical color table. All 681681 overlapping samples match the original bytes. All 26515 zeros (1922 in added rows) come from opaque RGB 219,234,237 calibrated at -91.69995,41.93035 to numeric 0.0. No pixels are transparent. The contour check uses common.py forward projection and bilinear DEM sampling from (-820,-820) at 1 m. If the export service redirects, save its image from Chrome using the printed service URL and query parameters in depth.py.

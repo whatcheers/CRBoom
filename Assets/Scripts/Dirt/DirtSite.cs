@@ -12,20 +12,24 @@ using UnityEngine.SceneManagement;
 namespace CedarRally
 {
     /// <summary>
-    /// Digging in every lawn on the map, 2 m deep. The city's ground stays as it is until something digs: then that square of 12.8 x 12.8 m gets real soil,
+    /// Digging in lawns down to estimated bedrock. The city's ground stays as it is until something digs: then that square of 12.8 x 12.8 m gets real soil,
     /// and its neighbours follow when dirt is about to reach them. The soil's heights make the surface to see and the one to stand on, so people, cars and rubble need no changes.
     /// The dirt test flag also starts the player beside the dozer.
     /// </summary>
     [DefaultExecutionOrder(50)] // Consume the blade pose after Bulldozer.Update.
     public sealed class DirtSite : MonoBehaviour
     {
-        const float Cell = .1f, Deep = 2f, SquareSize = DirtCity.SquareSize, Sunk = .3f, NearView = 75;
+        const float Cell = .1f, SquareSize = DirtCity.SquareSize, Sunk = .3f, NearView = 75;
+        BedrockMap bedrock;
+        readonly int[] thickness = new int[N*N];
+        int[] trialCut;
+        float trialFloor;
         const int Samples = 129, Room = 1000000, N = DirtSim.Side, Tile = 32, TilesAcross = N / Tile, Pages = 1400, FarStep = 4;
         // The whole map. The squares lie so that the first test's corner at Greene Square is one of theirs; downtown's 128 x 128 begin at DownX, DownZ
         internal const int DownX = 126, DownZ = 377, DownSide = 128;
-        static readonly Vector2 Corner = new(354 - (91 + DownX) * SquareSize, 140 - (75 + DownZ) * SquareSize), PileAt = new(375.5f, 171.3f); static readonly Vector2Int Squares = new(760, 505);
+        static readonly Vector2 Corner = new(354 - (91 + DownX) * SquareSize, 140 - (75 + DownZ) * SquareSize), PileAt = new(375.5f, 171.3f); static readonly Vector2Int Squares = new(760, 631);
         const float WakeAt = 320, SleepAt = 1400;                                      // m from a map tile: its ground is read, and forgotten
-        const float PileRadius = 3.6f, PileHeight = 2.2f, Under = 20;                // Under: how far the soil's zero lies below the map's
+        const float PileRadius = 3.6f, PileHeight = 2.2f, Under = 128; // keep GPU height reductions positive below river level
 
         public static DirtSite Active { get; private set; }
         public DirtSim Soil { get; private set; } public DirtCity City { get; private set; }
@@ -49,7 +53,9 @@ namespace CedarRally
         readonly Stack<Job> idle = new(); readonly ConcurrentQueue<Job> finished = new(); int jobs;
         readonly Dictionary<int, Plot> plots = new(); readonly List<Plot> order = new(); readonly List<DirtSim.Page> dressed = new(); readonly HashSet<int> pending = new(), never = new(); readonly ConcurrentQueue<(int age, int square, DirtCity.Ground ground)> worked = new(); int age, sweep; bool dressAgain;
         readonly Stack<(TerrainData data, TerrainCollider solid)> spare = new();
-        Material clods, thrown, crumbs, sheet; readonly Material[] cityLawns = new Material[3]; Mesh[] tiles; Mesh wholeFar; MaterialPropertyBlock block; readonly List<Mesh> made = new();
+        DigGrass digGrass;
+        DigSurface demoSurface;
+        Material mats, clods, thrown, crumbs, sheet; readonly Material[] cityLawns = new Material[3]; Mesh[] tiles; Mesh wholeFar; MaterialPropertyBlock block; readonly List<Mesh> made = new();
         float quiet, settled = 99, dozerBlast = 99;
 
         static bool Wanted => SystemInfo.supportsComputeShaders
@@ -82,6 +88,9 @@ namespace CedarRally
         {
             if (Active == this) Active = null;
             if (archive != null && EraseArchive()) archive.Remove();
+            digGrass?.Dispose();
+            if (mats) Destroy(mats);
+            demoSurface?.Dispose();
             age++; Soil?.Dispose(); City?.Dispose(); foreach (var m in made) Destroy(m); foreach (var p in order) if (p.data) Destroy(p.data); foreach (var s in spare) Destroy(s.data); foreach (var m in new[] { clods, thrown, crumbs, sheet, cityLawns[0], cityLawns[1], cityLawns[2] }) if (m) Destroy(m);
         }
 
@@ -89,8 +98,10 @@ namespace CedarRally
 
         void Build()
         {
+            var args = Environment.GetCommandLineArgs();
+            bedrock = new BedrockMap(args.Contains("-flatBed"));
             var origin = new Vector3(Corner.x, -Under, Corner.y);
-            Soil = new DirtSim(origin, Squares, new Vector3Int(64, 20, 64), TestPaging ? (Soaking ? 96 : 32) : Pages, Cell, Room, 2.5f, 3, new[] { DirtSim.Soil.Dirt, DirtSim.Soil.Firm, DirtSim.Soil.Firm }) { near = 5, far = 6.5f };
+            Soil = new DirtSim(origin, Squares, new Vector3Int(64, 20, 64), TestPaging ? (Soaking ? 96 : 32) : Pages, Cell, Room, 2.5f, 3, new[] { DirtSim.Soil.Dirt, DirtSim.Soil.Clay, DirtSim.Soil.Firm, DirtSim.Soil.Sod }) { near = 5, far = 6.5f };
             clods = new Material(Resources.Load<Shader>("Dirt/DirtClods")); thrown = new Material(clods.shader); thrown.EnableKeyword("FLYING"); crumbs = new Material(clods.shader); crumbs.EnableKeyword("CRUMBS"); sheet = new Material(Resources.Load<Shader>("Dirt/DirtGround")); block = new MaterialPropertyBlock();
             var tired = new Vector4();
             for (int k = 0; k < 3; k++)
@@ -113,11 +124,33 @@ namespace CedarRally
             {
                 var ids = new List<Vector2>(); var tri = new List<int>(); int row = w / step + 1; for (int z = 0; z <= w; z += step) for (int x = 0; x <= w; x += step) ids.Add(new Vector2(x0 + x, z0 + z));
                 for (int z = 0; z + 1 < row; z++) for (int x = 0; x + 1 < row; x++) { int a = x + z * row, b = a + row; tri.Add(a); tri.Add(b); tri.Add(a + 1); tri.Add(a + 1); tri.Add(b); tri.Add(b + 1); }
-                var m = new Mesh { vertices = new Vector3[ids.Count], normals = new Vector3[ids.Count] }; m.SetUVs(0, ids); m.SetTriangles(tri, 0, false); m.bounds = new Bounds(new Vector3((x0 + w / 2f) * Cell, 0, (z0 + w / 2f) * Cell), new Vector3(w * Cell, 14, w * Cell)); m.UploadMeshData(true); made.Add(m); return m;
+                var m = new Mesh { vertices = new Vector3[ids.Count], normals = new Vector3[ids.Count] }; m.SetUVs(0, ids); m.SetTriangles(tri, 0, false);
+                m.bounds = new Bounds(new Vector3((x0 + w / 2f) * Cell, -bedrock.MaxDepth/2, (z0 + w / 2f) * Cell), new Vector3(w * Cell, 14 + bedrock.MaxDepth, w * Cell));
+                m.UploadMeshData(true); made.Add(m); return m;
             }
             tiles = new Mesh[TilesAcross * TilesAcross]; for (int k = 0; k < tiles.Length; k++) tiles[k] = Grid(k % TilesAcross * Tile, k / TilesAcross * Tile, Tile, 1); wholeFar = Grid(0, 0, N, FarStep);
 
             StartSpot = new Vector3(363, (City.HeightAt(363, 161.7f) ?? 2.5f) + .05f, 161.7f);
+            float depth = bedrock.Depth(StartSpot.x, StartSpot.z);
+            Debug.Log($"DIRT start depth {depth:F2} m");
+            if (args.Contains("-dirtTest") && args.Contains("-depthTrial") && args.Contains("-pitTrial"))
+            {
+                // Controlled fixture. Remove overburden before counting the initial mass.
+                trialCut = new int[N*N];
+                trialFloor = StartSpot.y - depth + .5f;
+            }
+            if (SystemInfo.supportsGeometryShaders)
+            {
+                digGrass = new DigGrass(Soil, origin, Squares, Cell, sheet);
+                mats = new Material(Resources.Load<Shader>("Dirt/SodMats"));
+                mats.SetVector("_Origin", origin);
+                mats.SetFloat("_Cell", Cell);
+                mats.SetInt("_Capacity", Soil.capacity);
+            }
+            if (args.Contains("-digDemo"))
+            {
+                demoSurface = new DigSurface(sheet, StartSpot, StartYaw, args);
+            }
             var dozer = Bulldozer.Make(this, StartSpot, StartYaw); foreach (var s in spare) dozer.PassThrough(s.solid);
             string[] under = { "Grass", "Ground base", "Scrub", "Sidewalks", "Roads", "Parking lots", "Plazas", "Kerbs", "Bridge decks", "Railway", "Far terrain" };
             foreach (var c in FindObjectsByType<MeshCollider>(FindObjectsSortMode.None)) if (under.Contains(c.name)) dozer.PassThrough(c);
@@ -165,7 +198,17 @@ namespace CedarRally
         {
             pending.Remove(s); if (plots.ContainsKey(s)) return; if (g == null) { never.Add(s); return; }
             float x0 = Corner.x + g.x * SquareSize, z0 = Corner.y + g.z * SquareSize; float[] pile = null; if (new Rect(x0, z0, SquareSize, SquareSize).Overlaps(new Rect(PileAt.x - 5, PileAt.y - 5, 10, 10))) { pile = new float[N * N]; for (int i = 0; i < pile.Length; i++) pile[i] = Pile(x0 + (i % N + .5f) * Cell, z0 + (i / N + .5f) * Cell); }
-            for (int i = 0; i < up.Length; i++) up[i] = g.height[i] + Under;
+            for (int i = 0; i < up.Length; i++)
+            {
+                up[i] = g.height[i] + Under;
+                if (g.kind[i] is 0 or >= 128) continue;
+                float x = x0 + (i % N + .5f)*Cell, z = z0 + (i / N + .5f)*Cell;
+                thickness[i] = Mathf.RoundToInt(bedrock.Depth(x,z) * (DirtSim.PerCell/Cell));
+                if (trialCut == null) continue;
+                float r = Vector2.Distance(new Vector2(x,z), new Vector2(StartSpot.x,StartSpot.z));
+                float floor = trialFloor + Mathf.Max(0,r-9) * 2;
+                trialCut[i] = Mathf.Clamp(Mathf.RoundToInt((g.height[i]-floor)*DirtSim.PerCell/Cell),0,thickness[i]);
+            }
             if (Soil.FreeCount == 0) { retry.Add(s); return; }
             uint[] counts = null, covers = null;
             try
@@ -177,11 +220,17 @@ namespace CedarRally
                 }
             }
             catch (Exception e) { Failed(s, e); retry.Add(s); return; }
-            var page = Soil.Lay(g.x, g.z, up, g.kind, Deep, pile);
+            var page = Soil.Lay(g.x, g.z, up, g.kind, thickness, pile, trialCut);
             if (page == null) { retry.Add(s); return; }
             retry.Remove(s);
             if (counts != null) { Soil.Restore(page, counts, covers); Restores++; }
-            var p = new Plot { page = page, ground = g, middle = new Vector3(x0 + SquareSize / 2, (g.low + g.high) / 2, z0 + SquareSize / 2) }; plots[s] = p; order.Add(p); p.low = g.low - Deep - .5f; p.tall = g.high - p.low + 7; var job = Take(p); Judge(job); Accept(job); if (counts != null) { Shape(job); if (job.shape) Give(job); } idle.Push(job); dressAgain = true;
+            var p = new Plot { page = page, ground = g, middle = new Vector3(x0 + SquareSize / 2, (g.low + g.high) / 2, z0 + SquareSize / 2) };
+            plots[s] = p; order.Add(p);
+            p.low = g.low - bedrock.MaxDepth - .5f;
+            p.tall = g.high - p.low + 7;
+            var job = Take(p); Judge(job); Accept(job);
+            if (counts != null || trialCut != null) { Shape(job); if (job.shape) Give(job); }
+            idle.Push(job); dressAgain = true;
         }
         void GiveBack(Plot p) { if (!p.solid) return; p.solid.gameObject.SetActive(false); spare.Push((p.data, p.solid)); p.solid = null; p.data = null; }
         (TerrainData, TerrainCollider) NewFloor()
@@ -330,7 +379,9 @@ namespace CedarRally
         bool Occupied(Plot p)
         {
             if (!p.solid) return false;
-            int n = Physics.OverlapBoxNonAlloc(p.middle, new Vector3(7, 6, 7), nearbyBodies, Quaternion.identity, ~0, QueryTriggerInteraction.Ignore);
+            var center = p.middle;
+            center.y = p.low + p.tall * .5f;
+            int n = Physics.OverlapBoxNonAlloc(center, new Vector3(7, p.tall * .5f, 7), nearbyBodies, Quaternion.identity, ~0, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < n; i++)
                 if (nearbyBodies[i].attachedRigidbody is { } body && !body.isKinematic) return true;
             return n == nearbyBodies.Length;
@@ -372,16 +423,19 @@ namespace CedarRally
 
         static bool Original(Plot p, uint[] counts, uint[] covers)
         {
-            int soil = Mathf.RoundToInt(Deep / Cell * DirtSim.PerCell);
-            int sod = Mathf.RoundToInt(.25f / Cell * DirtSim.PerCell);
-            uint layers = (uint)(soil - sod) << 12 | (uint)sod << 24;
+            int topsoil = Mathf.RoundToInt(DirtSim.TopsoilDepth / Cell * DirtSim.PerCell);
+            int roots = DirtSim.BelowRoots(Cell);
             var kinds = p.ground.kind;
             for (int i = 0; i < counts.Length; i++)
             {
                 bool dug = kinds[i] is > 0 and < 128;
+                int soil = Mathf.RoundToInt((p.ground.height[i]+Under-p.page.floor[i])*DirtSim.PerCell/Cell);
+                int sod = Math.Min(soil,topsoil);
+                uint layers = (uint)(soil-sod) << 12 | (uint)sod << 25;
                 if (counts[i] != (dug ? layers : 0u)) return false;
                 int k = kinds[i] & 127;
-                uint cover = (k > 0 ? 2u | (uint)(k - 1) << 24 : 0u) | (dug ? 16u : 72u) | (kinds[i] > 128 ? 128u : 0u);
+                uint cover = (k > 0 ? (uint)(k - 1) << 24 : 0u) | (dug ? sod > 0 ? 16u : 0x40000000u : 72u)
+                    | (kinds[i] > 128 ? 128u : 0u) | (k > 0 && (!dug || sod > roots) ? 2u : 0u);
                 if (covers[i] != cover) return false;
             }
             return true;
@@ -567,6 +621,12 @@ namespace CedarRally
         void Draw()
         {
             var cam = Camera.main; if (!cam) return; var eye = cam.transform.position;
+            if (Bulldozer.Active && (demoSurface != null || Bulldozer.Active.Driven))
+            {
+                var machine = Bulldozer.Active.transform;
+                demoSurface?.Stamp(machine);
+                digGrass?.Draw(machine.position);
+            }
             foreach (var m in new[] { clods, thrown, crumbs }) { m.SetBuffer("_Grains", Soil.Grains); m.SetBuffer("_Visible", Soil.Visible); m.SetFloat("_Radius", Cell * .5f); m.SetInt("_Capacity", Soil.capacity); m.SetVector("_GrainBase", Soil.GrainBase); }
             thrown.SetBuffer("_Flying", Soil.Flying); crumbs.SetBuffer("_Crumbs", Soil.Crumbs);
             if (dressAgain || Time.frameCount % 20 == 0) { dressAgain = false; dressed.Clear(); foreach (var p in order) if (p.loose && (p.middle - eye).sqrMagnitude < 110 * 110) dressed.Add(p.page); if (dressed.Count > DirtSim.CrumbMost) dressed.Sort((a, b) => Away(a, eye).CompareTo(Away(b, eye))); Soil.Dress(dressed); }
@@ -578,6 +638,13 @@ namespace CedarRally
             }
             var about = new Bounds(eye, Vector3.one * 500);
             Graphics.DrawProceduralIndirect(clods, about, MeshTopology.Triangles, Soil.DrawArgs, 0, null, null, UnityEngine.Rendering.ShadowCastingMode.Off);
+            if (mats)
+            {
+                mats.SetBuffer("_Grains", Soil.Grains);
+                mats.SetBuffer("_Visible", Soil.Visible);
+                mats.SetVector("_GrainBase", Soil.GrainBase);
+                Graphics.DrawProceduralIndirect(mats, about, MeshTopology.Triangles, Soil.DrawArgs, 0, null, null, UnityEngine.Rendering.ShadowCastingMode.Off);
+            }
             if (dressed.Count > 0) Graphics.DrawProceduralIndirect(crumbs, about, MeshTopology.Triangles, Soil.CrumbArgs, 0, null, null, UnityEngine.Rendering.ShadowCastingMode.Off);
             if (Soil.Restless) Graphics.DrawProceduralIndirect(thrown, about, MeshTopology.Triangles, Soil.FlyArgs, DirtSim.FlyDrawAt);
         }

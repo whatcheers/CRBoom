@@ -14,6 +14,9 @@ public class DirtSim : IDisposable
     {
         public float density, friction, cohesion, brittleness, healing, viscosity;      // kg/m3, degrees, Pa, -, 1/s, m2/s
         public static readonly Soil Dirt = new() { density = 1350, friction = 34, cohesion = 120, brittleness = 8, healing = 0 };
+        // A grain keeps its mass when it crumbles. Strength and viscosity vary by layer.
+        public static readonly Soil Clay = new() { density = 1350, friction = 46, cohesion = 4700, brittleness = 6, healing = .08f, viscosity = .024f };
+        public static readonly Soil Sod = new() { density = 1350, friction = 41, cohesion = 5900, brittleness = 4, healing = 0, viscosity = .01f };
         public static readonly Soil Firm = new() { density = 1350, friction = 44, cohesion = 3000, brittleness = 8, healing = .05f };   // undisturbed ground: stands as a bank until it is cut
     }
     [StructLayout(LayoutKind.Sequential)] public struct Collider
@@ -21,6 +24,7 @@ public class DirtSim : IDisposable
         public Vector3 centre; public float radius; public Quaternion rotation; public Vector3 velocity; public float friction;
         public Vector3 spin; public uint shape; public Vector3 extent; public float belt;
     }
+    internal const float TopsoilDepth = .30f, RootDepth = .075f;
     public const int PerCell = 4, MaxColliders = 16, Box = 1, Track = 2;
     const int Rows = 5;
     /// <summary>One square of the world that has soil: 128 x 128 columns. Heights in cells over the origin, a few frames old.</summary>
@@ -192,24 +196,39 @@ public class DirtSim : IDisposable
             a[i] = new Vector4(s.density / 1000, Mathf.Sqrt(2) * sine * 5 / 6, Mathf.Min(s.cohesion / s.density * step * step / cell / cell / tan / bulk, .4f), s.brittleness);
             b[i] = new Vector4(1 - Mathf.Exp(-s.healing * step), Mathf.Min(s.viscosity * step / cell / cell, .1f), .55f, 0);
         }
+        cs.SetInt("_BelowRoots", BelowRoots(cell));
         cs.SetVectorArray("_SoilA", a); cs.SetVectorArray("_SoilB", b);
     }
     static ComputeBuffer Filled(int n, uint v) { var b = new ComputeBuffer(n, 4); var d = new uint[n]; if (v != 0) Array.Fill(d, v); b.SetData(d); return b; }
 
+    internal static int BelowRoots(float cell) => Mathf.RoundToInt((TopsoilDepth - RootDepth) * PerCell / cell);
     public Page At(int x, int z) => x < 0 || z < 0 || x >= world.x || z >= world.y ? null : pageOf[x + z * world.x];
     public Vector2Int SquareOf(Vector3 p) => new(Mathf.FloorToInt((p.x - origin.x) / cell / Side), Mathf.FloorToInt((p.z - origin.z) / cell / Side));
     readonly float[] topsUp = new float[PageSize], bedUp = new float[PageSize]; readonly uint[] countsUp = new uint[PageSize], coverUp = new uint[PageSize]; static readonly uint[] still = new uint[1024];
     /// <summary>Lays soil in a square. For each column: height of the ground in metres over the origin; 0 hard, 1 to 3 which lawn, 128 more if it cannot be dug; and metres of loose dirt on top.</summary>
-    public Page Lay(int x, int z, float[] ground, byte[] kind, float deep, float[] loose = null, float topsoil = .25f)
+    public Page Lay(int x, int z, float[] ground, byte[] kind, int[] thickness, float[] loose = null, int[] cut = null)
     {
         if (At(x, z) != null || free.Count == 0) return null;
         int at = free.Pop(); var p = new Page { index = at, x = x, z = z, floor = new float[PageSize], born = Time.frameCount, tops = new NativeArray<float>(PageSize, Allocator.Persistent, NativeArrayOptions.UninitializedMemory), covers = new NativeArray<uint>(PageSize, Allocator.Persistent, NativeArrayOptions.UninitializedMemory) };
-        int soil = Mathf.RoundToInt(deep / cell * PerCell), sod = Mathf.RoundToInt(topsoil / cell * PerCell);
+        int topsoil = Mathf.RoundToInt(TopsoilDepth / cell * PerCell);
+        int roots = BelowRoots(cell);
         for (int i = 0; i < PageSize; i++)
         {
-            bool dug = kind[i] is > 0 and < 128; float top = ground[i] / cell, low = dug ? top - soil / (float)PerCell : top; int over = loose != null ? Mathf.RoundToInt(loose[i] / cell * PerCell) : 0; int k = kind[i] & 127;
-            bedUp[i] = low; p.floor[i] = low * cell; countsUp[i] = (uint)over | (dug ? (uint)(soil - sod) << 12 | (uint)sod << 24 : 0); topsUp[i] = top + over / (float)PerCell; p.laid += over + (dug ? soil : 0);
-            coverUp[i] = (over > 0 ? 4u | (uint)Mathf.Min(over, 255) << 8 : k > 0 ? 2u : 0) | (dug ? 16u : 64u) | (kind[i] > 128 ? 128u : 0) | (k > 0 ? (uint)(k - 1) << 24 : 0) | (!dug && over == 0 ? 8u : 0);
+            bool dug = kind[i] is > 0 and < 128;
+            int total = dug ? thickness[i] : 0, removed = dug && cut != null ? cut[i] : 0;
+            int soil = total - removed, sod = Math.Max(0, Math.Min(topsoil,total) - removed);
+            float low = ground[i] / cell - total / (float)PerCell;
+            int over = loose != null && removed == 0 ? Mathf.RoundToInt(loose[i] / cell * PerCell) : 0;
+            int k = kind[i] & 127;
+            bedUp[i] = low;
+            p.floor[i] = low * cell;
+            countsUp[i] = (uint)over | (uint)(soil-sod) << 12 | (uint)sod << 25;
+            topsUp[i] = low + (soil+over) / (float)PerCell;
+            p.laid += over + soil;
+            uint surface = over > 0 ? 4u | (uint)Mathf.Min(over,255) << 8 :
+                k > 0 && (!dug || (removed == 0 && sod > roots)) ? 2u : 0;
+            coverUp[i] = surface | (dug ? sod > 0 ? 16u : soil == 0 ? 0x40000000u : 0u : 64u)
+                | (kind[i] > 128 ? 128u : 0) | (k > 0 ? (uint)(k-1) << 24 : 0) | (!dug && over == 0 ? 8u : 0);
         }
         touched.SetData(zero, 0, at, 1);
         int first = at * PageSize; bed.SetData(bedUp, 0, first, PageSize); floorBuffer.SetData(topsUp, 0, first, PageSize); topBuffer.SetData(topsUp, 0, first, PageSize); counts.SetData(countsUp, 0, first, PageSize); cover.SetData(coverUp, 0, first, PageSize); change.SetData(still, 0, at * 1024, 1024);
@@ -231,7 +250,7 @@ public class DirtSim : IDisposable
     bool Current(Page p) => p.saved && p.savedRevision == p.revision && p.savedEpoch == archiveEpoch;
     public bool SnapshotValid(Page p) => CanArchive(p) && Current(p);
 
-    static int Amount(uint v) => (int)((v & 4095) + ((v >> 12) & 4095) + (v >> 24));
+    static int Amount(uint v) => (int)((v & 4095) + ((v >> 12) & 8191) + (v >> 25));
 
     /// <summary>False means no callback. Recheck SnapshotValid after writing, before eviction.</summary>
     public bool TrySnapshot(Page p, Action<uint[], uint[]> done)
@@ -356,7 +375,7 @@ public class DirtSim : IDisposable
         foreach (var page in open)
         {
             counts.GetData(packed, 0, page.index * PageSize, PageSize);
-            foreach (uint v in packed) stored += (v & 4095) + ((v >> 12) & 4095) + (v >> 24);
+            foreach (uint v in packed) stored += Amount(v);
         }
         int active = Positions().Length;
         long delta = stored + active + totals[0] + totals[2] - laid - totals[3];
@@ -433,7 +452,7 @@ public class DirtSim : IDisposable
             Weigh();
             Run("SurveyColumns", window.x * window.z, ("_Timers", timers), ("_Change", change), ("_Weights", weights), ("_Floor", floorBuffer), ("_Counts", counts), ("_Bed", bed));
             RunLive("TakeGrains", ("_Counts", counts), ("_Weights", weights), ("_Live", live), ("_Grains", grains), ("_Change", change));
-            Run("TurnColumns", window.x * window.z * 16, ("_Live", live), ("_Grains", grains), ("_Change", change), ("_Counts", counts), ("_Weights", weights), ("_Floor", floorBuffer), ("_Bed", bed));
+            Run("TurnColumns", window.x * window.z * 16, ("_Live", live), ("_Grains", grains), ("_Change", change), ("_Counts", counts), ("_Weights", weights), ("_Floor", floorBuffer), ("_Bed", bed), ("_Cover", cover));
             if (capture) Capture("after conversion / before compaction");
             Sort();
             if (capture)
@@ -559,7 +578,7 @@ public class DirtSim : IDisposable
         foreach (var p in open)
         {
             counts.GetData(c, 0, p.index * PageSize, PageSize); float x0 = origin.x + p.x * Side * cell, z0 = origin.z + p.z * Side * cell;
-            for (int i = 0; i < PageSize; i++) if (where(x0 + (i % Side + .5f) * cell, z0 + (i / Side + .5f) * cell)) n += (c[i] & 4095) + ((c[i] >> 12) & 4095) + (c[i] >> 24);
+            for (int i = 0; i < PageSize; i++) if (where(x0 + (i % Side + .5f) * cell, z0 + (i / Side + .5f) * cell)) n += Amount(c[i]);
         }
         foreach (var p in Positions()) if (where(p.x, p.z)) n++;
         int up = (int)(Thrown().air / GrainVolume + .5); if (up > 0) { var f = new Flight[up]; flying.GetData(f, 0, 0, up); for (int i = 0; i < up; i++) if (where(origin.x + f[i].position.x * cell, origin.z + f[i].position.z * cell)) n++; }
@@ -597,6 +616,15 @@ public class DirtSim : IDisposable
         return (new Vector3(d[i * 6], d[i * 6 + 1], d[i * 6 + 2]) * k, new Vector3(d[i * 6 + 3], d[i * 6 + 4], d[i * 6 + 5]) * (k * r));
     }
     public void WaitForCard() { aloft.GetData(new uint[4]); }
+    internal int MatCount()
+    {
+        int n = LiveNow(), count = 0;
+        if (n == 0) return 0;
+        var row = new Vector4[n];
+        grains.GetData(row, 0, capacity * 3, n);
+        foreach (var g in row) if (g.w >= 2 && g.w < 18) count++;
+        return count;
+    }
     public Vector3[] Positions() { int count = LiveNow(); if (count == 0) return new Vector3[0]; var v = new Vector4[count]; grains.GetData(v, 0, 0, count); var o = origin + new Vector3(corner.x, 0, corner.z) * (4 * cell); var seen = new List<Vector3>(count); foreach (var p in v) if ((BitConverter.SingleToInt32Bits(p.w) & 0xffff) != 3) seen.Add((Vector3)p * cell + o); return seen.ToArray(); }
     public void Dispose() { disposed = true; AsyncGPUReadback.WaitAllRequests(); foreach (var p in open) { p.tops.Dispose(); p.covers.Dispose(); } dress.Dispose(); foreach (var b in new[] { burstBuffer, crumbs, crumbArgs, flying, landing, events, aloft, flyArgs, live, liveArgs, visible, drawArgs, bed, counts, weights, topBuffer, cover, change, grains, spare, timers, states, blockList, groupList, args, sums, grid, floorBuffer, colliderBuffer, reactions, pagesBuffer, squaresBuffer, activeBuffer, nearBuffer, asked, wants, touched, landed, stamps, landedArgs }) b.Dispose(); foreach (var l in levels) l.Dispose(); cmd.Dispose(); UnityEngine.Object.Destroy(cs); }
 }

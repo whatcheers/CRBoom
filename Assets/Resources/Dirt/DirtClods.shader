@@ -50,6 +50,16 @@ Shader "Dirt/Clods"
                 c.r *= 1.45; c.colour = baseCol * (.75 + .45 * frac(e * 37.7)); c.turf = 2.0;
                 return c;
             }
+        #if !defined(FLYING) && !defined(CRUMBS)
+            if (e >= 20)
+            {
+                c.r = _Radius * (.58 + .69 * frac(e*137));
+                c.colour = float3(.19,.17,.14) * (.72+.66*frac(e*47));
+                return c;
+            }
+            if (e >= 2) c.r *= .35; // the mat renderer supplies the rest of this clod
+        #endif
+            c.r *= .73;
             // Black topsoil, brown subsoil, and what a mix of them looks like
             float3 sod = float3(.045, .031, .021), sub = float3(.15, .093, .052), mix = lerp(float3(.085, .055, .034), float3(.165, .105, .062), frac(e * 5.7));
             c.colour = (kind == 1 ? sub : kind == 2 ? sod : lerp(mix, sod, step(frac(e * 11.9), .18))) * (.75 + .5 * frac(e * 37.7)); c.turf = kind == 2 && frac(e * 3.3) < .3 ? 1 : 0;

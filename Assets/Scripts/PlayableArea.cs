@@ -12,7 +12,6 @@ namespace AlliantTower
         public const float HalfTile = 804.672f;
         /// <summary>Downtown and what is near it: the whole game until more tiles are built.</summary>
         public static readonly Rect Core = Rect.MinMaxRect(-975f, -1960f, 3f * HalfTile, HalfTile);
-        static readonly Vector2Int West = new(-1, 0);
         static readonly PlayableRegion CoreRegion = new(new[] { Core });
 
         public static PlayableArea Active { get; private set; }
@@ -57,7 +56,7 @@ namespace AlliantTower
             var parts = new List<Rect> { Core };
             foreach (var t in tiles)
             {
-                if (Mathf.Abs(t.x) <= 1 && (t.y == 0 || t.y == -1) && t != West) continue;     // the first tiles, which the core is cut from; West is open to its own edge
+                if ((t.x == 0 || t.x == 1) && (t.y == 0 || t.y == -1)) continue;     // the core covers these. West and Southwest are open to their own edges
                 parts.Add(Rect.MinMaxRect((2 * t.x - 1) * HalfTile, (2 * t.y - 1) * HalfTile, (2 * t.x + 1) * HalfTile, (2 * t.y + 1) * HalfTile));
             }
             if (parts.Count > 1) parts[0] = Rect.MinMaxRect(Core.xMin, -3f * HalfTile, Core.xMax, Core.yMax);

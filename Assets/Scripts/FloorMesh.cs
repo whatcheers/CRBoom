@@ -190,6 +190,9 @@ namespace AlliantTower
 
         /// <summary>The longest it held up one frame, ms.</summary>
         internal static double Worst;
+        /// <summary>All of it so far, ms, and how many floors.</summary>
+        internal static double Spent;
+        internal static int Merges;
         /// <summary>Does a floor or two a frame.</summary>
         sealed class Merger : MonoBehaviour
         {
@@ -213,7 +216,9 @@ namespace AlliantTower
                     foreach (var f in waiting) if (!f || f.due <= Time.time) { next = f; break; }
                     if (next is null) return;
                     waiting.Remove(next);
-                    if (next) next.MergeAgain();
+                    double from = clock.Elapsed.TotalMilliseconds;
+                    if (next) { next.MergeAgain(); Merges++; }
+                    Spent += clock.Elapsed.TotalMilliseconds - from;
                     Worst = System.Math.Max(Worst, clock.Elapsed.TotalMilliseconds);
                 }
             }

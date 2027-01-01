@@ -503,10 +503,12 @@ namespace AlliantTower
                 below = cells;
                 slabs[f] = cells;
             }
+            strays.Clear();
             CutWalls();
             if (counting) return;
+            foreach (var s in strays) AttachByBay(s, nx, nz);
             foreach (var u in undersides) Undersides(u, nx, nz);
-            foreach (var s in loose) AttachLoose(s);
+            foreach (var s in loose) AttachByBay(s, nx, nz);
         }
 
         readonly Dictionary<int, Cell[,]> slabs = new Dictionary<int, Cell[,]>();
@@ -832,6 +834,7 @@ namespace AlliantTower
         void HangSkin(CutSource skin, int firstMaterial)
         {
             const float step = 6f;
+            var panels = new Dictionary<(Vector3Int, int, int, int), List<CutPolygon>>();
             for (int m = 0; m < skin.submeshes.Length; m++)
                 for (int i = 0; i < skin.submeshes[m].Length; i += 3)
                 {
@@ -852,10 +855,17 @@ namespace AlliantTower
                             for (int f = 1; f < Levels.Length; f++)
                             {
                                 var part = Between(strip, Vector3.up, f == 1 ? float.MinValue : Levels[f - 1], f == Levels.Length - 1 ? float.MaxValue : Levels[f]);
-                                if (part != null && !Hang(part)) loose.Add(part);
+                                if (part == null) continue;
+                                var key = (Vector3Int.RoundToInt(t.normal * 50), Mathf.RoundToInt(Vector3.Dot(t.v[0].p, t.normal) * 10),
+                                    Mathf.FloorToInt(part.v.Average(c => Vector3.Dot(c.p, along)) / step), f);
+                                if (!panels.TryGetValue(key, out var panel)) panels[key] = panel = new List<CutPolygon>();
+                                panel.Add(part);
                             }
                     }
                 }
+            // The triangles of one panel go together: one each on a wall and on a floor leaves half of it standing as a tooth
+            foreach (var panel in panels.Values)
+                if (!Hang(panel)) foreach (var part in panel) if (!Hang(part)) loose.Add(part);
         }
 
         static IEnumerable<CutPolygon> Dice(CutPolygon p, Vector3 axis, float from, float step)
@@ -875,13 +885,23 @@ namespace AlliantTower
         static float Recess(CutPolygon t, Plane plane) => Mathf.Max(0, Clearance - t.v.Min(c => Vector3.Dot(c.p, plane.n) - plane.offset));
 
         // Hangs a bit of surface on the nearest wall behind it
-        bool Hang(CutPolygon t)
+        bool Hang(CutPolygon t) => Hang(new List<CutPolygon> { t });
+
+        bool Hang(List<CutPolygon> panel)
         {
             Plane best = null;
-            float bestD = float.PositiveInfinity;
+            float bestD = float.PositiveInfinity, area = 0;
+            var t = panel[0];
             Vector3 mid = Vector3.zero;
-            foreach (var c in t.v) mid += c.p;
-            mid /= t.v.Count;
+            foreach (var p in panel)
+            {
+                Vector3 m = Vector3.zero;
+                foreach (var c in p.v) m += c.p;
+                float a = p.Area();
+                mid += m / p.v.Count * a;
+                area += a;
+            }
+            mid /= area;
             foreach (var plane in planes)
             {
                 float facing = Vector3.Dot(t.normal, plane.n), off = Vector3.Dot(mid, plane.n) - plane.offset, d = Mathf.Abs(off) + (1 - facing) * .7f;
@@ -892,10 +912,13 @@ namespace AlliantTower
                 if (plane.spans.Any(r => r.Contains(at))) { best = plane; bestD = d; }
             }
             if (best == null) return false;
-            best.detail.Add(t);
-            if (Vector3.Dot(t.normal, best.n) > .7f) best.recess = Mathf.Max(best.recess, Recess(t, best));
+            best.detail.AddRange(panel);
+            if (Vector3.Dot(t.normal, best.n) > .7f) foreach (var p in panel) best.recess = Mathf.Max(best.recess, Recess(p, best));
             return true;
         }
+
+        const float Overhang = 1.5f;                                              // m that trim may stick out past the wall piece it hangs on
+        readonly List<CutPolygon> strays = new List<CutPolygon>();                // trim too far from every piece of its wall
 
         // Goes with the floor or roof that is nearest, sideways above all
         void AttachLoose(CutPolygon t)
@@ -904,6 +927,13 @@ namespace AlliantTower
             foreach (var c in t.v) mid += c.p;
             mid /= t.v.Count;
             float x = Vector3.Dot(mid, ax), z = Vector3.Dot(mid, az), bestD = float.MaxValue;
+            if (Mathf.Abs(t.normal.y) < .5f)
+            {
+                // Upright: all of a storey stands on the floor at its foot. By their own middles the two triangles of a panel would part, and one be left as a tooth.
+                int f = 1;
+                while (f < Levels.Length && Levels[f] <= mid.y) f++;
+                mid.y = Levels[f - 1];
+            }
             int best = -1;
             foreach (var level in slabs)
                 foreach (var c in level.Value)
@@ -948,12 +978,27 @@ namespace AlliantTower
                             if (part != null) column.Add(part);
                         }
                         if (counting) continue;
-                        var hung = byRun[run].Select(p => Between(p, plane.along, i == 0 ? float.MinValue : s0, i == n - 1 ? float.MaxValue : s1)).Where(p => p != null).ToList();
+                        float from = i == 0 ? s0 - Overhang : s0, to = i == n - 1 ? s1 + Overhang : s1;
+                        var hung = byRun[run].Select(p => Between(p, plane.along, from, to)).Where(p => p != null).ToList();
+                        if (i == 0) strays.AddRange(byRun[run].Select(p => p.Clip(plane.along, from, true)).Where(p => p != null));
+                        if (i == n - 1) strays.AddRange(byRun[run].Select(p => p.Clip(plane.along, to, false)).Where(p => p != null));
+                        var share = column.Select(_ => new List<CutPolygon>()).ToArray();
+                        foreach (var p in hung)
+                            for (int f = 1; f < Levels.Length; f++)
+                            {
+                                var band = Between(p, Vector3.up, f == 1 ? float.MinValue : Levels[f - 1], f == Levels.Length - 1 ? float.MaxValue : Levels[f]);
+                                if (band == null) continue;
+                                int on = column.FindIndex(c => c.floor == f);
+                                float y = band.v.Average(c => c.p.y);
+                                if (on < 0 && y < Levels[f - 1] + Overhang) on = column.FindIndex(c => c.floor == f - 1);
+                                if (on < 0 && y > Levels[f] - Overhang) on = column.FindIndex(c => c.floor == f + 1);
+                                if (on < 0) strays.Add(band); else share[on].Add(band);
+                            }
                         for (int c = 0; c < column.Count; c++)
                         {
                             var part = column[c];
                             var turn = Quaternion.Euler(0, -part.yaw, 0);
-                            var mine = hung.Select(p => Between(p, Vector3.up, c == 0 ? float.MinValue : Levels[part.floor - 1], c == column.Count - 1 ? float.MaxValue : Levels[column[c + 1].floor - 1])).Where(p => p != null).ToList();
+                            var mine = share[c];
                             if (plane.recess > 0) part.center -= plane.n * mine.Where(p => Vector3.Dot(p.normal, plane.n) > .7f).Select(p => Recess(p, plane)).DefaultIfEmpty(0).Max();
                             foreach (var p in mine)
                             {
@@ -1099,26 +1144,13 @@ namespace AlliantTower
         void Undersides(CutPolygon u, int nx, int nz)
         {
             if (u.v.Max(c => c.p.y) < Levels[0] + .6f) return;                    // the bottom of the model, on the ground
-            foreach (var cell in Grid(new List<CutPolygon> { u }, nx, nz))
-                if (cell != null) foreach (var part in cell.polys) AttachUnderside(part);
+            AttachByBay(u, nx, nz);
         }
 
-        void AttachUnderside(CutPolygon u)
+        void AttachByBay(CutPolygon u, int nx, int nz)
         {
-            if (Pieces.Count == 0) return;
-            float y = u.v.Average(c => c.p.y);
-            int f = 1;
-            while (f < Levels.Length - 1 && Levels[f] < y - .5f) f++;
-            Vector3 middle = u.v.Aggregate(Vector3.zero, (sum, c) => sum + c.p) / u.v.Count;
-            int idx = NearestSlab(f, middle);
-            if (idx < 0) idx = NearestSlabAnyFloor(middle);
-            if (idx < 0) idx = NearestAnyPiece(middle);
-            if (idx < 0) return;
-            var p = Pieces[idx];
-            var toLocal = Quaternion.Euler(0, -p.yaw, 0);
-            var hung = new CutPolygon { material = u.material, normal = toLocal * u.normal, v = u.v.Select(c => { c.p = toLocal * (c.p - p.center); return c; }).ToList() };
-            p.mesh.Face(hung.v, hung.normal, hung.material);
-            if (p.kind == PieceKind.Slab) p.detail.Add(hung);
+            foreach (var cell in Grid(new List<CutPolygon> { u }, nx, nz))
+                if (cell != null) foreach (var part in cell.polys) AttachLoose(part);
         }
 
         int NearestSlabAnyFloor(Vector3 at)

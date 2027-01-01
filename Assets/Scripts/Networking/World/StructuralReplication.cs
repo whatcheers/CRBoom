@@ -172,7 +172,7 @@ namespace CedarRally
         readonly HashSet<ulong> split = new();
 
         /// <summary>A lump of rubble has split into chunks. The seed cuts it the same way on every machine.</summary>
-        public static void Fractured(Piece p, Vector3 hit, int seed)
+        public static void Fractured(Piece p, Vector3 hit, int seed, bool landed)
         {
             if (!Recording) return;
             ulong id = active.Key(p);
@@ -181,7 +181,7 @@ namespace CedarRally
             active.resting.Remove(id);
             active.awake.Remove(id);
             active.dirty[id] = new Change { id = id, tick = ++active.tick, action = ActionKind.Fracture, position = p.transform.position,
-                rotation = new Quaternion(hit.x, hit.y, hit.z, 0), seed = seed, value = SessionManager.Clock };
+                rotation = new Quaternion(hit.x, hit.y, hit.z, landed ? 1 : 0), seed = seed, value = SessionManager.Clock };
         }
 
         public static void Chunk(Piece lump, Piece chunk, int n)
@@ -302,7 +302,7 @@ namespace CedarRally
                         {
                             piece.ApplyReplica(false);
                             piece.NetworkKey = id;
-                            var chunks = PieceFracture.Replica(piece, new Vector3(c.rotation.x, c.rotation.y, c.rotation.z), c.seed,
+                            var chunks = PieceFracture.Replica(piece, new Vector3(c.rotation.x, c.rotation.y, c.rotation.z), c.seed, c.rotation.w > .5f,
                                 c.value >= 0 && SessionManager.Clock - c.value < 1f);
                             if (chunks != null) foreach (var (chunk, n) in chunks) { Chunk(piece, chunk, n); loose.Add(chunk.NetworkKey); }
                             piece.ApplyReplica(true);

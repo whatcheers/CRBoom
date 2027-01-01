@@ -72,7 +72,10 @@ namespace AlliantTower
         static bool Plant => CedarRally.PlantBlast.Going;
         static int Enough => HeavyCollapse && !Plant ? 8 : 24;
         int plantShatters;
-        bool leftovers, plantFell;                                                // it lies there, for as long as this city is loaded
+        bool leftovers, plantFell, giantCame;                                     // it lies there, for as long as this city is loaded
+        internal static bool ShadeAfter = true;                                   // off only for a test
+        // The shadows of far rubble stay off once the giant has been: what he brought down is still there when he has gone
+        bool Shaded => Giant || plantFell || giantCame && ShadeAfter;
         float nextLeftovers;
         readonly Queue<Piece> skinQueue = new();
         readonly HashSet<Piece> skinPending = new();
@@ -114,7 +117,7 @@ namespace AlliantTower
         // Nor do small loose fragments. Their shadows are given back when he has gone.
         void ShadeFragments()
         {
-            float far = Giant || plantFell ? CedarRally.CamBotLoad.PieceShadow : 0;
+            float far = Shaded ? CedarRally.CamBotLoad.PieceShadow : 0;
             var eye = Camera.main;
             if (!eye) return;
             if (far <= 0)
@@ -144,7 +147,7 @@ namespace AlliantTower
         // Merged rubble far off casts no shadow. A few cells a frame are looked at.
         void ShadeRubble()
         {
-            float far = Giant || plantFell ? CedarRally.CamBotLoad.RubbleShadow : 0;
+            float far = Shaded ? CedarRally.CamBotLoad.RubbleShadow : 0;
             var eye = Camera.main;
             if (!eye) return;
             for (int n = 0; n < 24 && rubble.Count > 0; n++)
@@ -165,6 +168,7 @@ namespace AlliantTower
         void Update()
         {
             if (Plant) plantFell = true;
+            if (CedarRally.CamBotRaid.Active) giantCame = true;
             if (HeavyCollapse) AdvanceFlights(Time.deltaTime, true);
             if (Input.GetKeyDown(KeyCode.F3)) diagnostics = !diagnostics;
             if (!diagnostics) return;
@@ -227,8 +231,8 @@ namespace AlliantTower
             Trim(debris, Mounted ? Mathf.Min(96, activeStructuralBudget) : StructuralBudget);
             Trim(fragments, Mounted ? Mathf.Min(48, activeFragmentBudget) : FragmentBudget);
             Trim(summit, Mounted ? MountedSummitBudget : SummitBudget, true);
-            // All of it is gone over in about ten seconds, so nothing is left hanging in the air for long
-            if (!CedarRally.SessionManager.IsReplica) CheckSupports(Mathf.Clamp(resting.Count / 250, 8, Giant ? 32 : 40));
+            // All of it is gone over in about five seconds, so nothing is left hanging in the air for long
+            if (!CedarRally.SessionManager.IsReplica) CheckSupports(Mathf.Clamp(resting.Count / 250, 8, Giant ? 48 : 100));
             if (Time.time < nextFreeze) return;
             nextFreeze = Time.time + freezeInterval;
             FreezeResting(debris);
@@ -241,17 +245,22 @@ namespace AlliantTower
         // The exact shape of a piece stops only players: rubble passes through it, so it holds nothing up
         static bool IsSkin(Collider c) => c is MeshCollider && c.TryGetComponent(out Piece _);
 
-        static bool Stable(RaycastHit hit)
+        static bool Stable(RaycastHit hit) => hit.normal.y >= .45f && Stable(hit.collider);
+
+        static bool Stable(Collider c)
         {
-            if (hit.normal.y < .45f || IsSkin(hit.collider)) return false;
-            var body = hit.rigidbody;
+            if (IsSkin(c)) return false;
+            var body = c.attachedRigidbody;
             if (body && CedarRally.CamBotCrush.Owns(body)) return false;    // rubble slides off the giant
-            if ((Plant || Giant) && (body && !body.isKinematic || hit.collider.TryGetComponent(out Piece p) && !p.IsBroken)) return false;   // that is about to go too
+            if ((Plant || Giant) && (body && !body.isKinematic || c.TryGetComponent(out Piece p) && !p.IsBroken)) return false;   // that is about to go too
             return !body || body.isKinematic || body.IsSleeping();
         }
 
-        internal static bool HasSupportBelow(Piece p)
+        internal static bool HasSupportBelow(Piece p) => HasSupportBelow(p, out _, out _);
+
+        static bool HasSupportBelow(Piece p, out Collider on, out Vector3 at)
         {
+            on = null; at = default;
             if (!p || !p.Box) return false;
             Bounds b = p.Box.bounds;
             float inset = Mathf.Min(0.10f, b.extents.y * 0.75f);
@@ -269,7 +278,7 @@ namespace AlliantTower
             int count = Physics.BoxCastNonAlloc(start, half, Vector3.down, hits, rotation,
                 .55f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < count; i++)
-                if (hits[i].transform != p.transform && hits[i].distance > 0 && hits[i].point.y <= maxHitY && Stable(hits[i])) return true;
+                if (hits[i].transform != p.transform && hits[i].distance > 0 && hits[i].point.y <= maxHitY && Stable(hits[i])) { on = hits[i].collider; at = hits[i].point; return true; }
             return false;
         }
 
@@ -305,10 +314,101 @@ namespace AlliantTower
                 }
                 bool quiet = p.Body.IsSleeping() || (p.SummitDebris &&
                     p.Body.linearVelocity.sqrMagnitude < .04f && p.Body.angularVelocity.sqrMagnitude < .04f);
-                if (!quiet || p.IsLatched || !HasSupportBelow(p)) continue;
+                if (!quiet)
+                {
+                    p.RestTries = 0; p.NextRestCheck = 0;
+                    if (PieceFracture.Slow(p.Body)) PieceFracture.Landed(p, p.transform.position);   // in a heap a great slab can tremble for minutes
+                    continue;
+                }
+                if (p.IsLatched || PatientChecks && Time.time < p.NextRestCheck) continue;
+                if (!HasSupportBelow(p) && !(PatientChecks && Wedge(p))) { p.NextRestCheck = Time.time + RestAgain; continue; }
                 list.RemoveAt(i);
                 Settle(p);
             }
+        }
+
+        // ---- what a resting piece is held by ----
+        internal static bool PatientChecks = true;                                // off only for a test
+        const float RestAgain = 1;                                                // s before a piece that lies still without a support is looked at again
+        const int WedgeTries = 3;                                                 // that often in a row, and it is stuck fast among others
+        static readonly List<Collider> props = new();
+
+        // Asleep, but the look straight down starts inside what it leans on. It stays for as long as all that it touches does.
+        static bool Wedge(Piece p)
+        {
+            if (p.SummitDebris || !p.Body.IsSleeping() || ++p.RestTries < WedgeTries) return false;
+            int count = Against(p);
+            if (count == near.Length) return false;
+            props.Clear();
+            for (int i = 0; i < count; i++)
+            {
+                var c = near[i];
+                if (c.transform == p.transform || IsSkin(c) || c.gameObject.layer == CedarRally.Player.Layer) continue;
+                if (c is TerrainCollider || !Stable(c)) return false;             // it can be dug away or move
+                props.Add(c);
+            }
+            if (props.Count == 0) return false;
+            Hold(p, props);
+            p.Wedged = true;
+            return true;
+        }
+
+        static void Hold(Piece p, List<Collider> by)
+        {
+            p.Props = by.ToArray();
+            p.PropsAt = new Vector3[p.Props.Length];
+            for (int i = 0; i < p.Props.Length; i++) p.PropsAt[i] = p.Props[i].bounds.center;
+        }
+
+        static void LetGo(Piece p)
+        {
+            p.Props = null; p.PropsAt = null;
+            p.Wedged = false; p.RestTries = 0; p.NextRestCheck = 0;
+        }
+
+        // Nothing that held it has moved, broken loose or gone, so there is no need to search again
+        static bool StillHeld(Piece p)
+        {
+            if (p.Props == null) return false;
+            for (int i = 0; i < p.Props.Length; i++)
+            {
+                var c = p.Props[i];
+                if (!c || !c.enabled || !c.gameObject.activeInHierarchy || !(p.Wedged || c is BoxCollider ? (c.bounds.center - p.PropsAt[i]).sqrMagnitude < .0004f : StillGround(c, p.PropsAt[i])) || !Stable(c)) return false;
+            }
+            return true;
+        }
+
+        // The ground can be dug away with its collider still there: one ray at that collider alone
+        static bool StillGround(Collider c, Vector3 at) =>
+            c.Raycast(new Ray(at + Vector3.up * .3f, Vector3.down), out var hit, .6f) && Mathf.Abs(hit.point.y - at.y) < .03f;
+
+        static Vector3 Mark(Collider c, Vector3 at) => c is BoxCollider ? c.bounds.center : at;
+
+        // The full search. What it finds is remembered: what it lies on, and something within Slack of it, which is often the same.
+        static bool Held(Piece p)
+        {
+            if (!HasSupportBelow(p, out var on, out var at)) return false;
+            p.Props = null; p.PropsAt = null;
+            if (p.SummitDebris) return true;
+            if (!(on is BoxCollider) && !StillGround(on, at)) on = null;          // an edge the ray would miss
+            if (on && (p.Box.ClosestPoint(at) - at).sqrMagnitude < Slack * Slack)
+            {
+                p.Props = new[] { on }; p.PropsAt = new[] { Mark(on, at) };
+                return true;
+            }
+            int count = Against(p);
+            bool touches = false;
+            Collider beside = null;
+            for (int i = 0; i < count; i++)
+            {
+                if (near[i].transform == p.transform || IsSkin(near[i]) || near[i].gameObject.layer == CedarRally.Player.Layer) continue;
+                touches = true;
+                if (!(near[i] is BoxCollider) || !Stable(near[i])) continue;
+                beside = near[i];
+                break;
+            }
+            if (on && beside) { p.Props = new[] { on, beside }; p.PropsAt = new[] { Mark(on, at), beside.bounds.center }; }
+            return touches;
         }
 
         void Settle(Piece p)
@@ -340,6 +440,7 @@ namespace AlliantTower
             slots.Add(p, resting.Count);
             resting.Add(p);
             Schedule(p);
+            PieceFracture.Landed(p, p.transform.position);
         }
 
         static Vector3Int Cell(Piece p) => Vector3Int.FloorToInt(p.transform.position / 32f);
@@ -476,7 +577,7 @@ namespace AlliantTower
                 if (pending.TryGetValue(cell, out var bucket) && bucket.Remove(p) && bucket.Count == 0)
                     pending.Remove(cell);
             }
-            if (p) { p.Resting = false; p.Skin(false); }
+            if (p) { p.Resting = false; LetGo(p); p.Skin(false); }
             resting[i] = resting[resting.Count - 1];
             slots[resting[i]] = i;
             resting.RemoveAt(resting.Count - 1);
@@ -487,11 +588,16 @@ namespace AlliantTower
         static readonly Collider[] near = new Collider[24];
 
         // Whether anything at all is against it. The box round a leaning piece is much bigger than the piece.
-        static bool Touches(Piece p)
+        static int Against(Piece p)
         {
             var box = p.Box;
-            int count = Physics.OverlapBoxNonAlloc(p.transform.TransformPoint(box.center), HalfSize(box) + Vector3.one * Slack, near,
+            return Physics.OverlapBoxNonAlloc(p.transform.TransformPoint(box.center), HalfSize(box) + Vector3.one * Slack, near,
                 p.transform.rotation, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        }
+
+        static bool Touches(Piece p)
+        {
+            int count = Against(p);
             for (int i = 0; i < count; i++)
                 if (near[i].transform != p.transform && !IsSkin(near[i]) && near[i].gameObject.layer != CedarRally.Player.Layer) return true;
             return false;
@@ -532,7 +638,7 @@ namespace AlliantTower
                 }
                 // Summit chunks can rest at any angle. Other settled chunks recheck their
                 // own support after a supporting body is removed or blasted loose.
-                if (HasSupportBelow(p) && (p.SummitDebris || Touches(p))) continue;
+                if (PatientChecks ? StillHeld(p) || !p.Wedged && Held(p) : p.Wedged ? StillHeld(p) : HasSupportBelow(p) && (p.SummitDebris || Touches(p))) continue;
                 // A failed check only establishes that this piece lost support.
                 // Let the sweep check neighbours individually to avoid waking stable piles.
                 p.Thaw();

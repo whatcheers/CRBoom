@@ -2,9 +2,9 @@
   "min_x": -2414.016,
   "min_z": -5632.704,
   "max_x": 7242.048,
-  "max_z": 804.672,
+  "max_z": 2414.016,
   "width": 3072,
-  "height": 2048,
+  "height": 2560,
   "tiles": [
     {
       "name": "downtown",
@@ -115,6 +115,11 @@
       "name": "lincolnheights",
       "tx": 4,
       "ty": 0
+    },
+    {
+      "name": "moundview",
+      "tx": 1,
+      "ty": 1
     }
   ]
 }

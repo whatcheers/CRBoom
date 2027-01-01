@@ -2,7 +2,7 @@
 
 A physics-driven destruction sandbox, competitive shooter, and story campaign set in a real-scale 3D downtown Cedar Rapids, Iowa, built in Unity.
 
-**Version: Alpha 1.1** (Windows 64-bit)
+**Version: Alpha 1.3** (Windows 64-bit)
 
 Every downtown building can be blown apart — complete with clear windows, furnished interior rooms, skywalks, and detailed local landmarks including the Alliant Tower, Quaker Oats, Cedar Crossing Casino, Mercy Medical Center, and the Federal Courthouse, which you can walk through on all eight floors. Get around on foot with rocket jumping and wall climbing, drive eight rally cars powered by *Richard Burns Rally* NGP handling physics, place sticky charges, or fire the Mount Trashmore howitzer. Play solo through the story campaign, face off against an AI rival or up to eight players on LAN, or take on the standalone CamBot boss mode.
 
@@ -54,9 +54,9 @@ Every downtown building can be blown apart — complete with clear windows, furn
 
 ## Playing on Windows (No Unity Required)
 
-The standalone installer (`CRBoom-Alpha-1.1-Setup.exe`) is not hosted in this repository. If you have a copy:
+The standalone installer (`CRBoom-Alpha-1.3-Setup.exe`) is not hosted in this repository. If you have a copy:
 
-- Requires **64-bit Windows** and at least **5 GB** of free disk space.
+- Requires **64-bit Windows** and at least **8 GB** of free disk space.
 - Windows SmartScreen may show an unknown publisher warning because the installer is unsigned.
 - To update, run a newer installer over the existing installation. To uninstall, use **Windows Settings > Installed apps**.
 
@@ -83,7 +83,7 @@ Internet/WAN play is not yet supported. See [Tools/Multiplayer.md](Tools/Multipl
 1. In Unity Hub, add this folder (`cr-destruction/unity`) and open it.
 2. Open `Assets/DowntownWalk/DowntownWalk.unity` and press Play.
 3. To build the Windows player, run **Alliant Tower > Build Windows Game** (writes to `Build/CRBoom/`).
-4. To package the installer, run `ISCC.exe CRBoom.iss` from this folder (writes `Release/CRBoom-Alpha-1.1-Setup.exe`). Pass `/DBuildDir=Build\CRBoomAlpha11` to package from an alternate build directory.
+4. To package the installer, run `ISCC.exe CRBoom.iss` from this folder (writes `Release/CRBoom-Alpha-1.3-Setup.exe`). Pass `/DBuildDir=Build\CRBoomAlpha11` to package from an alternate build directory.
 
 The scene the built game uses, `Assets/Generated/Reduced/DowntownWalk.unity`, is not in the repository. **Build Windows Game** makes it. Before a headless network build on a fresh copy, make it with **Alliant Tower > Generate Reduced Downtown Scene**.
 
