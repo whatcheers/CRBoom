@@ -5,7 +5,7 @@ CRBoom has always been built from real maps of Cedar Rapids. This update goes fu
 ## Built from the real thing
 
 - **Federal Courthouse.** Walk all eight floors, with five courtrooms, the law library, offices, working elevators and the hanging sculpture in the lobby. The layout starts from floor plans published by the federal government. Where no plan is public, we worked from photos and laser height scans.
-- **City Hall.** All four floors follow the city's own building plans, from the walls to where the furniture sits, and the council chamber has its dais and pews. It slipped into Alpha 1.2 without a mention, so go take a look.
+- **City Hall.** All four floors follow the city's own building plans, from the walls to where the furniture sits, and the council chamber has its dais and pews. It arrived in Alpha 1.2.
 - **3rd Avenue parking ramp.** Rebuilt from aerial photos and height scans. Drive up five laps and take the spiral back down. Then bring it down.
 - **1st Avenue West and NewBo.** 21 buildings along 1st Avenue West, including St. Patrick's Church, were rebuilt from county photos, along with more of NewBo.
 - **Roads.** Cracks, patches and worn pavement follow the city's 2023 street survey. If your street is rough in real life, it's rough here.
@@ -40,7 +40,6 @@ CRBoom has always been built from real maps of Cedar Rapids. This update goes fu
 ## Also new
 
 - Footsteps change with the surface, and each part of town has its own outdoor sound.
-- Rockets are faster and now drop with distance.
 - Starting a fresh map clears all digging and rubble.
 - Fixed black surfaces on wrecked buildings, rockets hanging in midair, roof edges vanishing when a building was hit, and the ambulance getting stuck on rubble.
 
