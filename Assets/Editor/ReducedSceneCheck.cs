@@ -65,6 +65,7 @@ namespace AlliantTower.EditorTools
                 catch (InvalidOperationException e) { faults.Add(e.Message); Debug.LogError("[ReducedCheck] " + e.Message); }
             }
             CheckCrossing(area, "1st Avenue", new Vector2(-202.6f, 82.3f), new Vector2(-385.2f, -26f));
+            CheckCrossing(area, "1st Avenue West", new Vector2(-948f, -296.2f), new Vector2(-1002f, -322.2f));
             CheckCrossing(area, "8th Avenue", new Vector2(306.1f, -562.9f), new Vector2(213.8f, -624.5f), new Vector2(119.9f, -681.9f));
             CheckCrossing(area, "12th Avenue", new Vector2(623.3f, -909.1f), new Vector2(477.7f, -1104.8f));
             CheckCrossing(area, "C Street SW over Prairie Creek", new Vector2(2334, -3005), new Vector2(2358, -3060));

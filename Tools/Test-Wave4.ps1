@@ -109,7 +109,7 @@ function Invoke-WaveStep([string]$Name) {
     if ($Name -eq 'Play') {
         foreach ($mode in @('walk','drive')) {
             $crossings = @(Select-String -LiteralPath $log -Pattern "REDUCED MAP PASS $mode across ")
-            if ($crossings.Count -ne 6) { throw "Missing $mode crossings. See $log" }
+            if ($crossings.Count -ne 9) { throw "Missing $mode crossings. See $log" }
         }
     }
     Write-Host "[Wave 4] $Name passed in $($timer.Elapsed)"

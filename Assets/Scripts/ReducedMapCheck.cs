@@ -73,7 +73,7 @@ namespace AlliantTower
             }
             if (Environment.GetCommandLineArgs().Contains("-wave4Check"))
             {
-                Check(pins.Length == 19, $"visible fast-travel destinations {pins.Length}");
+                Check(pins.Length == 20, $"visible fast-travel destinations {pins.Length}");
                 yield return Wave4();
                 Finish();
                 yield break;
@@ -104,12 +104,12 @@ namespace AlliantTower
             Check(roots.Length == 22 && roots.Select(g => g.name).Distinct().Count() == 22 &&
                   roots.All(g => g.activeInHierarchy && land.Contains(g.transform)), $"tiles with landing surfaces {roots.Length}");
             double km2 = area.Shape.Rects.Sum(r => (double)r.width * r.height) / 1e6;
-            Check(Math.Abs(km2 - 52.347995) < .00001, $"playable area {km2:F6} km2");
+            Check(Math.Abs(km2 - 54.663867) < .00001, $"playable area {km2:F6} km2");
             // Counts in the last reduced scene before the perimeter was opened. Check each root separately:
             // a new building exposed by moving the perimeter must not mask a loss on another tile.
             var baseline = new (string tile, int count)[]
             {
-                ("downtown", 523), ("west", 168), ("east", 2609), ("south", 2546), ("southwest", 381),
+                ("downtown", 523), ("west", 3300), ("east", 2609), ("south", 2546), ("southwest", 381),
                 ("southeast", 444), ("jonespark", 848), ("vanvechten", 249), ("prairiepark", 132),
                 ("southridge", 129), ("moyna", 9), ("sacfox", 32), ("oldriver", 0), ("bowlingsw", 1456),
                 ("us30west", 57), ("prairiecreek", 62), ("worthington", 12), ("collegefarms", 0), ("woodmoor", 0)
@@ -138,6 +138,9 @@ namespace AlliantTower
                 ("Mount Vernon Road at East", 3*h, 7.90f, 92.06f),
                 ("Mount Vernon Road at Erskine", 5*h, -16.52f, 91.03f),
                 ("Mount Vernon Road at Lincoln Heights", 7*h, -11.90f, 89.95f),
+                ("1st Avenue West", -975f, -309.21f, 244.27f),
+                ("F Avenue NW", -975f, 222.42f, 270.65f),
+                ("E Avenue NW", -975f, 107.87f, 270.85f),
                 ("26th Street", 3060.65f, -h, -.3f),
                 ("42nd Street", 4902.35f, -h, .02f),
                 ("44th Street", 5699.15f, -h, .08f)

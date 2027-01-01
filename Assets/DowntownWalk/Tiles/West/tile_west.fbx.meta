@@ -187,6 +187,166 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Hero_WestFA_B1252
+    second: {fileID: 2100000, guid: 19d5c5263886d2f48b0e42059abf86d5, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_WestFA_B1254
+    second: {fileID: 2100000, guid: 246a60831ee5def42848e066b64e345c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_WestFA_B1255
+    second: {fileID: 2100000, guid: 4a45ea3abd1fa6f4395af307b58ef7b4, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_WestFA_B515
+    second: {fileID: 2100000, guid: 83ce6fa4d2f382b44b581a8381d191ce, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_WestFA_B715
+    second: {fileID: 2100000, guid: d38c8a4bc33dcdf4a995b0ca20b72ad3, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_WestFA_Crow
+    second: {fileID: 2100000, guid: c59b64eea78bd0a48bd1bc438875f333, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_WestFA_FamDollar
+    second: {fileID: 2100000, guid: c409af93d3b33774285d92a603914a18, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_WestFA_Festival
+    second: {fileID: 2100000, guid: 366ccff647938864b8452a33f9444247, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_WestFA_Flats492
+    second: {fileID: 2100000, guid: 7040804dc7b0f2647a60bdb8490e8bc7, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_WestFA_Flats639
+    second: {fileID: 2100000, guid: 9ea3e33ee8e3b8245b4b22a8598027a4, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_WestFA_H605
+    second: {fileID: 2100000, guid: 5874c70b5163de442a0f41f70ab2dca6, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_WestFA_Hut
+    second: {fileID: 2100000, guid: 0f3cc584210167742a5f07532d404778, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_WestFA_LongHouse
+    second: {fileID: 2100000, guid: 386c08c14bef68b448d264040ff834a5, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_WestFA_Mall
+    second: {fileID: 2100000, guid: 94e9ee8801942ff4f808f9ab88966365, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_WestFA_Mill
+    second: {fileID: 2100000, guid: 7c0636b003bf26245969f4979b4c8841, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_WestFA_MrB
+    second: {fileID: 2100000, guid: faeae383ecfc0c043827975ea5cc7d9d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_WestFA_Roof_Copper
+    second: {fileID: 2100000, guid: e9bf2eacd4c563d40be0b72fe89faa12, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_WestFA_Roof_Membrane
+    second: {fileID: 2100000, guid: c62138d305077a04dbcb492cf7e072c1, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_WestFA_Roof_Metal_Green
+    second: {fileID: 2100000, guid: 0fa6fec1b191d4e4ebb60b969bb28308, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_WestFA_Roof_Metal_Grey
+    second: {fileID: 2100000, guid: 8e8a845381218af4cbed6a15154c6779, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_WestFA_Roof_Shingle_Brown
+    second: {fileID: 2100000, guid: 81f7b879ce5d4be409d67eafabb68650, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_WestFA_Roof_Shingle_Dark
+    second: {fileID: 2100000, guid: a10723efaff14b145948166a1287cb84, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_WestFA_Roof_Shingle_Green
+    second: {fileID: 2100000, guid: 06f6dd07c5f1f2e4e8e43b8c2806a31b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_WestFA_Roof_Shingle_Grey
+    second: {fileID: 2100000, guid: 4f9258769ada42d45aea56ff52cd5831, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_WestFA_Roof_Shingle_Light
+    second: {fileID: 2100000, guid: 5d0f2c5aa516e194e97681878e5038f2, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_WestFA_Roof_Tar
+    second: {fileID: 2100000, guid: 3e00a160bed5afd49b952ce81b1989af, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_WestFA_Roof_Trim
+    second: {fileID: 2100000, guid: e13f64e5327123d4db54e4fb5d9f5a9b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_WestFA_S737
+    second: {fileID: 2100000, guid: a0f28da68e265f6488a6ea2feb167f46, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_WestFA_School
+    second: {fileID: 2100000, guid: 1df2f6decde4fa84386f9b269131d43d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_WestFA_Sheds
+    second: {fileID: 2100000, guid: 36b252a3b5ef57241a66b407c18e4cfa, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_WestFA_Shop646
+    second: {fileID: 2100000, guid: c31c4d56e6c944446a3c04c81a454cab, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hero_WestFA_StPat
+    second: {fileID: 2100000, guid: c59ec0de81c1b704ab65da35533e7390, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Prop_Metal
     second: {fileID: 2100000, guid: ad9bf11c7adb4a147a71c4157123617e, type: 2}
   - first:
