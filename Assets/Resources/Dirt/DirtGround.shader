@@ -16,11 +16,12 @@ Shader "Dirt/Ground"
         #include "UnityCG.cginc"
         #include "Lawn.cginc"
         struct data { float4 vertex : POSITION; float3 normal : NORMAL; float4 texcoord : TEXCOORD0; float4 texcoord1 : TEXCOORD1; float4 texcoord2 : TEXCOORD2; uint id : SV_VertexID; };
-        struct Input { float4 look; float4 more; float3 worldPos; float3 up; float4 rubble; };      // look: lawn, bare, hard, topsoil; more: loose, second and third kind of lawn; rubble: rgb linear, a=flag
+        struct Input { float4 look; float4 more; float3 worldPos; float4 up; float4 rubble; };      // look: lawn, bare, hard, topsoil; more: loose, second and third kind of lawn; rubble: rgb linear, a=flag; up: w how much it moves
         fixed4 _Tint, _Tint2, _Tint3; float4 _Tireds;
         float _Cell; float3 _Origin; float4 _Square;       // first column, height of the mesh
     #if defined(SHADER_API_D3D11) || defined(SHADER_API_VULKAN)
         #include "DirtPages.cginc"
+        float4 _GrainBase;
         StructuredBuffer<float> _Tops; StructuredBuffer<uint> _Cover;
         // Past the edge of the soil the ground goes on as it was
         float Top(int2 c)
@@ -35,11 +36,12 @@ Shader "Dirt/Ground"
         #if defined(SHADER_API_D3D11) || defined(SHADER_API_VULKAN)
             int2 low = (int2)_Square.xy, c = low + (int2)(v.texcoord.xy + .5); uint at = At(c); if (at < PAGE) at = At(clamp(c, low, low + 127));
             uint cover = _Cover[at], kind = (cover >> 24) & 3; float h = Top(c), deep = ((cover >> 8) & 255) / 4.0; bool bare = (cover & 200) == 72;
-            if ((cover & 5) == 5) h -= min(deep, .12);                 // the clods stick out of it
+            float stir = (cover & 5) == 5 ? StirAt(c, _GrainBase) : 0;
+            if ((cover & 5) == 5) h -= min(deep, lerp(.12, .45, stir));                 // the clods stick out of it
             else if (deep < 1) h -= deep * (1 - deep);                 // thin dirt is crumbs, not a skin
             if (bare) h -= .15;
             v.vertex.xyz = float3((v.texcoord.x + .5) * _Cell, _Origin.y + h * _Cell - _Square.z, (v.texcoord.y + .5) * _Cell);
-            v.normal = normalize(float3(Top(c - int2(1, 0)) - Top(c + int2(1, 0)), 2, Top(c - int2(0, 1)) - Top(c + int2(0, 1)))); o.up = v.normal;
+            v.normal = normalize(float3(Top(c - int2(1, 0)) - Top(c + int2(1, 0)), 2, Top(c - int2(0, 1)) - Top(c + int2(0, 1)))); o.up = float4(v.normal, stir);
             o.look = float4((cover & 2) != 0, bare, (cover & 192) == 64, (cover & 144) != 0); o.more = float4(min(deep, 4), kind == 1, kind == 2, (cover & 0x40000000u) != 0);
             bool isRubble = (cover & 32u) != 0u;
             float3 rcol = float3((cover >> 16) & 15u, (cover >> 20) & 15u, (cover >> 26) & 15u) / 15.0;
@@ -66,10 +68,10 @@ Shader "Dirt/Ground"
             // Steep sides take the pattern from the side, or it would be drawn out into streaks
             float2 p = i.worldPos.xz; float mixed = (noise(i.worldPos.xz * 5 + i.worldPos.y * 7) - .5) * .16;
             if (i.up.y + mixed < .72) p = abs(i.up.x) + mixed > abs(i.up.z) ? i.worldPos.zy + 31.7 : i.worldPos.xy + 17.3;
-            float n = lumps(p), broad = noise(p * 1.3), looseHere = i.more.x;
+            float still = 1 - i.up.w, n = lerp(.5, lumps(p), .2 + .8 * still), broad = noise(p * 1.3), looseHere = i.more.x;
             float cover = saturate((looseHere * .95 - n * .75 - broad * .25) * 4 + .1);        // how much of the spot the loose dirt hides
             if (i.look.z > .5) clip(cover - .5);
-            float far = distance(i.worldPos, _WorldSpaceCameraPos); float3 coarse = crumbs(p * 9, 3) * saturate(1.5 - far / 30), fine = crumbs(p * 27, 11) * saturate(1.4 - far / 13);
+            float far = distance(i.worldPos, _WorldSpaceCameraPos); float3 coarse = crumbs(p * 9, 3) * saturate(1.5 - far / 30) * still, fine = crumbs(p * 27, 11) * saturate(1.4 - far / 13) * still;
             float lit = clamp(dot(coarse.yz * .55 + fine.yz * .4, _WorldSpaceLightPos0.xz), -.75, .9), pits = saturate(.55 + .5 * coarse.x + .35 * fine.x + saturate(far / 30) * .35);
             float3 firm = lerp(float3(.225, .094, .041), float3(.046, .029, .019), smoothstep(.3, .7, i.look.w + (n - .5) * .5));
             float3 loose = lerp(float3(.095, .06, .036), float3(.165, .104, .06), broad * .6 + n * .4);

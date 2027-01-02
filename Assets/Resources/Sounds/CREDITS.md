@@ -105,3 +105,16 @@ Vehicle engines are simulated live at 96 kHz via `FiringOrderUnity.dll`, built f
 | Middle speed | [1967 Caterpillar D8H dozer](https://www.youtube.com/watch?v=LLMMiSLsg4M) | Purple Wave | [CC BY](https://creativecommons.org/licenses/by/3.0/), changed |
 | Full speed and low end | [G15-20 Caterpillar Working](https://archive.org/details/GOLD_TAPE_15_Tanks_Bulldozers) | USC Cinema / Sunset Editorial | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | Tracks | [G15-18 Bulldozer Driving](https://archive.org/details/GOLD_TAPE_15_Tanks_Bulldozers) | USC Cinema / Sunset Editorial | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
+
+## Cat 320 excavator
+
+`Resources/Dirt/cat320-engine.bytes` holds the engine, cut into engine cycles, equalized and played at the machine's rpm, and the bucket knocks. The pump and swing whine, the travel alarm, the starter and the falling soil are made in code.
+
+| Part | Recording | By | Licence |
+|---|---|---|---|
+| Idle | [1996 Caterpillar 320](https://www.youtube.com/watch?v=OK6dJJXeBKQ) | Purple Wave | [CC BY](https://creativecommons.org/licenses/by/3.0/), changed |
+| Working speed | [2007 Caterpillar 320C L](https://www.youtube.com/watch?v=J7QDhw3Fm-A) | Purple Wave | [CC BY](https://creativecommons.org/licenses/by/3.0/), changed |
+| Under load | [2006 Caterpillar 320CL](https://www.youtube.com/watch?v=Tq2xwn79eIE) | Purple Wave | [CC BY](https://creativecommons.org/licenses/by/3.0/), changed |
+| Bucket knocks | [1998 Caterpillar 320BL](https://www.youtube.com/watch?v=b3kYr8vtuG4), [1998 Caterpillar 320B L](https://www.youtube.com/watch?v=b4Oh9FpIFkU), [2006 Caterpillar 320C LU](https://www.youtube.com/watch?v=UlNcT76aTng) | Purple Wave | [CC BY](https://creativecommons.org/licenses/by/3.0/), changed |
+| Bucket on hard ground | [Komatsu S280 breaking pavement](https://freesound.org/people/AGFX/sounds/378102/) | AGFX | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| Tracks | The D8H tracks above | USC Cinema / Sunset Editorial | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |

@@ -13,7 +13,7 @@ namespace CedarRally
     {
         public enum State { OnFoot, GettingIn, InCar, Down, Artillery, Splatted, InMachine }
         public SummitGun Gun { get; private set; }
-        public Bulldozer Machine { get; private set; }
+        public HeavyMachine Machine { get; private set; }
         internal PlayerRagdoll Ragdoll => ragdoll;
 
         public static Player Instance => PlayerRegistry.LocalPlayer;
@@ -325,7 +325,7 @@ namespace CedarRally
                 if (IsLocal) Gun.Mount();
                 return;
             }
-            if (Bulldozer.InReach(this)) { EnterMachine(Bulldozer.Active); return; }
+            if (HeavyMachine.InReach(this) is { } machine) { EnterMachine(machine); return; }
             near = NearestCar();
             if (!near && ParkedCarManager.Instance &&
                 ParkedCarManager.Instance.TryFindNearestIntactParkedCar(transform.position, ParkedDoorReach, out int pIdx, out _, out bool pDrivable, out _) &&
@@ -341,7 +341,7 @@ namespace CedarRally
             walk.StepTo(near.transform, new Vector3(side * stepX, 0, 0), Sit);
         }
 
-        internal void EnterMachine(Bulldozer machine)
+        internal void EnterMachine(HeavyMachine machine)
         {
             Machine = machine;
             Now = State.InMachine;

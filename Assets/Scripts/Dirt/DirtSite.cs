@@ -115,7 +115,7 @@ namespace CedarRally
             foreach (var m in new[] { clods, thrown, crumbs, sheet, cityLawns[0], cityLawns[1], cityLawns[2] })
             {
                 if (!m) continue; m.SetBuffer("_Pages", Soil.Table); m.SetBuffer("_Squares", Soil.Squares); m.SetVector("_World", new Vector4(Squares.x, Squares.y)); m.SetFloat("_Cell", Cell); m.SetVector("_Origin", origin);
-                if (m == sheet || m == clods || m == thrown || m == crumbs) { m.SetBuffer("_Tops", Soil.Tops); m.SetBuffer("_Cover", Soil.Cover); }
+                if (m == sheet || m == clods || m == thrown || m == crumbs) { m.SetBuffer("_Tops", Soil.Tops); m.SetBuffer("_Cover", Soil.Cover); m.SetBuffer("_Stir", Soil.StirMap); }
             }
             City.Repaint(m => cityLawns[Array.IndexOf(City.materials, m)] is { } own && own ? own : m);
             Soil.SendTableNow();
@@ -154,7 +154,33 @@ namespace CedarRally
             var dozer = Bulldozer.Make(this, StartSpot, StartYaw); foreach (var s in spare) dozer.PassThrough(s.solid);
             string[] under = { "Grass", "Ground base", "Scrub", "Sidewalks", "Roads", "Parking lots", "Plazas", "Kerbs", "Bridge decks", "Railway", "Far terrain" };
             foreach (var c in FindObjectsByType<MeshCollider>(FindObjectsSortMode.None)) if (under.Contains(c.name)) dozer.PassThrough(c);
-            City.Changed += dozer.PassThrough; InitArchive(); Restart(false);
+            City.Changed += dozer.PassThrough;
+            if (ClearSpot() is { } spot)
+            {
+                digger = spot; var exc = Excavator.Make(this, spot, StartYaw); foreach (var s in spare) exc.PassThrough(s.solid);
+                foreach (var c in FindObjectsByType<MeshCollider>(FindObjectsSortMode.None)) if (under.Contains(c.name)) exc.PassThrough(c);
+                City.Changed += exc.PassThrough; exc.KeepOff(dozer);
+            }
+            else Debug.LogError("DIRT no room for the excavator");
+            InitArchive(); Restart(false);
+        }
+
+        Vector3 digger;
+        /// <summary>Open lawn near the bulldozer where the excavator can stand and swing.</summary>
+        Vector3? ClearSpot()
+        {
+            var turn = Quaternion.Euler(0, StartYaw, 0); var found = new Collider[32];
+            foreach (float back in new[] { 0f, -5, 5, -10, 10, -15, 15 }) foreach (float side in new[] { -14f, 14, -18, 18, -23, 23 })
+            {
+                var at = StartSpot + turn * new Vector3(side, 0, back); if (City.HeightAt(at.x, at.z) is not { } y) continue; at.y = y + .05f;
+                if (new Vector2(at.x - PileAt.x, at.z - PileAt.y).magnitude < PileRadius + 4) continue;
+                bool level = true; foreach (var o in new[] { new Vector3(1.6f, 0, 2.2f), new Vector3(-1.6f, 0, 2.2f), new Vector3(1.6f, 0, -2.2f), new Vector3(-1.6f, 0, -2.2f) }) { var q = at + turn * o; level &= City.HeightAt(q.x, q.z) is { } f && Mathf.Abs(f - y) < .3f; }
+                if (!level) continue;
+                // Body, tail and arm: nothing but the ground may be in there
+                if (Physics.OverlapBoxNonAlloc(at + Vector3.up * 2.6f + turn * Vector3.forward * 1.5f, new Vector3(3, 2, 5.5f), found, turn, Player.World, QueryTriggerInteraction.Ignore) > 0) continue;
+                return at;
+            }
+            return null;
         }
 
         /// <summary>Fresh lawns, a fresh pile, and the bulldozer back where it began.</summary>
@@ -162,7 +188,7 @@ namespace CedarRally
         {
             if (erase && !EraseArchive()) return;
             age++; pending.Clear(); never.Clear(); unread.Clear(); waiting.Clear(); foreach (var p in order) GiveBack(p); order.Clear(); plots.Clear(); dressed.Clear(); Soil.Clear(); City.Mend(); OnRoad = 0; RubbleBursts = 0; RubbleGrains = 0;
-            Bulldozer.Active.Put(StartSpot, StartYaw); OpenNow(Around(StartSpot, 9)); OpenNow(Around(new Vector3(PileAt.x, 0, PileAt.y), PileRadius + 1)); quiet = 0; Awake_ = true; Soil.Loosen(6); foreach (var p in order) Soil.Stir(p.page, 6); dressAgain = true;
+            Bulldozer.Active.Put(StartSpot, StartYaw); if (Excavator.Active) Excavator.Active.Put(digger, StartYaw); OpenNow(Around(StartSpot, 9)); OpenNow(Around(new Vector3(PileAt.x, 0, PileAt.y), PileRadius + 1)); quiet = 0; Awake_ = true; Soil.Loosen(6); foreach (var p in order) Soil.Stir(p.page, 6); dressAgain = true;
         }
 
         // ---- opening squares ----
@@ -171,7 +197,7 @@ namespace CedarRally
         bool Known(int s) { if (City.Loaded(s % Squares.x, s / Squares.x)) return true; unread.Add(s); return false; }
         void FollowMap()
         {
-            places.Clear(); if (Player.Instance) places.Add(Player.Instance.Position); if (Camera.main) places.Add(Camera.main.transform.position); places.Add(Bulldozer.Active ? Bulldozer.Active.transform.position : StartSpot); places.Add(Vector3.zero);
+            places.Clear(); if (Player.Instance) places.Add(Player.Instance.Position); if (Camera.main) places.Add(Camera.main.transform.position); places.Add(StartSpot); foreach (var m in HeavyMachine.All) places.Add(m.transform.position); places.Add(Vector3.zero);
             int awake = City.Awake; City.Follow(places, WakeAt, SleepAt, 2.5, transform);
             if (City.Awake <= awake) return;                                          // a tile came in: what waited for it goes ahead
             var now = unread.ToArray(); unread.Clear(); foreach (int s in now) OpenSoon(s);
@@ -242,10 +268,10 @@ namespace CedarRally
         void Update()
         {
             if (!Ready) return;
-            clock.Restart(); FollowMap(); var dozer = Bulldozer.Active; float dt = Time.deltaTime;
+            clock.Restart(); FollowMap(); var dozer = HeavyMachine.Working; float dt = Time.deltaTime;
             // Ground for the machine, a little ahead of it
             quiet = dozer && dozer.Driven ? 0 : quiet + dt; dozerBlast += dt; bool near = dozer && (quiet < 12 || dozerBlast < 12);
-            if (near) { var at = dozer.transform.position; OpenNow(Around(at, 4)); foreach (int s in Around(at + dozer.Body.linearVelocity, 15)) OpenSoon(s); }
+            if (near) { var at = dozer.transform.position; OpenNow(Around(at, 4)); if (dozer.WorkPoint != at) OpenNow(Around(dozer.WorkPoint, 5)); foreach (int s in Around(at + dozer.Body.linearVelocity, 15)) OpenSoon(s); }
             while (Soil.Wanted.Count > 0) OpenSoon(Soil.Wanted.Dequeue());
             for (int i = 0; i < 2 && worked.TryDequeue(out var w); i++) if (w.age == age) Open(w.square, w.ground);
             WorstOpen = Math.Max(WorstOpen, clock.Elapsed.TotalMilliseconds);
@@ -281,7 +307,7 @@ namespace CedarRally
             PageTerrain(); Lap(3);
             if (Time.frameCount % 30 == 0) { float road = 0; foreach (var p in order) road += p.road; OnRoad = road; }
             if (!Hidden) Draw(); Lap(4);
-            if (dt > 0) WorkDust(dozer, dt);
+            if (dt > 0) WorkDust(dozer as Bulldozer, dt);
             Cost = clock.Elapsed.TotalMilliseconds;
         }
 
@@ -337,17 +363,18 @@ namespace CedarRally
         void OnGUI()
         {
             if (Time.unscaledTime < errorUntil) GUI.Box(new Rect(20, 80, 460, 32), "Soil storage error. Check free space and the game log.");
-            else if (Time.unscaledTime < confirmUntil) GUI.Box(new Rect(20, 80, 460, 32), "Press Shift + Backspace again to make all the ground fresh.");
+            else if (Time.unscaledTime < confirmUntil) GUI.Box(new Rect(20, 80, 460, 32), $"Press Shift + {Keys.Label(Bind.RecoverMachine)} again to make all the ground fresh.");
             else if (retry.Count > 0) GUI.Box(new Rect(20, 80, 320, 32), "Waiting for soil storage...");
         }
 
-        public void RecoverMachine()
+        public void RecoverMachine(HeavyMachine machine)
         {
             if (!Input.GetKey(KeyCode.LeftShift) && !Input.GetKey(KeyCode.RightShift))
             {
                 confirmUntil = 0;
-                OpenNow(Around(StartSpot, 9));
-                Bulldozer.Active.Put(StartSpot, StartYaw);
+                var home = machine is Excavator ? digger : StartSpot;
+                OpenNow(Around(home, 9));
+                machine.Put(home, StartYaw);
             }
             else if (Time.unscaledTime < confirmUntil) { confirmUntil = 0; Restart(); }
             else confirmUntil = Time.unscaledTime + 4;
@@ -368,7 +395,7 @@ namespace CedarRally
         float Distance(Plot p)
         {
             float d = Player.Instance ? Away(p.page, Player.Instance.Position) : float.MaxValue;
-            if (Bulldozer.Active) d = Mathf.Min(d, Away(p.page, Bulldozer.Active.transform.position));
+            foreach (var m in HeavyMachine.All) d = Mathf.Min(d, Away(p.page, m.transform.position), Away(p.page, m.WorkPoint));
             return d;
         }
 
@@ -565,7 +592,7 @@ namespace CedarRally
         }
         void Rock(Vector3 at, float radius, float push)
         {
-            var dozer = Bulldozer.Active; if (dozer)
+            foreach (var dozer in HeavyMachine.All)
             {
                 var away = dozer.Body.worldCenterOfMass - at; float hit = 1 - away.magnitude / (radius * 1.2f);
                 if (hit > 0) { away.y = 0; dozer.Body.AddForce((away.normalized + Vector3.up * .5f) * (push * .35f * hit), ForceMode.VelocityChange); }      // 20 tonnes: it rocks, it does not fly
@@ -573,7 +600,7 @@ namespace CedarRally
         }
         void Dig(Vector3 at, float radius, float push)
         {
-            var dozer = Bulldozer.Active; float size = Mathf.Clamp(radius / 8 * Mathf.Clamp(push / 14, .4f, 1.3f), .3f, 2.6f), reach = 4 * size;
+            var dozer = HeavyMachine.Working; float size = Mathf.Clamp(radius / 8 * Mathf.Clamp(push / 14, .4f, 1.3f), .3f, 2.6f), reach = 4 * size;
             var about = Around(at, reach); bool known = true; foreach (int s in about) known &= City.Loaded(s % Squares.x, s / Squares.x);
             if (!known) { if (waiting.Count < 64) waiting.Add((at, radius, push, Time.time + 15)); return; }       // far from everybody: the hole comes when the ground is read
             // On a roof or a bridge, or in the middle of a street, it digs nothing
@@ -621,13 +648,14 @@ namespace CedarRally
         void Draw()
         {
             var cam = Camera.main; if (!cam) return; var eye = cam.transform.position;
-            if (Bulldozer.Active && (demoSurface != null || Bulldozer.Active.Driven))
+            if (HeavyMachine.Working is { } at_ && at_ && (demoSurface != null || at_.Driven))
             {
-                var machine = Bulldozer.Active.transform;
-                demoSurface?.Stamp(machine);
-                digGrass?.Draw(machine.position);
+                if (at_ is Bulldozer) demoSurface?.Stamp(at_.transform);
+                digGrass?.Draw(at_.WorkPoint, at_.transform.forward);
             }
             foreach (var m in new[] { clods, thrown, crumbs }) { m.SetBuffer("_Grains", Soil.Grains); m.SetBuffer("_Visible", Soil.Visible); m.SetFloat("_Radius", Cell * .5f); m.SetInt("_Capacity", Soil.capacity); m.SetVector("_GrainBase", Soil.GrainBase); }
+            sheet.SetVector("_GrainBase", Soil.GrainBase);
+            var (holdAt, holdTurn, holdExtent) = Soil.HoldBox; clods.SetVector("_HoldAt", holdAt); clods.SetVector("_HoldTurn", holdTurn); clods.SetVector("_HoldExtent", holdExtent);
             thrown.SetBuffer("_Flying", Soil.Flying); crumbs.SetBuffer("_Crumbs", Soil.Crumbs);
             if (dressAgain || Time.frameCount % 20 == 0) { dressAgain = false; dressed.Clear(); foreach (var p in order) if (p.loose && (p.middle - eye).sqrMagnitude < 110 * 110) dressed.Add(p.page); if (dressed.Count > DirtSim.CrumbMost) dressed.Sort((a, b) => Away(a, eye).CompareTo(Away(b, eye))); Soil.Dress(dressed); }
             foreach (var p in order)
@@ -705,7 +733,7 @@ namespace CedarRally
                 (p.data, p.solid) = spare.Count > 0 ? spare.Pop() : NewFloor(); p.data.size = new Vector3(SquareSize, p.tall, SquareSize); p.solid.transform.position = new Vector3(Corner.x + p.page.x * SquareSize + Cell / 2, p.low, Corner.y + p.page.z * SquareSize + Cell / 2);
             }
             p.data.SetHeights(0, 0, job.heights); if (!first) return;
-            p.solid.gameObject.SetActive(true); Bulldozer.Active?.PassThrough(p.solid); City.Hole(p.page.x, p.page.z);
+            p.solid.gameObject.SetActive(true); foreach (var m in HeavyMachine.All) m.PassThrough(p.solid); City.Hole(p.page.x, p.page.z);
         }
 
         /// <summary>Whether this spot is lawn that can be dug, going by an open square.</summary>

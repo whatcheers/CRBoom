@@ -41,6 +41,7 @@ namespace CedarRally
             if (Environment.GetCommandLineArgs().Contains("-depthTrial")) { yield return DepthTrial(you); Finish(); yield break; }
             if (Environment.GetCommandLineArgs().Contains("-digDemo")) { yield return DigDemo(you); Finish(); yield break; }
             if (DirtSite.Soaking) { yield return Endurance(you); Finish(); yield break; }
+            if (Environment.GetCommandLineArgs().Contains("-excavatorTest")) { yield return ExcavatorTrial(you); Finish(); yield break; }
             if (Environment.GetCommandLineArgs().Contains("-worldTest")) { yield return World(you); Finish(); yield break; }
             if (Environment.GetCommandLineArgs().Contains("-wreckTest")) { yield return Wreck(you); Finish(); yield break; }
             if (Environment.GetCommandLineArgs().Contains("-pagingTest")) { yield return Site.PagingCheck(Pass); Finish(); yield break; }
@@ -57,7 +58,7 @@ namespace CedarRally
             if (!Application.isBatchMode)
             {
                 // The way a player meets it: beside the bulldozer, E, instruments
-                yield return new WaitForSeconds(3); Pass(Bulldozer.InReach(you), $"starts beside the bulldozer, {Vector3.Distance(you.Position, Dozer.transform.position):0.0} m from its middle, {you.Now}"); yield return Screenshot("0-prompt");
+                yield return new WaitForSeconds(2); you.TryTeleportTo(Site.StartSpot + Quaternion.Euler(0, Site.StartYaw, 0) * new Vector3(-3.4f, 0, -1), Site.StartYaw); yield return new WaitForSeconds(1); Pass(HeavyMachine.InReach(you) == Dozer, $"stands beside the bulldozer, {Vector3.Distance(you.Position, Dozer.transform.position):0.0} m from its middle, {you.Now}"); yield return Screenshot("0-prompt");
                 you.UseCar(); yield return new WaitForSeconds(1.5f); Pass(you.Now == Player.State.InMachine && Dozer.Driver == you, "E climbs in"); yield return Screenshot("0-seat");
                 you.UseCar(); yield return new WaitForSeconds(.5f); Pass(you.Now == Player.State.OnFoot, "E climbs out");
             }

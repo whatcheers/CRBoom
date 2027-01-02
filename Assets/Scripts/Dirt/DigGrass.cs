@@ -27,7 +27,7 @@ namespace CedarRally
                 material.SetTexture(map, sheet.GetTexture(map));
         }
 
-        public void Draw(Vector3 focus)
+        public void Draw(Vector3 focus, Vector3 forward)
         {
             if (!material) return;
             int x = Mathf.FloorToInt((focus.x - origin.x) / cell) - Side / 2;
@@ -36,7 +36,6 @@ namespace CedarRally
             material.SetVector("_First", new Vector4(x, z));
             material.SetVector("_Origin", origin);
             material.SetVector("_Focus", focus);
-            var forward = Bulldozer.Active.transform.forward;
             material.SetVector("_Heading", new Vector4(forward.x,forward.z));
             var bounds = new Bounds(focus, new Vector3(Side * cell + 1, 80, Side * cell + 1));
             Graphics.DrawProcedural(material, bounds, MeshTopology.Points, Side * Side, 1,

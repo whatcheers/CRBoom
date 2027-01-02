@@ -3,6 +3,8 @@ Shader "Dirt/D8Finish"
     Properties {
         _Color("Paint", Color) = (1,1,1,1)
         _Blade("Blade", Float) = 0
+        _Clean("Away from the mud", Float) = 0
+        _Gloss("Glass", Float) = 0
     }
     SubShader
     {
@@ -12,7 +14,7 @@ Shader "Dirt/D8Finish"
         #pragma target 3.0
         struct Input { float3 local; float3 direction; };
         fixed4 _Color;
-        float _Blade;
+        float _Blade, _Clean, _Gloss;
         void vert(inout appdata_full v, out Input o) {
             UNITY_INITIALIZE_OUTPUT(Input,o);
             o.local = v.vertex.xyz;
@@ -38,7 +40,7 @@ Shader "Dirt/D8Finish"
             float stain=mottling(p*4.6);
             float fleck=mottling(p*34);
             float grit=grain(floor(p*145));
-            float low=1-smoothstep(.35,1.65,p.y+stain*.38);
+            float low=(1-smoothstep(.35,1.65,p.y+stain*.38))*(1-_Clean);
             float paint=saturate((_Color.r-_Color.b)*3);
             float chip=smoothstep(.65,.74,stain*.32+fleck*.42+grit*.26+low*.075);
             float3 steel=float3(.16,.145,.125);
@@ -51,6 +53,7 @@ Shader "Dirt/D8Finish"
             o.Albedo=lerp(base,float3(.32,.30,.26)*(.64+.64*streak+.2*grit),scour);
             o.Metallic=lerp(.08+.24*chip,.58,scour);
             o.Smoothness=lerp(.25,.48,scour);
+            if(_Gloss>0) { o.Albedo=_Color.rgb*(.8+.3*stain); o.Metallic=.1; o.Smoothness=.9; }
         }
         ENDCG
     }

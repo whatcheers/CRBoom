@@ -15,6 +15,8 @@ Shader "Dirt/Clods"
         #include "DirtPages.cginc"
         StructuredBuffer<uint4> _Grains; StructuredBuffer<uint> _Visible, _Crumbs, _Cover; StructuredBuffer<float> _Tops; StructuredBuffer<Flying> _Flying;
         float _Cell, _Radius; float3 _Origin; uint _Capacity; float4 _GrainBase;
+        float4 _HoldAt, _HoldTurn, _HoldExtent;                       // the bucket, in metres
+        float3 Unturned(float4 q, float3 v) { float3 t = 2 * cross(-q.xyz, v); return v + q.w * t + cross(-q.xyz, t); }
         struct Clod { float3 centre; float r, seed, turf; float3 ax, ay, colour; };
         float hash(uint s) { s = s * 747796405u + 2891336453u; s = ((s >> ((s >> 28) + 4)) ^ s) * 277803737u; return ((s >> 22) ^ s) / 4294967296.0; }
         // Mostly crumbs, some clods, now and then a big chunk
@@ -22,7 +24,7 @@ Shader "Dirt/Clods"
         float3 RubbleRgb(uint bits) { return float3((bits >> 16) & 15u, (bits >> 20) & 15u, (bits >> 26) & 15u) / 15.0; }
         Clod Get(uint i)
         {
-            Clod c = (Clod)0; float e, size, spin = 0; uint kind = 0, rbits = 0;
+            Clod c = (Clod)0; float e, size, spin = 0; uint kind = 0, rbits = 0; float stir = 0;
         #if defined(FLYING)
             Flying f = _Flying[i]; c.centre = f.position * _Cell + _Origin; e = f.extra; rbits = f.kind & 0x3CFF0020u; kind = f.kind & 3u; size = SizeOf(frac(e * 91.7)); spin = _Time.y * (frac(e * 57.3) - .5) * 26;
         #elif defined(CRUMBS)
@@ -39,6 +41,12 @@ Shader "Dirt/Clods"
         #if !defined(FLYING) && !defined(CRUMBS)
             // Fine soil that lies with the rest is part of the ground's surface; it only shows as grains while it is off it
             size = SizeOf(frac(e * 91.7)); int2 cell = (int2)floor(asfloat(g.xz)); if (size < .52 && asfloat(g.y) < _Tops[At(cell + (int2)_GrainBase.xy)] + .45) size = 0;
+            // Where the dirt moves, its whole skin is clods that go with it
+            if (e >= 0 && e < 2) { float u = frac(e * 53.1); stir = StirAt(cell + (int2)_GrainBase.xy, _GrainBase); size = lerp(size, max(size, .5 + 1.15 * u * u), stir); }
+        #endif
+        #if !defined(FLYING) && !defined(CRUMBS)
+            // A load has to look full, and a falling stream like dirt and not like a few crumbs
+            if (_HoldAt.w > 0) { if (all(abs(Unturned(_HoldTurn, c.centre - _HoldAt.xyz)) < _HoldExtent.xyz)) size = clamp(size * 1.9, 1.05, 2.1); else if (asfloat(g.y) > _Tops[At(cell + (int2)_GrainBase.xy)] + 6) size = max(size, .8); }
         #endif
             c.seed = e; c.r = size * _Radius * (.8 + .75 * frac(e * 7.31));
             float a = e * 6.283 * 17 + spin, b = frac(e * 23.1) * 6.283 + spin * .6; float3 s = float3(sin(a) * cos(b), cos(a), sin(a) * sin(b));
@@ -62,7 +70,7 @@ Shader "Dirt/Clods"
             c.r *= .73;
             // Black topsoil, brown subsoil, and what a mix of them looks like
             float3 sod = float3(.045, .031, .021), sub = float3(.15, .093, .052), mix = lerp(float3(.085, .055, .034), float3(.165, .105, .062), frac(e * 5.7));
-            c.colour = (kind == 1 ? sub : kind == 2 ? sod : lerp(mix, sod, step(frac(e * 11.9), .18))) * (.75 + .5 * frac(e * 37.7)); c.turf = kind == 2 && frac(e * 3.3) < .3 ? 1 : 0;
+            c.colour = (kind == 1 ? sub : kind == 2 ? sod : lerp(mix, sod, step(frac(e * 11.9), .18 - .12 * stir))) * (.75 + .5 * frac(e * 37.7)) * (1 + .3 * stir); c.turf = kind == 2 && frac(e * 3.3) < .3 ? 1 : 0;
             return c;
         }
         static const float2 corners[6] = { float2(-1, -1), float2(1, -1), float2(1, 1), float2(-1, -1), float2(1, 1), float2(-1, 1) };

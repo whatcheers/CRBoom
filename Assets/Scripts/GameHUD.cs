@@ -129,9 +129,9 @@ namespace AlliantTower
 
         void Update()
         {
-            if (Input.GetKeyDown(KeyCode.F9) && !DevWheel.Open && !GameMenu.OnTitle) HudVisible = !HudVisible;
-            if (Input.GetKeyDown(KeyCode.H) && !GameMenu.Open && !DevWheel.Open) HelpOpen = !HelpOpen;
-            if (Input.GetKeyDown(KeyCode.M) && !GameMenu.Open && !DevWheel.Open)
+            if (Keys.Down(Bind.Hud) && !DevWheel.Open && !GameMenu.OnTitle) HudVisible = !HudVisible;
+            if (Keys.Down(Bind.Help) && !GameMenu.Open && !DevWheel.Open) HelpOpen = !HelpOpen;
+            if (Keys.Down(Bind.Map) && !GameMenu.Open && !DevWheel.Open)
             {
                 MapOpen = !MapOpen;
                 if (MapOpen) HelpOpen = false;
@@ -211,7 +211,7 @@ namespace AlliantTower
             }
             Tick(x, y, 3, 3, ink);
             var line = new Rect(0, sh - 84, sw, 40);
-            if (!gun.Ready && float.IsInfinity(gun.Remaining)) { if (!Campaign.Active) Ui.Prompt(sw / 2, sh - 60, "R", "Reload"); }   // the story has one shot
+            if (!gun.Ready && float.IsInfinity(gun.Remaining)) { if (!Campaign.Active) Ui.Prompt(sw / 2, sh - 60, Keys.Label(Bind.Reload), "Reload"); }   // the story has one shot
             else
             {
                 Ui.Over(line, gun.HasTarget ? $"{gun.Range:N0} m" : "Out of range", 36, gun.HasTarget ? Ui.Cream : Ui.Red, TextAnchor.MiddleCenter);
@@ -222,7 +222,7 @@ namespace AlliantTower
                 }
                 else loadFrom = .1f;
             }
-            if (Ui.Teach("gun")) Ui.Prompt(sw - 90, sh - 60, "E", "Leave");
+            if (Ui.Teach("gun")) Ui.Prompt(sw - 90, sh - 60, Keys.Label(Bind.Use), "Leave");
         }
         float loadFrom = .1f;
 
@@ -307,9 +307,9 @@ namespace AlliantTower
             int armed = placer ? placer.ArmedCount : 0;
             bool jeep = car && car.GetComponent<BombJeep>();
             if (armed == 0 && !jeep) return;
-            string count = armed > 0 ? armed.ToString() : "";
-            float wide = armed > 0 ? Ui.Width(count, Ui.Large, true) + 14 : 0, key = Ui.KeyWidth("F");
-            Ui.Key(sw - 28 - wide - key, middle, "F");
+            string count = armed > 0 ? armed.ToString() : "", press = Keys.Label(Bind.Detonate);
+            float wide = armed > 0 ? Ui.Width(count, Ui.Large, true) + 14 : 0, key = Ui.KeyWidth(press);
+            Ui.Key(sw - 28 - wide - key, middle, press);
             Ui.Over(new Rect(sw - 28 - wide + 14, middle - 26, wide, 48), count, Ui.Large, Ui.Cream);
         }
 
@@ -346,21 +346,21 @@ namespace AlliantTower
             }
             if (player.Now == Player.State.Down)
             {
-                if (player.Latched) { if (player.CanClimbFromLatch && Ui.Teach("climb")) Ui.Prompt(cx, below, "W", "Climb"); }
-                else if (player.CanLatch && Ui.Teach("latch")) Ui.Prompt(cx, below, "Space", "Hold on");
+                if (player.Latched) { if (player.CanClimbFromLatch && Ui.Teach("climb")) Ui.Prompt(cx, below, Keys.Label(Bind.Forward), "Climb"); }
+                else if (player.CanLatch && Ui.Teach("latch")) Ui.Prompt(cx, below, Keys.Label(Bind.Jump), "Hold on");
                 return;
             }
             if (player.Now == Player.State.InCar && Campaign.Owns(Weapon.Charges)) Tick(cx, cy, 3, 3, Ui.Cream);   // where a click plants a charge
-            if (player.IsPassenger && !player.PassengerLocked) Ui.Prompt(cx, below, "E", "Get out");
+            if (player.IsPassenger && !player.PassengerLocked) Ui.Prompt(cx, below, Keys.Label(Bind.Use), "Get out");
             if (!player.Aiming) return;
-            if (player.Gun && player.Gun.InReach) { Ui.Prompt(cx, below, "E", "Howitzer"); return; }
+            if (player.Gun && player.Gun.InReach) { Ui.Prompt(cx, below, Keys.Label(Bind.Use), "Howitzer"); return; }
             if (player.Climbing) return;
             if (!Weapons.Holstered && weapons) DrawReticle(cx, cy, weapons);
 
-            if (Bulldozer.InReach(player)) Ui.Prompt(cx, below, "E", "Bulldozer");
-            else if (player.NearCar) Ui.Prompt(cx, below, "E", player.NearCar.Invites ? "Ride" : "Drive");
+            if (HeavyMachine.InReach(player) is { } machine) Ui.Prompt(cx, below, Keys.Label(Bind.Use), machine.Label);
+            else if (player.NearCar) Ui.Prompt(cx, below, Keys.Label(Bind.Use), player.NearCar.Invites ? "Ride" : "Drive");
             else if (player.NearParkedCarDrivable && !string.IsNullOrEmpty(player.NearParkedCarName))
-                Ui.Prompt(cx, below, "E", $"Drive {player.NearParkedCarName}");
+                Ui.Prompt(cx, below, Keys.Label(Bind.Use), $"Drive {player.NearParkedCarName}");
             else if (ParkedCarManager.Instance && ParkedCarManager.Instance.LockedNoticeRemaining > 0f)
                 Ui.Over(new Rect(cx - 100, below - 16, 200, 32), "Locked", Ui.Body, Ui.Fade(Ui.Cream, Mathf.Clamp01(ParkedCarManager.Instance.LockedNoticeRemaining / .4f)), TextAnchor.MiddleCenter);
         }
@@ -492,26 +492,31 @@ namespace AlliantTower
         }
 
         // ------------------------------------------------------------------ Controls (H)
-        static readonly (string key, string what)[] Controls =
+        static (string key, string what)[] Controls()
         {
-            ("Shift", "Boost"), ("W + Space", "Climb a wall"), ("T", "Go limp in the air"), ("Hold Space", "Grab on while tumbling"),
-            ("1  2  3", "Rockets, charges, holster"), ("Left click", "Fire, plant"), ("Right click", "Zoom"), ("Scroll", "Zoom / First person"), ("F", "Set off charges"),
-            ("E", "Get in, get out"), ("Space", "Brake"), ("Shift", "Handbrake"), ("C  Q  V  B", "Views from the car"),
-            ("Enter", "Start a match"), ("M", "Map"), ("G", "Practice bot"), ("Tab", "Fly"), (".", "Next song"), ("F6", "Time of day"), ("F9", "Hide all this"), ("F7", "Skip to an act"),
-        };
+            static string K(Bind b) => Keys.Label(b);
+            return new[]
+            {
+                (K(Bind.Boost), "Boost"), ($"{K(Bind.Forward)} + {K(Bind.Jump)}", "Climb a wall"), (K(Bind.Tumble), "Go limp in the air"), ($"Hold {K(Bind.Jump)}", "Grab on while tumbling"),
+                ($"{K(Bind.Rockets)}  {K(Bind.Charges)}  {K(Bind.Holster)}", "Rockets, charges, holster"), (K(Bind.Fire), "Fire, plant"), (K(Bind.Zoom), "Zoom"), ("Scroll", "Zoom / First person"), (K(Bind.Detonate), "Set off charges"),
+                (K(Bind.Use), "Get in, get out"), (K(Bind.Brake), "Brake"), (K(Bind.Handbrake), "Handbrake"), ($"{K(Bind.CarView)}  {K(Bind.LookLeft)}  {K(Bind.LookRight)}  {K(Bind.LookBack)}", "Views from the car"),
+                ("Enter", "Start a match"), (K(Bind.Map), "Map"), (K(Bind.Bot), "Practice bot"), (K(Bind.Fly), "Fly"), (K(Bind.NextSong), "Next song"), (K(Bind.TimeOfDay), "Time of day"), (K(Bind.Hud), "Hide all this"), ("F7", "Skip to an act"),
+            };
+        }
 
         void DrawHelp(float sw, float sh)
         {
             const float Row = 34, Column = 400;
-            int half = (Controls.Length + 1) / 2;
+            var controls = Controls();
+            int half = (controls.Length + 1) / 2;
             var box = new Rect(sw / 2 - Column - 20, sh / 2 - half * Row / 2 - 50, Column * 2 + 40, half * Row + 100);
             Ui.Sign(box);
             Ui.Text(new Rect(box.x + 30, box.y + 14, 300, 48), "Controls", 38, Ui.Navy, TextAnchor.MiddleLeft, true);
-            for (int i = 0; i < Controls.Length; i++)
+            for (int i = 0; i < controls.Length; i++)
             {
                 float x = box.x + 30 + i / half * Column, y = box.y + 72 + i % half * Row;
-                Ui.Text(new Rect(x, y, 130, Row), Controls[i].key, 24, Ui.Navy, TextAnchor.MiddleLeft, true);
-                Ui.Text(new Rect(x + 132, y, 260, Row), Controls[i].what, 24, Ui.Teal);
+                Ui.Text(new Rect(x, y, 130, Row), controls[i].key, Mathf.Min(24, 24 * 126 / Ui.Width(controls[i].key, 24, true)), Ui.Navy, TextAnchor.MiddleLeft, true);
+                Ui.Text(new Rect(x + 132, y, 260, Row), controls[i].what, 24, Ui.Teal);
             }
         }
 

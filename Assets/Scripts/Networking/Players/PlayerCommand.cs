@@ -1,3 +1,4 @@
+using AlliantTower;
 using UnityEngine;
 
 namespace CedarRally
@@ -69,32 +70,35 @@ namespace CedarRally
 
     internal static class LocalPlayerInput
     {
-        public static bool Restart => Input.GetKeyDown(KeyCode.R);
+        public static bool Restart => Keys.Down(Bind.ResetCity);
 
         public static PlayerCommand Read(uint sequence)
         {
-            float Key(KeyCode key) => Input.GetKey(key) ? 1 : 0;
+            // One place for the mouse speed: everything that turns a view or an arm works from this
+            var you = PlayerRegistry.LocalPlayer;
+            bool driving = you && !you.Flying && (you.Now == Player.State.InCar || you.Now == Player.State.InMachine);
+            float look = driving ? Keys.VehicleLook : Keys.FootLook;
             return new PlayerCommand
             {
                 Sequence = sequence,
                 Pointer = Input.mousePosition,
-                Detonate = Input.GetKeyDown(KeyCode.F),
-                Lift = Key(KeyCode.E) - Key(KeyCode.Q),
-                Move = new Vector2(Key(KeyCode.D) - Key(KeyCode.A), Key(KeyCode.W) - Key(KeyCode.S)),
-                LookDelta = new Vector2(Input.GetAxisRaw("Mouse X"), Input.GetAxisRaw("Mouse Y")),
-                Run = Input.GetKey(KeyCode.LeftShift),
-                Jump = Input.GetKeyDown(KeyCode.Space),
-                Climb = Input.GetKey(KeyCode.Space),
-                Tumble = Input.GetKeyDown(KeyCode.T),
-                Use = Input.GetKeyDown(KeyCode.E),
-                ToggleFly = Input.GetKeyDown(KeyCode.Tab),
-                Holster = Input.GetKeyDown(KeyCode.Alpha3),
-                Rockets = Input.GetKeyDown(KeyCode.Alpha1),
-                Charges = Input.GetKeyDown(KeyCode.Alpha2),
+                Detonate = Keys.Down(Bind.Detonate),
+                Lift = Keys.Axis(Bind.FlyUp, Bind.FlyDown),
+                Move = new Vector2(Keys.Axis(Bind.Right, Bind.Left), Keys.Axis(Bind.Forward, Bind.Back)),
+                LookDelta = new Vector2(Input.GetAxisRaw("Mouse X"), Input.GetAxisRaw("Mouse Y")) * look,
+                Run = Keys.Held(Bind.Boost),
+                Jump = Keys.Down(Bind.Jump),
+                Climb = Keys.Held(Bind.Jump),
+                Tumble = Keys.Down(Bind.Tumble),
+                Use = Keys.Down(Bind.Use),
+                ToggleFly = Keys.Down(Bind.Fly),
+                Holster = Keys.Down(Bind.Holster),
+                Rockets = Keys.Down(Bind.Rockets),
+                Charges = Keys.Down(Bind.Charges),
                 Cycle = false,
-                Fire = Input.GetMouseButtonDown(0),
-                FireHeld = Input.GetMouseButton(0),
-                Zoom = Input.GetMouseButton(1)
+                Fire = Keys.Down(Bind.Fire),
+                FireHeld = Keys.Held(Bind.Fire),
+                Zoom = Keys.Held(Bind.Zoom)
             };
         }
     }
